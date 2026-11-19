@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.background.BackgroundConditionResolver
-import nl.petrichor.app.data.outfit.OutfitLogRepository
+import nl.petrichor.app.data.recommendation.SharedTrainingCoordinator
 import nl.petrichor.app.ui.background.AppBackgroundController
 import nl.petrichor.app.ui.background.AppWeatherState
 import nl.petrichor.app.ui.background.ParkBackground
@@ -113,7 +113,7 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
 
     // Retrain the recommendation model lazily at app start when the stored model is stale.
     LaunchedEffect(Unit) {
-        if (!inspection) OutfitLogRepository().ensureModelFresh()
+        if (!inspection) SharedTrainingCoordinator.instance.ensureModelFresh()
     }
 
     // One shared affiliate feed, pre-warmed at app start so the sponsored items are ready by the
