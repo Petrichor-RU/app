@@ -30,6 +30,7 @@ internal fun ClothingDetailOverlay(
     onEdit: () -> Unit,
     onDelete: (ClothingPiece) -> Unit,
     onMarkLaundry: (ClothingPiece, Int) -> Unit,
+    onClearLaundry: (ClothingPiece) -> Unit,
 ) {
     val clothingType = clothing?.let { piece -> clothingTypes.firstOrNull { it.id == piece.typeId } }
     if (clothing != null && clothingType != null) {
@@ -57,6 +58,7 @@ internal fun ClothingDetailOverlay(
                 onEdit = { onEdit() },
                 onDelete = onDelete,
                 onMarkLaundry = { days -> onMarkLaundry(clothing, days) },
+                onClearLaundry = { onClearLaundry(clothing) },
             )
         }
     }

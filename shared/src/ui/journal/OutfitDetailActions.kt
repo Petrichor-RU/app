@@ -9,4 +9,5 @@ class OutfitDetailActions(
     val onDelete: (OutfitEntryWithPieces) -> Unit,
     val onSurvey: (OutfitEntryWithPieces) -> Unit,
     val onMarkLaundry: (OutfitEntryWithPieces, days: Int) -> Unit,
+    val onClearLaundry: (OutfitEntryWithPieces) -> Unit,
 )

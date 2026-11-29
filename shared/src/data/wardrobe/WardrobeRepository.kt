@@ -97,9 +97,16 @@ class WardrobeRepository(
         _laundryVersion.update { it + 1 }
     }
 
+    /** Clears the laundry mark (back to clean) and bumps [laundryVersion]. */
+    suspend fun clearLaundry(pieceId: Long) =
+        withContext(ioDispatcher) {
+            clothingDao.setLaundryUntil(pieceId, 0)
+            _laundryVersion.update { it + 1 }
+        }
+
     private val _laundryVersion = MutableStateFlow(0)
 
-    /** Bumped on every laundry mark so recommendation UIs can recompute. */
+    /** Bumped on every laundry change so recommendation UIs can recompute. */
     val laundryVersion: StateFlow<Int> = _laundryVersion.asStateFlow()
 
     fun pieceIsInLaundry(

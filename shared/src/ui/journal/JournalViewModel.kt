@@ -29,7 +29,7 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
  * (same convention as WardrobeViewModel). Exposes repository flows and suspend actions with
  * error surfacing via [snackbarMessage].
  */
-@Suppress("TooGenericExceptionCaught") // repository failures are surfaced as snackbars, so any exception is handled
+@Suppress("TooGenericExceptionCaught", "TooManyFunctions") // snackbars for failures; one action per intent
 class JournalViewModel(
     private val repository: OutfitLogRepository = OutfitLogRepository(),
     wardrobeRepository: WardrobeRepository = WardrobeRepository(),
@@ -129,6 +129,18 @@ class JournalViewModel(
             showSnackbar("Could not mark laundry: ${exception.message ?: "Unknown error"}")
         }
     }
+
+    fun clearOutfitLaundry(entryId: Long) =
+        viewModelScope.launch {
+            try {
+                repository.clearOutfitLaundry(entryId)
+                showSnackbar("Taken out of laundry.")
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                showSnackbar("Could not take out of laundry: ${exception.message ?: "Unknown error"}")
+            }
+        }
 
     suspend fun mostRecentUnsurveyedToday(): OutfitEntryWithPieces? =
         withContext(kotlinx.coroutines.Dispatchers.Default) { repository.mostRecentUnsurveyedToday() }

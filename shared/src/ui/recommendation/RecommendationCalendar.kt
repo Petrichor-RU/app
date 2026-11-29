@@ -66,6 +66,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.yearMonth
+import nl.petrichor.app.ui.icons.CalendarViewModeIcon
 
 private const val ADJACENT_MONTHS = 500
 
@@ -235,10 +236,7 @@ fun RecommendationCalendar(
                         onClick = { toggleViewMode() },
                         modifier = Modifier.size(36.dp),
                     ) {
-                        MaterialSymbol(
-                            iconName = if (showFullMonth) MaterialSymbols.CALENDAR_VIEW_WEEK else MaterialSymbols.CALENDAR_MONTH,
-                            contentDescription = if (showFullMonth) "Show week" else "Show full month",
-                        )
+                        CalendarViewModeIcon(showFullMonth = showFullMonth)
                     }
                 }
 

@@ -100,6 +100,46 @@ class ClothingDetailScreenTest {
     }
 
     @Test
+    fun `laundry menu item toggles between mark and take out based on the until time`() {
+        val now = Clock.System.now().toEpochMilliseconds()
+        for ((until, expected) in listOf(0L to "Mark in laundry", now + 86_400_000L to "Take out of laundry")) {
+            runDesktopComposeUiTest(width = 360, height = 800) {
+                var cleared = false
+                var laundryDays = 0
+                setContent {
+                    MaterialSymbolsRenderingScope {
+                        MaterialTheme {
+                            ClothingDetailScreen(
+                                clothing = clothing,
+                                clothingType = clothingType,
+                                laundryUntilEpochMs = until,
+                                onDismiss = {},
+                                onEdit = {},
+                                onDelete = {},
+                                onMarkLaundry = { laundryDays = it },
+                                onClearLaundry = { cleared = true },
+                            )
+                        }
+                    }
+                }
+
+                val other = if (until == 0L) "Take out of laundry" else "Mark in laundry"
+                onNodeWithContentDescription("More options").performClick()
+                onNodeWithText(other).assertDoesNotExist()
+                onNodeWithText(expected).performClick()
+                if (until == 0L) {
+                    onNodeWithText("For 1 day").performClick()
+                    assertEquals(1, laundryDays)
+                    assertTrue(!cleared)
+                } else {
+                    assertTrue(cleared)
+                    assertEquals(0, laundryDays)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `laundry row is shown only while the until time is in the future`() {
         val now = Clock.System.now().toEpochMilliseconds()
         for ((until, visible) in listOf(1L to false, now to false, now + 86_400_000L to true)) {

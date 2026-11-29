@@ -55,7 +55,7 @@ class OutfitLogRepository(
 
     private val _laundryVersion = MutableStateFlow(0)
 
-    /** Bumped on every laundry mark so recommendation UIs can recompute. */
+    /** Bumped on every laundry change so recommendation UIs can recompute. */
     val laundryVersion: StateFlow<Int> = _laundryVersion.asStateFlow()
 
     suspend fun logOutfit(
@@ -101,6 +101,13 @@ class OutfitLogRepository(
         outfitDao.setLaundryUntil(entryId, laundryUntilEpochMs(days))
         _laundryVersion.update { it + 1 }
     }
+
+    /** Clears the laundry mark (back to clean) and bumps [laundryVersion]. */
+    suspend fun clearOutfitLaundry(entryId: Long) =
+        withContext(ioDispatcher) {
+            outfitDao.setLaundryUntil(entryId, 0)
+            _laundryVersion.update { it + 1 }
+        }
 
     suspend fun deleteEntry(entry: OutfitEntry) =
         withContext(ioDispatcher) {

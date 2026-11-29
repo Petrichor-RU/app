@@ -29,6 +29,7 @@ import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.ui.epochMsToLocalDate
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.longLabel
 import nl.petrichor.app.ui.shortLabel
@@ -108,7 +109,7 @@ private fun JournalEntryThumbnail(photoPath: String?) {
         if (painter != null) {
             Image(painter = painter, contentDescription = "Outfit selfie", modifier = Modifier.fillMaxSize())
         } else {
-            MaterialSymbol(iconName = MaterialSymbols.IMAGE, contentDescription = null)
+            PhotoPlaceholderIcon(contentDescription = null)
         }
     }
 }
