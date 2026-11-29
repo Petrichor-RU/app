@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import nl.petrichor.app.ui.icons.LocationPickerToggleIcon
 
 @Composable
 fun LocationHeader(
@@ -72,10 +73,7 @@ fun LocationHeader(
         Spacer(Modifier.width(12.dp))
         FilledTonalIconButton(onClick = onTogglePicker) {
             Crossfade(targetState = pickerOpen) { open ->
-                MaterialSymbol(
-                    iconName = if (open) MaterialSymbols.CLOSE else MaterialSymbols.SEARCH,
-                    contentDescription = if (open) "Close location picker" else "Search locations",
-                )
+                LocationPickerToggleIcon(isOpen = open)
             }
         }
     }

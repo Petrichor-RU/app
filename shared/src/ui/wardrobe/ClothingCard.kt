@@ -1,9 +1,5 @@
 package nl.petrichor.app.ui.wardrobe
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,14 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.ui.icons.LaundryIcon
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
+import nl.petrichor.app.ui.icons.SelectionIcon
 
 /**
  * Card component for displaying a clothing item in the wardrobe.
@@ -68,8 +64,7 @@ fun ClothingCard(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.IMAGE,
+                PhotoPlaceholderIcon(
                     contentDescription = clothing.name ?: "Clothing item",
                     modifier = Modifier.fillMaxSize(0.5f),
                 )
@@ -117,30 +112,7 @@ private fun SelectionBadge(
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
         contentAlignment = Alignment.Center,
     ) {
-        // Static ring layer; carries the accessibility state so it stays stable while the
-        // check slides in and out on top of it.
-        MaterialSymbol(
-            iconName = MaterialSymbols.RADIO_BUTTON_UNCHECKED,
-            contentDescription = if (isSelected) "Selected" else "Not selected",
-            size = 24.dp,
-        )
-        // Check layer: scales into the circle from the left edge and back out on deselect.
-        AnimatedContent(
-            targetState = isSelected,
-            transitionSpec = {
-                scaleIn(transformOrigin = TransformOrigin(0f, 0f)) togetherWith
-                    scaleOut(transformOrigin = TransformOrigin(0f, 0f))
-            },
-            label = "SelectionCheck",
-        ) { selected ->
-            if (selected) {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.CHECK_SMALL,
-                    contentDescription = null,
-                    size = 22.dp,
-                )
-            }
-        }
+        SelectionIcon(isSelected = isSelected)
     }
 }
 
@@ -184,10 +156,9 @@ private fun LaundryBadge(
                 .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        MaterialSymbol(
-            iconName = MaterialSymbols.LOCAL_LAUNDRY_SERVICE,
+        LaundryIcon(
+            isInLaundry = false,
             contentDescription = "Mark ${pieceName ?: "piece"} in laundry",
-            size = 24.dp,
         )
     }
 }

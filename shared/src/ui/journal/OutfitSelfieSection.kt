@@ -21,11 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
 import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.platform.isCameraAvailable
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 
 @Composable
 internal fun SelfieSection(
@@ -90,8 +89,7 @@ internal fun SelfiePreviewBox(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    MaterialSymbol(
-                        iconName = MaterialSymbols.IMAGE,
+                    PhotoPlaceholderIcon(
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
                     )
@@ -100,8 +98,7 @@ internal fun SelfiePreviewBox(
 
             else -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    MaterialSymbol(
-                        iconName = MaterialSymbols.IMAGE,
+                    PhotoPlaceholderIcon(
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
                     )

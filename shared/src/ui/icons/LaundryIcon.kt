@@ -1,4 +1,4 @@
-package nl.petrichor.app.ui
+package nl.petrichor.app.ui.icons
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable

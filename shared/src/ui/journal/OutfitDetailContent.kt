@@ -25,13 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.ui.epochMsToLocalDate
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.shortLabel
 
@@ -133,8 +132,7 @@ private fun SelfieCard(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.IMAGE,
+                PhotoPlaceholderIcon(
                     contentDescription = "No selfie",
                     modifier = Modifier.size(64.dp),
                 )

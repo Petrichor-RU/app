@@ -49,6 +49,8 @@ import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.platform.isCameraAvailable
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
+import nl.petrichor.app.ui.icons.RadioIcon
 
 /**
  * Dialog for adding/editing clothing items
@@ -153,8 +155,7 @@ fun AddClothingDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
-                                MaterialSymbol(
-                                    iconName = MaterialSymbols.IMAGE,
+                                PhotoPlaceholderIcon(
                                     contentDescription = null,
                                     modifier = Modifier.size(48.dp),
                                 )
@@ -163,8 +164,7 @@ fun AddClothingDialog(
 
                         else -> {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                MaterialSymbol(
-                                    iconName = MaterialSymbols.IMAGE,
+                                PhotoPlaceholderIcon(
                                     contentDescription = null,
                                     modifier = Modifier.size(48.dp),
                                 )
@@ -205,10 +205,7 @@ fun AddClothingDialog(
                         IconButton(
                             onClick = { useNewImage = false },
                         ) {
-                            MaterialSymbol(
-                                iconName = if (useNewImage) MaterialSymbols.RADIO_BUTTON_UNCHECKED else MaterialSymbols.CHECK_CIRCLE,
-                                contentDescription = "Keep current image",
-                            )
+                            RadioIcon(selected = !useNewImage, contentDescription = "Keep current image")
                         }
                     }
                 }

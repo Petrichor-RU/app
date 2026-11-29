@@ -39,8 +39,9 @@ import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
-import nl.petrichor.app.ui.LaundryIcon
 import nl.petrichor.app.ui.epochMsToLocalDate
+import nl.petrichor.app.ui.icons.LaundryIcon
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.shortLabel
 
@@ -276,8 +277,7 @@ private fun ClothingDetailImage(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.IMAGE,
+                PhotoPlaceholderIcon(
                     contentDescription = "Clothing image",
                     modifier = Modifier.size(64.dp),
                 )

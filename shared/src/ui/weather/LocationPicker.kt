@@ -30,6 +30,7 @@ import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.location.LocationResult
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.icons.SaveLocationIcon
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -205,11 +206,7 @@ private fun LazyListScope.searchResults(
                                 if (isSaved) onRemove(location) else onAdd(location)
                             },
                         ) {
-                            MaterialSymbol(
-                                iconName = if (isSaved) MaterialSymbols.CHECK else MaterialSymbols.ADD,
-                                contentDescription = if (isSaved) "Remove ${location.name} from saved" else "Save ${location.name}",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                            SaveLocationIcon(isSaved = isSaved, locationName = location.name)
                         }
                     },
                 )

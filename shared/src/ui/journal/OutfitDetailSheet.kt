@@ -26,7 +26,7 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
-import nl.petrichor.app.ui.LaundryIcon
+import nl.petrichor.app.ui.icons.LaundryIcon
 import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.longLabel
 

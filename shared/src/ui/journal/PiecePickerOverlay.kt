@@ -32,12 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.icons.SelectionDoneIcon
 import nl.petrichor.app.ui.wardrobe.ClothingCard
 import nl.petrichor.app.ui.wardrobe.WardrobeFilterBar
 
@@ -107,10 +106,7 @@ internal fun PiecePickerOverlay(
                         },
                         label = "DoneIcon",
                     ) { withSelection ->
-                        MaterialSymbol(
-                            iconName = if (withSelection) MaterialSymbols.CHECK else MaterialSymbols.CLOSE,
-                            contentDescription = "Done",
-                        )
+                        SelectionDoneIcon(hasSelection = withSelection)
                     }
                 }
             }
