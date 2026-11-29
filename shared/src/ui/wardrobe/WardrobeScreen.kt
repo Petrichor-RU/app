@@ -81,6 +81,18 @@ class WardrobeViewModel : ViewModel() {
         }
     }
 
+    fun clearLaundry(pieceId: Long) =
+        viewModelScope.launch {
+            try {
+                repository.clearLaundry(pieceId)
+                showSnackbar("Taken out of laundry.")
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                showSnackbar("Could not take out of laundry: ${exception.message ?: "Unknown error"}")
+            }
+        }
+
     fun deleteClothing(clothing: ClothingPiece) =
         viewModelScope.launch {
             try {
@@ -291,6 +303,7 @@ fun WardrobeScreen(
                 showDetailDialog = false
             },
             onMarkLaundry = { piece, days -> viewModel.markLaundry(piece.id, days) },
+            onClearLaundry = { piece -> viewModel.clearLaundry(piece.id) },
         )
 
         AffiliateDetailOverlay(

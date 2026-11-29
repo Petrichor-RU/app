@@ -39,6 +39,7 @@ import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.ui.LaundryIcon
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.shortLabel
@@ -60,6 +61,7 @@ fun ClothingDetailScreen(
     onEdit: (ClothingPiece) -> Unit,
     onDelete: (ClothingPiece) -> Unit,
     onMarkLaundry: (days: Int) -> Unit = {},
+    onClearLaundry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showLaundryChooser by remember { mutableStateOf(false) }
@@ -93,9 +95,11 @@ fun ClothingDetailScreen(
             ) {
                 ClothingDetailHeader(
                     clothing = clothing,
+                    inLaundry = isLaundryActive(laundryUntilEpochMs),
                     onDismiss = onDismiss,
                     onDelete = { onDelete(clothing) },
                     onShowLaundryChooser = { showLaundryChooser = true },
+                    onClearLaundry = onClearLaundry,
                 )
 
                 if (wideLayout) {
@@ -154,11 +158,14 @@ fun ClothingDetailScreen(
 
 /** Title row with the overflow menu (laundry/delete) and the close button. */
 @Composable
+@Suppress("LongParameterList") // header inputs are passed individually; grouping them would obscure the call site
 private fun ClothingDetailHeader(
     clothing: ClothingPiece,
+    inLaundry: Boolean,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
     onShowLaundryChooser: () -> Unit,
+    onClearLaundry: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -170,7 +177,12 @@ private fun ClothingDetailHeader(
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.weight(1f),
         )
-        ClothingDetailMenu(onDelete, onShowLaundryChooser)
+        ClothingDetailMenu(
+            onDelete = onDelete,
+            onShowLaundryChooser = onShowLaundryChooser,
+            onClearLaundry = onClearLaundry,
+            inLaundry = inLaundry,
+        )
         IconButton(onClick = onDismiss) {
             MaterialSymbol(
                 iconName = MaterialSymbols.CLOSE,
@@ -180,11 +192,13 @@ private fun ClothingDetailHeader(
     }
 }
 
-/** Overflow menu with "Mark in laundry" and "Delete". */
+/** Overflow menu with the laundry toggle and "Delete". */
 @Composable
 private fun ClothingDetailMenu(
     onDelete: () -> Unit,
     onShowLaundryChooser: () -> Unit,
+    onClearLaundry: () -> Unit,
+    inLaundry: Boolean,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     Box {
@@ -199,14 +213,14 @@ private fun ClothingDetailMenu(
             onDismissRequest = { showMenu = false },
         ) {
             DropdownMenuItem(
-                text = { Text("Mark in laundry") },
+                text = { Text(if (inLaundry) "Take out of laundry" else "Mark in laundry") },
                 onClick = {
                     showMenu = false
-                    onShowLaundryChooser()
+                    if (inLaundry) onClearLaundry() else onShowLaundryChooser()
                 },
                 leadingIcon = {
-                    MaterialSymbol(
-                        iconName = MaterialSymbols.LOCAL_LAUNDRY_SERVICE,
+                    LaundryIcon(
+                        isInLaundry = inLaundry,
                         contentDescription = null,
                     )
                 },

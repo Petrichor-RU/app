@@ -90,6 +90,18 @@ class OutfitLogRepositoryTest {
         }
 
     @Test
+    fun `clearing laundry resets the until time and bumps the laundry version`() =
+        runTest {
+            val dao = FakeOutfitDao()
+            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
+
+            repository.clearOutfitLaundry(3L)
+
+            assertEquals(listOf(3L to 0L), dao.laundryMarks)
+            assertEquals(1, repository.laundryVersion.value)
+        }
+
+    @Test
     fun `deleting an entry removes it and its selfie file`() =
         runTest {
             val dao = FakeOutfitDao()

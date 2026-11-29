@@ -46,7 +46,7 @@ class OutfitDetailSheetTest {
         for ((width, height) in listOf(360 to 800, 599 to 800, 600 to 800, 1200 to 800, 1200 to 360)) {
             runDesktopComposeUiTest(width = width, height = height) {
                 var surveyOpened = false
-                val actions = OutfitDetailActions({}, {}, {}, { surveyOpened = it == outfit }, { _, _ -> })
+                val actions = OutfitDetailActions({}, {}, {}, { surveyOpened = it == outfit }, { _, _ -> }, {})
                 setContent {
                     MaterialSymbolsRenderingScope {
                         MaterialTheme { OutfitDetailSheet(outfit, actions) }
@@ -84,6 +84,7 @@ class OutfitDetailSheetTest {
                         onDelete = { deleted = it == outfit },
                         onSurvey = {},
                         onMarkLaundry = { _, days -> laundryDays = days },
+                        onClearLaundry = {},
                     )
                 setContent {
                     MaterialSymbolsRenderingScope {
@@ -110,6 +111,49 @@ class OutfitDetailSheetTest {
     }
 
     @Test
+    fun `laundry menu item toggles between mark and take out based on the until time`() {
+        val now = Clock.System.now().toEpochMilliseconds()
+        for ((until, expected) in listOf(0L to "Mark outfit in laundry", now + 86_400_000L to "Take outfit out of laundry")) {
+            runDesktopComposeUiTest(width = 360, height = 800) {
+                var cleared = false
+                var laundryDays = 0
+                val actions =
+                    OutfitDetailActions(
+                        onDismiss = {},
+                        onEdit = {},
+                        onDelete = {},
+                        onSurvey = {},
+                        onMarkLaundry = { _, days -> laundryDays = days },
+                        onClearLaundry = { cleared = it.entry.laundryUntilEpochMs == until },
+                    )
+                setContent {
+                    MaterialSymbolsRenderingScope {
+                        MaterialTheme {
+                            OutfitDetailSheet(
+                                outfit.copy(entry = outfit.entry.copy(laundryUntilEpochMs = until)),
+                                actions,
+                            )
+                        }
+                    }
+                }
+
+                val other = if (until == 0L) "Take outfit out of laundry" else "Mark outfit in laundry"
+                onNodeWithContentDescription("More options").performClick()
+                onNodeWithText(other).assertDoesNotExist()
+                onNodeWithText(expected).performClick()
+                if (until == 0L) {
+                    onNodeWithText("For 1 day").performClick()
+                    assertEquals(1, laundryDays)
+                    assertTrue(!cleared)
+                } else {
+                    assertTrue(cleared)
+                    assertEquals(0, laundryDays)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `laundry notice is shown only while the until time is in the future`() {
         val now = Clock.System.now().toEpochMilliseconds()
         for ((until, visible) in listOf(0L to false, 1L to false, now to false, now + 86_400_000L to true)) {
@@ -119,7 +163,7 @@ class OutfitDetailSheetTest {
                         MaterialTheme {
                             OutfitDetailSheet(
                                 outfit.copy(entry = outfit.entry.copy(laundryUntilEpochMs = until)),
-                                OutfitDetailActions({}, {}, {}, {}, { _, _ -> }),
+                                OutfitDetailActions({}, {}, {}, {}, { _, _ -> }, {}),
                             )
                         }
                     }

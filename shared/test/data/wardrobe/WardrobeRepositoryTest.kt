@@ -125,6 +125,18 @@ class WardrobeRepositoryTest {
         assertFalse(repository.pieceIsInLaundry(inLaundry, nowEpochMs = 1000L))
     }
 
+    @Test
+    fun `clearing laundry resets the until time and bumps the laundry version`() =
+        runTest {
+            val dao = FakeClothingDao()
+            val repository = WardrobeRepository(dao, FakeOutfitDao(), Dispatchers.Unconfined) {}
+
+            repository.clearLaundry(7L)
+
+            assertEquals(listOf(7L to 0L), dao.laundryMarks)
+            assertEquals(1, repository.laundryVersion.value)
+        }
+
     private fun clothing(createdAt: Long) =
         ClothingPiece(
             name = "Blue shirt",

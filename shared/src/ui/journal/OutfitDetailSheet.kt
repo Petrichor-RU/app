@@ -26,6 +26,8 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
+import nl.petrichor.app.ui.LaundryIcon
+import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.longLabel
 
 /**
@@ -65,6 +67,7 @@ fun OutfitDetailSheet(
                         onEdit = { actions.onEdit(entryWithPieces) },
                         onDelete = { showDeleteConfirm = true },
                         onLaundry = { showLaundryChooser = true },
+                        onClearLaundry = { actions.onClearLaundry(entryWithPieces) },
                     ),
             )
         }
@@ -96,6 +99,7 @@ private class DetailMenuActions(
     val onEdit: () -> Unit,
     val onDelete: () -> Unit,
     val onLaundry: () -> Unit,
+    val onClearLaundry: () -> Unit,
 )
 
 @Composable
@@ -120,15 +124,16 @@ private fun DetailHeader(
             IconButton(onClick = { onMenuChange(true) }) {
                 MaterialSymbol(iconName = MaterialSymbols.MORE_VERT, contentDescription = "More options")
             }
+            val inLaundry = isLaundryActive(entry.laundryUntilEpochMs)
             DropdownMenu(expanded = showMenu, onDismissRequest = { onMenuChange(false) }) {
                 DropdownMenuItem(
-                    text = { Text("Mark outfit in laundry") },
+                    text = { Text(if (inLaundry) "Take outfit out of laundry" else "Mark outfit in laundry") },
                     onClick = {
                         onMenuChange(false)
-                        menuActions.onLaundry()
+                        if (inLaundry) menuActions.onClearLaundry() else menuActions.onLaundry()
                     },
                     leadingIcon = {
-                        MaterialSymbol(iconName = MaterialSymbols.LOCAL_LAUNDRY_SERVICE, contentDescription = null)
+                        LaundryIcon(isInLaundry = inLaundry, contentDescription = null)
                     },
                 )
                 DropdownMenuItem(

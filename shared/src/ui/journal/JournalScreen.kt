@@ -189,6 +189,9 @@ fun JournalScreen(
                         onMarkLaundry = { target, days ->
                             viewModel.markOutfitLaundry(target.entry.id, days)
                         },
+                        onClearLaundry = { target ->
+                            viewModel.clearOutfitLaundry(target.entry.id)
+                        },
                     ),
             )
         }
