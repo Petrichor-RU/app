@@ -173,11 +173,14 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
                     ) { page ->
                         AppTabContent(
                             page = page,
-                            weatherState = weatherState,
-                            guideViewModel = guideViewModel,
-                            affiliateFeed = affiliateFeed,
-                            pendingJournalAction = pendingJournalAction,
-                            onActionConsumed = { JournalActionBus.consume() },
+                            dependencies =
+                                TabDependencies(
+                                    weatherState = weatherState,
+                                    guideViewModel = guideViewModel,
+                                    affiliateFeed = affiliateFeed,
+                                    pendingJournalAction = pendingJournalAction,
+                                    onActionConsumed = { JournalActionBus.consume() },
+                                ),
                         )
                     }
                 }
@@ -186,34 +189,43 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     }
 }
 
-/** Hosts the tab for [page], passing the shell-shared [weatherState] and [guideViewModel] to the tabs that consume them. */
+/** Shell-shared inputs the tabs consume, bundled because [AppTabContent] has a single call site in [App]. */
+private data class TabDependencies(
+    val weatherState: AppWeatherState,
+    val guideViewModel: GuideViewModel?,
+    val affiliateFeed: AffiliateFeed,
+    val pendingJournalAction: JournalPendingAction?,
+    val onActionConsumed: () -> Unit,
+)
+
+/** Hosts the tab for [page], forwarding the shell-shared [TabDependencies] to the tabs that consume them. */
 @Composable
 private fun AppTabContent(
     page: Int,
-    weatherState: AppWeatherState,
-    guideViewModel: GuideViewModel?,
-    affiliateFeed: AffiliateFeed,
-    pendingJournalAction: JournalPendingAction?,
-    onActionConsumed: () -> Unit,
+    dependencies: TabDependencies,
 ) {
     when (page) {
         0 -> {
-            WardrobeScreen(weatherState = weatherState, affiliateFeed = affiliateFeed)
+            WardrobeScreen(weatherState = dependencies.weatherState, affiliateFeed = dependencies.affiliateFeed)
         }
 
         1 -> {
             JournalScreen(
-                pendingAction = pendingJournalAction,
-                onActionConsumed = onActionConsumed,
+                pendingAction = dependencies.pendingJournalAction,
+                onActionConsumed = dependencies.onActionConsumed,
             )
         }
 
         2 -> {
-            RecommendationScreen(weatherState = weatherState, modifier = Modifier.statusBarsPadding())
+            RecommendationScreen(weatherState = dependencies.weatherState, modifier = Modifier.statusBarsPadding())
         }
 
         3 -> {
-            WeatherScreen(weatherState = weatherState, guideViewModel = guideViewModel, modifier = Modifier.statusBarsPadding())
+            WeatherScreen(
+                weatherState = dependencies.weatherState,
+                guideViewModel = dependencies.guideViewModel,
+                modifier = Modifier.statusBarsPadding(),
+            )
         }
     }
 }
