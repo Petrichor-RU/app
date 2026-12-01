@@ -7,8 +7,8 @@ import kotlin.math.min
 
 /**
  * Single source of truth for candidate scoring:
- * - MODEL (and trained HEURISTIC) scores garment candidates via [ComfortModel.predict]'s
- *   `combinedScore`, without subtracting [temperaturePenalty] (avoiding double-penalisation).
+ * - PRIOR, MODEL and trained HEURISTIC use [ComfortModel.predict]'s combined score, which
+ *   already accounts for the forecast temperature.
  * - Untrained HEURISTIC compares actual vs learned ideal warmth and applies [temperaturePenalty].
  * - FALLBACK ranks logged outfits above the single constructed suggestion.
  * - Selfie-only candidates (empty piece list) compete using their own past survey feeling score
@@ -18,8 +18,8 @@ internal object Scoring {
     private const val RAINY_BONUS = 0.20
     private const val DEFAULT_IDEAL_WARMTH = 1.05
     private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
+    private const val VIRTUAL_PIECE_PENALTY = 0.02
     private const val IDEAL_SCAN_POINTS = 25
-    private const val UPPER_WARMTH_SCAN_SHARE = 2.0 / 3.0
 
     fun evaluateCandidate(
         context: RecommendationScoringContext,
@@ -29,13 +29,15 @@ internal object Scoring {
         val model = context.decodedModel
         val tempC = input.tempC
         val isSelfieOnly = candidate.pieces.isEmpty() && candidate.loggedEntry != null
-        val useTrainedModel = model != null && tempC != null && !isSelfieOnly && context.mode != RecommendationMode.FALLBACK
+        val virtualPenalty =
+            if (context.pool.isEmpty()) 0.0 else VIRTUAL_PIECE_PENALTY * candidate.pieces.count { it.isDefaultPiece }
+        val useModel = model != null && tempC != null && !isSelfieOnly && context.mode != RecommendationMode.FALLBACK
 
-        return if (useTrainedModel) {
+        return if (useModel) {
             val comfort = ComfortModel.predict(model, tempC, input.isRainy, candidate.pieces, context.typeById)
             EvaluatedCandidate(
                 candidate = candidate,
-                score = comfort.combinedScore,
+                score = comfort.combinedScore - virtualPenalty,
                 comfort = comfort,
             )
         } else {
@@ -48,7 +50,7 @@ internal object Scoring {
                 }
             EvaluatedCandidate(
                 candidate = candidate,
-                score = rawScore - penalty,
+                score = rawScore - penalty - virtualPenalty,
                 comfort = null,
             )
         }
@@ -89,13 +91,14 @@ internal object Scoring {
      * Computes ideal total warmth (upper + lower) once per recommendation run:
      * - When a [DecodedModel] and forecast temperature exist, scans [IDEAL_SCAN_POINTS] warmth
      *   points across `[0.20, 2.60]` to find where `thermalSensation` crosses `0.0`.
-     * - Otherwise falls back to verdict interpolation (or [DefaultComfortPrior.idealWarmth] when
+     * - Otherwise falls back to verdict interpolation (or the population prior when
      *   outside the surveyed temperature range or when no verdicts exist).
      */
     fun idealWarmth(
         input: RecommendationInput,
         typeById: Map<Long, ClothingType>,
         decodedModel: DecodedModel? = null,
+        prior: ComfortPrior = PopulationPrior.prior,
     ): Double {
         val tempC = input.tempC
         return when {
@@ -110,7 +113,7 @@ internal object Scoring {
             else -> {
                 val training = trainingPoints(input, typeById)
                 if (training.isEmpty() || isOutsideSurveyedRange(input)) {
-                    DefaultComfortPrior.idealWarmth(tempC, input.isRainy)
+                    modelIdealWarmth(DecodedModel.fromPrior(prior), tempC, input.isRainy)
                 } else {
                     val base = idealFromVerdicts(training, tempC)
                     (base + if (input.isRainy) RAINY_BONUS else 0.0)
@@ -120,7 +123,7 @@ internal object Scoring {
         }
     }
 
-    private fun modelIdealWarmth(
+    internal fun modelIdealWarmth(
         model: DecodedModel,
         tempC: Double,
         isRainy: Boolean,
@@ -134,39 +137,41 @@ internal object Scoring {
         var bestAbsSensation = Double.POSITIVE_INFINITY
         var prevWarmth = minW
         var prevSensation = Double.NaN
-        var zeroCrossing: Double? = null
 
         for (i in 0 until IDEAL_SCAN_POINTS) {
             val w = minW + i * step
-            val upper = w * UPPER_WARMTH_SCAN_SHARE
+            // Adjust upper layers first while keeping a representative lower garment.
+            val lower = min(model.scaler.warmthLowerMean, w / 2.0)
             val raw =
                 RawOutfitSignals(
                     tempC = tempC,
                     isRainy = isRainy,
-                    warmthUpper = upper,
-                    warmthLower = w - upper,
+                    warmthUpper = w - lower,
+                    warmthLower = lower,
                     warmthHeadAndFeet = model.scaler.warmthHeadAndFeetMean,
                     layerCountUpper = model.scaler.layerCountUpperMean,
                 )
             FeatureExtractor.buildCoreFeatures(raw, model.scaler).copyInto(featuresBuffer)
             val sensation = ComfortModel.thermalSensation(model, featuresBuffer)
+            if (i == 0 && sensation >= 0.0) return minW
             if (abs(sensation) < bestAbsSensation) {
                 bestAbsSensation = abs(sensation)
                 bestWarmth = w
             }
-            if (zeroCrossing == null && i > 0 && crossesZero(prevSensation, sensation)) {
+            if (prevSensation <= 0.0 && sensation >= 0.0) {
                 val denom = sensation - prevSensation
-                zeroCrossing =
+                bestWarmth =
                     if (denom != 0.0) {
                         prevWarmth + (-prevSensation / denom) * (w - prevWarmth)
                     } else {
                         w
                     }
+                break
             }
             prevWarmth = w
             prevSensation = sensation
         }
-        return (zeroCrossing ?: bestWarmth).coerceIn(minW, maxW)
+        return bestWarmth.coerceIn(minW, maxW)
     }
 
     private fun idealFromVerdicts(
@@ -213,8 +218,3 @@ internal object Scoring {
         }
     }
 }
-
-private fun crossesZero(
-    previous: Double,
-    current: Double,
-): Boolean = (previous <= 0.0 && current >= 0.0) || (previous >= 0.0 && current <= 0.0)

@@ -17,13 +17,12 @@ val OutfitEntryWithPieces.hasKnownPieces: Boolean
     get() = pieces.isNotEmpty()
 
 /**
- * Built-in prior for the ideal warmth when the target temperature is far outside the surveyed
- * range: delegates to [DefaultComfortPrior.idealWarmth].
+ * Population estimate of ideal warmth when surveys do not cover the forecast temperature.
  */
 fun priorIdealWarmth(
     tempC: Double,
     isRainy: Boolean = false,
-): Double = DefaultComfortPrior.idealWarmth(tempC, isRainy)
+): Double = Scoring.modelIdealWarmth(PopulationPrior.defaultDecodedModel, tempC, isRainy)
 
 /** Training points (temperature, warmth, verdict) from surveyed entries with known garments and weather data. */
 internal fun trainingPoints(

@@ -13,6 +13,7 @@ import kotlin.time.Clock
 enum class RecommendationMode {
     MODEL,
     HEURISTIC,
+    PRIOR,
     FALLBACK,
 }
 
@@ -20,6 +21,7 @@ enum class RecommendationMode {
 enum class RecommendationSource {
     MODEL,
     HEURISTIC,
+    PRIOR,
     FALLBACK,
 }
 
@@ -60,7 +62,7 @@ internal data class RecommendationScoringContext(
     val mode: RecommendationMode,
     val decodedModel: DecodedModel?,
     val idealWarmth: Double,
-    val prior: ComfortPrior = DefaultComfortPrior.prior,
+    val prior: ComfortPrior = PopulationPrior.prior,
 )
 
 /**
@@ -75,7 +77,7 @@ object RecommendationEngine {
     const val MODEL_MIN_SURVEYED = 10
     private const val SCORING_YIELD_INTERVAL = 16
 
-    /** Model mode needs >= 10 usable surveyed entries and a valid trained model; 1-9 is heuristic; none is fallback. */
+    /** Model mode needs ten usable surveys and a valid model; one to nine uses heuristic mode, and zero uses the prior. */
     fun activeMode(
         surveyedCount: Int,
         hasTrainedModel: Boolean,
@@ -83,17 +85,17 @@ object RecommendationEngine {
         when {
             surveyedCount >= MODEL_MIN_SURVEYED && hasTrainedModel -> RecommendationMode.MODEL
             surveyedCount >= 1 -> RecommendationMode.HEURISTIC
-            else -> RecommendationMode.FALLBACK
+            else -> RecommendationMode.PRIOR
         }
 
-    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
+    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, PopulationPrior.prior)
 
     internal fun recommendOutfits(
         input: RecommendationInput,
         prior: ComfortPrior,
     ): List<OutfitCandidate> {
         val context = prepareContext(input, prior)
-        val candidates = CandidateGenerator.generate(context)
+        val candidates = generateCandidates(context)
         val evaluated = candidates.map { candidate -> Scoring.evaluateCandidate(context, candidate) }
         return SlateSelector.select(context, evaluated)
     }
@@ -103,14 +105,14 @@ object RecommendationEngine {
      * candidates so single-threaded runtimes such as `wasmJs` never stall UI frames.
      */
     suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
-        recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
+        recommendOutfitsSuspending(input, PopulationPrior.prior)
 
     internal suspend fun recommendOutfitsSuspending(
         input: RecommendationInput,
         prior: ComfortPrior,
     ): List<OutfitCandidate> {
         val context = prepareContext(input, prior)
-        val candidates = CandidateGenerator.generate(context)
+        val candidates = generateCandidates(context)
         val evaluated = ArrayList<EvaluatedCandidate>(candidates.size)
         candidates.forEachIndexed { index, candidate ->
             if (index > 0 && index % SCORING_YIELD_INTERVAL == 0) yield()
@@ -119,11 +121,19 @@ object RecommendationEngine {
         return SlateSelector.select(context, evaluated)
     }
 
+    private fun generateCandidates(context: RecommendationScoringContext): List<OutfitCandidate> {
+        val tempC = context.input.tempC
+        if (tempC == null || context.mode == RecommendationMode.FALLBACK) return CandidateGenerator.generate(context)
+        return CandidateGenerator.generate(context) { pool, types ->
+            DefaultWardrobeCatalogue.augmentConstructedPool(pool, types, tempC, context.input.isRainy, context.idealWarmth) to types
+        }
+    }
+
     internal fun prepareContext(
         input: RecommendationInput,
-        prior: ComfortPrior = DefaultComfortPrior.prior,
+        prior: ComfortPrior = PopulationPrior.prior,
     ): RecommendationScoringContext {
-        val typeById = input.clothingTypes.associateBy { it.id }
+        val typeById = DefaultWardrobeCatalogue.effectiveTypeMap(input.clothingTypes)
         val decodedModel = DecodedModel.decode(input.modelState)
         val effectiveSurveyed =
             if (decodedModel != null) {
@@ -138,13 +148,14 @@ object RecommendationEngine {
                 activeMode(effectiveSurveyed, decodedModel != null)
             }
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        val idealWarmth = Scoring.idealWarmth(input, typeById, decodedModel)
+        val scoringModel = if (mode == RecommendationMode.PRIOR) DecodedModel.fromPrior(prior) else decodedModel
+        val idealWarmth = Scoring.idealWarmth(input, typeById, scoringModel, prior)
         return RecommendationScoringContext(
             input = input,
             pool = pool,
             typeById = typeById,
             mode = mode,
-            decodedModel = decodedModel,
+            decodedModel = scoringModel,
             idealWarmth = idealWarmth,
             prior = prior,
         )
@@ -158,7 +169,11 @@ object RecommendationEngine {
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingType>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> groupZoneFor(typeById[piece.typeId]?.supertype ?: return@groupBy CoverageZone.ACCESSORIES) }
+        val byZone =
+            pieces.groupBy { piece ->
+                val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId]
+                groupZoneFor(type?.supertype ?: return@groupBy CoverageZone.ACCESSORIES)
+            }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
         return groupDisplayOrder
             .filter { zone -> byZone[zone]?.isNotEmpty() == true }

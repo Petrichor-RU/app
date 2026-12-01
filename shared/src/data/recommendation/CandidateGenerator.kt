@@ -11,16 +11,12 @@ import kotlin.math.abs
 
 /**
  * Candidate construction: logged outfits (with score-driven same-zone laundry replacements)
- * plus constructed per-zone combinations with 3-role upper layering (`BASE`, `MID`, `OUTER`).
+ * plus constructed per-zone combinations with base, mid and outer layers.
  * Split outfits and full-body outfits remain mutually exclusive; logged and constructed
  * candidates keep separate budgets before ranking.
  */
 internal object CandidateGenerator {
-    private const val LAYERED_MAX_TEMP_C = 14.0
-    private const val RAIN_LAYERED_MAX_TEMP_C = 22.0
-    private const val LAYERED_MIN_IDEAL_WARMTH = 1.10
-    private const val THREE_LAYER_MAX_TEMP_C = 8.0
-    private const val THREE_LAYER_MIN_IDEAL_WARMTH = 1.55
+    private const val COLD_HEAVY_STACK_MAX_TEMP_C = 5.0
 
     private const val LAUNDRY_REPLACEMENT_TOP_K = 5
     private const val TOP_K_UPPER_BASE = 2
@@ -204,10 +200,17 @@ internal object CandidateGenerator {
         val byZone = pool.groupBy { groupZoneFor(typeById[it.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES) }
         val upperPool = byZone[CoverageZone.UPPER].orEmpty()
         val offerLayered =
-            tempC < LAYERED_MAX_TEMP_C ||
-                (isRainy && tempC < RAIN_LAYERED_MAX_TEMP_C) ||
-                ideal > LAYERED_MIN_IDEAL_WARMTH
-        val offerThreeLayer = tempC < THREE_LAYER_MAX_TEMP_C || ideal > THREE_LAYER_MIN_IDEAL_WARMTH
+            DefaultWardrobeCatalogue.needsMidOrOuterLayer(tempC, isRainy, ideal)
+        val offerThreeLayer = DefaultWardrobeCatalogue.needsHeavyUpperStack(tempC, ideal)
+        val requireThreeLayer =
+            tempC < COLD_HEAVY_STACK_MAX_TEMP_C && ideal > DefaultWardrobeCatalogue.HEAVY_STACK_MIN_IDEAL_WARMTH
+        val lowerPool = byZone[CoverageZone.LOWER].orEmpty()
+        val lowers =
+            if (tempC < DefaultWardrobeCatalogue.MID_OR_OUTER_MAX_TEMP_C) {
+                lowerPool.filter { typeById[it.typeId]?.name != "Shorts" }.ifEmpty { lowerPool }
+            } else {
+                lowerPool
+            }
 
         val upperTarget = ideal * ZONE_SHARE.getValue(CoverageZone.UPPER)
         val basesPool = upperPool.filter { upperRole(it, typeById) == UpperRole.BASE }
@@ -238,13 +241,15 @@ internal object CandidateGenerator {
             upperBases = selectedBases,
             upperMids = selectedMids,
             upperOuters = selectedOuters,
-            lowers = rankZone(byZone, CoverageZone.LOWER, typeById, ideal, TOP_K_LOWER),
+            lowers = rankByTarget(lowers, typeById, ideal * ZONE_SHARE.getValue(CoverageZone.LOWER), TOP_K_LOWER),
             fullBodies = rankZone(byZone, CoverageZone.FULL_BODY, typeById, ideal, TOP_K_FULL_BODY),
             heads = rankZone(byZone, CoverageZone.HEAD, typeById, ideal, TOP_K_HEAD),
             feet = rankZone(byZone, CoverageZone.FEET, typeById, ideal, TOP_K_FEET),
             accessories = rankByTarget(byZone[CoverageZone.ACCESSORIES].orEmpty(), typeById, 0.0, TOP_K_ACCESSORIES),
             offerLayered = offerLayered,
             offerThreeLayer = offerThreeLayer,
+            requireThreeLayer = requireThreeLayer,
+            preferFootwear = pool.any { it.isDefaultPiece },
         )
     }
 
@@ -262,17 +267,27 @@ internal object CandidateGenerator {
             }
         val extraLayers = options.upperMids + options.upperOuters
         val fullBody =
-            options.fullBodies.map { listOf(it) } +
-                if (options.offerLayered) {
-                    options.fullBodies.flatMap { full -> extraLayers.map { layer -> listOf(full, layer) } }
-                } else {
+            when {
+                options.requireThreeLayer && upperStacks.any { it.size == 3 } && splitBody.isNotEmpty() -> {
                     emptyList()
                 }
+
+                options.offerLayered -> {
+                    options.fullBodies.map { listOf(it) } +
+                        options.fullBodies.flatMap { full -> extraLayers.map { layer -> listOf(full, layer) } }
+                }
+
+                else -> {
+                    options.fullBodies.map { listOf(it) }
+                }
+            }
         val bodyOptions = (splitBody + fullBody).sortedBy { body -> abs(outfitWarmth(body, typeById) - ideal) }
         if (bodyOptions.isEmpty()) return emptyList()
 
         val headOptions = listOf(emptyList<ClothingPiece>()) + options.heads.map { listOf(it) }
-        val feetOptions = listOf(emptyList<ClothingPiece>()) + options.feet.map { listOf(it) }
+        val footwear = options.feet.map { listOf(it) }
+        val feetOptions =
+            if (options.preferFootwear && footwear.isNotEmpty()) footwear else listOf(emptyList<ClothingPiece>()) + footwear
         val accessoryOptions = listOf(emptyList<ClothingPiece>()) + options.accessories.map { listOf(it) }
         return headOptions.flatMap { head ->
             bodyOptions.flatMap { body ->
@@ -337,6 +352,8 @@ private data class LayerOptions(
     val accessories: List<ClothingPiece>,
     val offerLayered: Boolean,
     val offerThreeLayer: Boolean,
+    val requireThreeLayer: Boolean,
+    val preferFootwear: Boolean,
 )
 
 private enum class UpperRole {
@@ -345,16 +362,13 @@ private enum class UpperRole {
     OUTER,
 }
 
-private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies")
-private val OUTER_TYPE_NAMES = setOf("Jackets")
-
 private fun upperRole(
     piece: ClothingPiece,
     typeById: Map<Long, ClothingType>,
 ): UpperRole =
     when (typeById[piece.typeId]?.name) {
-        in OUTER_TYPE_NAMES -> UpperRole.OUTER
-        in MID_TYPE_NAMES -> UpperRole.MID
+        in DefaultWardrobeCatalogue.OUTER_TYPE_NAMES -> UpperRole.OUTER
+        in DefaultWardrobeCatalogue.MID_TYPE_NAMES -> UpperRole.MID
         else -> UpperRole.BASE
     }
 
@@ -378,7 +392,7 @@ private fun buildUpperLayerStacks(options: LayerOptions): List<List<ClothingPiec
         } else {
             emptyList()
         }
-    return singleLayers + twoLayers + threeLayers
+    return if (options.requireThreeLayer && threeLayers.isNotEmpty()) threeLayers else singleLayers + twoLayers + threeLayers
 }
 
 private fun pairStacks(

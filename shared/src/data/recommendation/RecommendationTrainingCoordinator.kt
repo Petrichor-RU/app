@@ -47,7 +47,7 @@ class RecommendationTrainingCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val appScope: CoroutineScope = recommendationAppScope,
     private val clock: Clock = Clock.System,
-    private val trainer: suspend (TrainingSnapshot) -> ModelState? = ComfortModelTrainer::train,
+    private val trainer: suspend (TrainingSnapshot) -> ModelState? = { ComfortModelTrainer.train(it, PopulationPrior.prior) },
 ) {
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
     private val trainingMutex = Mutex()

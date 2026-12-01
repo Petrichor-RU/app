@@ -62,6 +62,7 @@ internal enum class EvaluationPolicy {
     HEURISTIC,
     ADDITIVE_LINEAR_V1,
     PRIOR_WEIGHTED_RIDGE,
+    PRIOR_COLD_START,
 }
 
 /**
@@ -84,9 +85,25 @@ internal object EvaluationHarness {
             { it.entry.id },
         )
 
+    /** Compare the legacy generator and population-prior slate on identical inputs. */
+    fun compareColdStart(input: RecommendationInput): ColdStartComparison {
+        require(input.tempC != null && input.entries.isEmpty() && input.surveyedCount == 0 && input.modelState == null)
+        val seededInput = input.copy(random = Random(42))
+        val fallbackContext =
+            RecommendationEngine.prepareContext(seededInput).copy(
+                mode = RecommendationMode.FALLBACK,
+                decodedModel = null,
+            )
+        return ColdStartComparison(
+            fallback = CandidateGenerator.generate(fallbackContext),
+            prior = RecommendationEngine.recommendOutfits(seededInput),
+        )
+    }
+
     fun evaluate(
         dataset: SyntheticDataset,
         policy: EvaluationPolicy,
+        initialHistory: List<OutfitEntryWithPieces> = emptyList(),
     ): EvaluationReport {
         val sorted =
             dataset.entries
@@ -103,7 +120,7 @@ internal object EvaluationHarness {
             val current = sorted[t]
             val targetScore = current.entry.surveyFeelingScore!!.toDouble()
             val tempC = entryTemperature(current.entry)!!
-            val history = sorted.subList(0, t)
+            val history = initialHistory + sorted.subList(0, t)
 
             val (modelRef, trainDuration) = fitPolicyTimed(policy, history, dataset.types, typeById)
             if (history.isNotEmpty()) trainLatenciesMs += durationMs(trainDuration)
@@ -216,6 +233,10 @@ internal object EvaluationHarness {
         val mark = TimeSource.Monotonic.markNow()
         val fitted: Any? =
             when {
+                policy == EvaluationPolicy.PRIOR_COLD_START -> {
+                    PopulationPrior.defaultDecodedModel
+                }
+
                 history.isEmpty() -> {
                     null
                 }
@@ -276,7 +297,7 @@ internal object EvaluationHarness {
                 StepPrediction(score = rating, ratingEstimate = rating, predictedVerdict = sensationToVerdict(diff))
             }
 
-            EvaluationPolicy.PRIOR_WEIGHTED_RIDGE -> {
+            EvaluationPolicy.PRIOR_WEIGHTED_RIDGE, EvaluationPolicy.PRIOR_COLD_START -> {
                 val model = (modelRef as? DecodedModel) ?: DecodedModel.fromPrior()
                 val pred = ComfortModel.predict(model, tempC, isRainy, pieces, typeById)
                 StepPrediction(
@@ -586,3 +607,27 @@ private object LegacyAdditiveModel {
         return raw.coerceIn(1.0, 5.0)
     }
 }
+
+internal data class ColdStartComparison(
+    val fallback: List<OutfitCandidate>,
+    val prior: List<OutfitCandidate>,
+)
+
+internal fun coldStartInput(
+    tempC: Double,
+    wardrobe: List<ClothingPiece> = emptyList(),
+    types: List<ClothingType> = emptyList(),
+    isRainy: Boolean = false,
+) = RecommendationInput(
+    date = SurveyHistoryFixtures.baseDate,
+    today = SurveyHistoryFixtures.baseDate,
+    tempC = tempC,
+    isRainy = isRainy,
+    wardrobePieces = wardrobe,
+    clothingTypes = types,
+    entries = emptyList(),
+    surveyedCount = 0,
+    modelState = null,
+    nowEpochMs = 1L,
+    random = Random(42),
+)

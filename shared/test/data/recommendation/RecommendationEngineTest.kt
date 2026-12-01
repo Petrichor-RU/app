@@ -102,8 +102,8 @@ class RecommendationEngineTest {
     // --- mode derivation ---
 
     @Test
-    fun `mode is fallback without surveys heuristic with 1-9 model with 10+ and a trained model`() {
-        assertEquals(RecommendationMode.FALLBACK, RecommendationEngine.activeMode(0, false))
+    fun `mode is prior without surveys heuristic with 1-9 model with 10+ and a trained model`() {
+        assertEquals(RecommendationMode.PRIOR, RecommendationEngine.activeMode(0, false))
         assertEquals(RecommendationMode.HEURISTIC, RecommendationEngine.activeMode(1, false))
         assertEquals(RecommendationMode.HEURISTIC, RecommendationEngine.activeMode(9, true))
         assertEquals(RecommendationMode.HEURISTIC, RecommendationEngine.activeMode(10, false))
@@ -146,7 +146,7 @@ class RecommendationEngineTest {
     }
 
     @Test
-    fun `ideal warmth adds rainy bonus and falls back to DefaultComfortPrior without verdicts`() {
+    fun `ideal warmth adds rainy bonus and uses the population prior without verdicts`() {
         val perfect =
             withPieces(
                 entry(1, WarmthVerdict.PERFECT, tempC = 15.0, score = 5),
@@ -158,7 +158,7 @@ class RecommendationEngineTest {
             1e-9,
         )
         assertEquals(
-            DefaultComfortPrior.idealWarmth(15.0, isRainy = false),
+            priorIdealWarmth(15.0),
             Scoring.idealWarmth(input(surveyedCount = 0, tempC = 15.0), typeById),
             1e-9,
         )
@@ -236,13 +236,15 @@ class RecommendationEngineTest {
     }
 
     @Test
-    fun `fallback mode returns band suggestion and a random piece per zone when wardrobe has pieces`() {
+    fun `prior mode attaches a band suggestion to the first outfit when there is a forecast`() {
         val tee = piece(1, teeType.id)
         val jeans = piece(2, jeansType.id)
-        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), surveyedCount = 0, tempC = 20.0))
-        val fallback = result.first { it.source == RecommendationSource.FALLBACK }
-        assertEquals("T-shirt or shirt", fallback.generalSuggestion)
-        assertEquals(2, fallback.pieces.size)
+        val tempC = 20.0
+        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), surveyedCount = 0, tempC = tempC))
+        assertTrue(result.all { it.source == RecommendationSource.PRIOR })
+        assertEquals(RecommendationEngine.bandSuggestion(tempC), result.first().generalSuggestion)
+        assertEquals(setOf(tee, jeans), result.first().pieces.toSet())
+        assertTrue(result.drop(1).all { it.generalSuggestion == null })
     }
 
     @Test
@@ -345,7 +347,7 @@ class RecommendationEngineTest {
         val entries = listOf(perfectAt10, perfectAt12)
         // Inside the range: linear interpolation.
         assertEquals(1.5, Scoring.idealWarmth(input(entries = entries, surveyedCount = 2, tempC = 11.0), typeById), 1e-9)
-        // Far outside the range (22 > 12 + 5): follows DefaultComfortPrior.
+        // Far outside the range (22 > 12 + 5): follows the population prior.
         assertEquals(
             priorIdealWarmth(22.0),
             Scoring.idealWarmth(input(entries = entries, surveyedCount = 2, tempC = 22.0), typeById),
