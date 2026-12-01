@@ -13,6 +13,7 @@ import kotlin.time.Clock
 enum class RecommendationMode {
     MODEL,
     HEURISTIC,
+    PRIOR,
     FALLBACK,
 }
 
@@ -20,6 +21,7 @@ enum class RecommendationMode {
 enum class RecommendationSource {
     MODEL,
     HEURISTIC,
+    PRIOR,
     FALLBACK,
 }
 
@@ -73,7 +75,7 @@ object RecommendationEngine {
     const val MODEL_MIN_SURVEYED = 10
     private const val SCORING_YIELD_INTERVAL = 16
 
-    /** Model mode needs >= 10 usable surveyed entries and a valid trained model; 1-9 is heuristic; none is fallback. */
+    /** Model mode needs >= 10 usable surveyed entries and a valid trained model; 1-9 is heuristic; 0 is population prior. */
     fun activeMode(
         surveyedCount: Int,
         hasTrainedModel: Boolean,
@@ -81,7 +83,7 @@ object RecommendationEngine {
         when {
             surveyedCount >= MODEL_MIN_SURVEYED && hasTrainedModel -> RecommendationMode.MODEL
             surveyedCount >= 1 -> RecommendationMode.HEURISTIC
-            else -> RecommendationMode.FALLBACK
+            else -> RecommendationMode.PRIOR
         }
 
     fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendSlate(input).candidates
@@ -112,7 +114,7 @@ object RecommendationEngine {
     }
 
     private fun prepareContext(input: RecommendationInput): RecommendationScoringContext {
-        val typeById = input.clothingTypes.associateBy { it.id }
+        val typeById = DefaultWardrobeCatalogue.effectiveTypeMap(input.clothingTypes)
         val decodedModel = DecodedModel.decode(input.modelState)
         val effectiveSurveyed =
             if (decodedModel != null) {
@@ -126,8 +128,14 @@ object RecommendationEngine {
             } else {
                 activeMode(effectiveSurveyed, decodedModel != null)
             }
+        val scoringModel =
+            if (mode == RecommendationMode.PRIOR) {
+                PopulationPrior.defaultDecodedModel
+            } else {
+                decodedModel
+            }
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        return RecommendationScoringContext(input, pool, typeById, mode, decodedModel)
+        return RecommendationScoringContext(input, pool, typeById, mode, scoringModel)
     }
 
     /**
@@ -138,7 +146,11 @@ object RecommendationEngine {
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingType>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> groupZoneFor(typeById[piece.typeId]?.supertype ?: return@groupBy CoverageZone.ACCESSORIES) }
+        val byZone =
+            pieces.groupBy { piece ->
+                val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId]
+                groupZoneFor(type?.supertype ?: return@groupBy CoverageZone.ACCESSORIES)
+            }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
         return groupDisplayOrder
             .filter { zone -> byZone[zone]?.isNotEmpty() == true }

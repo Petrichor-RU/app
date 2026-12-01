@@ -102,8 +102,8 @@ class RecommendationEngineTest {
     // --- mode derivation ---
 
     @Test
-    fun `mode is fallback without surveys heuristic with 1-9 model with 10+ and a trained model`() {
-        assertEquals(RecommendationMode.FALLBACK, RecommendationEngine.activeMode(0, false))
+    fun `mode is prior without surveys heuristic with 1-9 model with 10+ and a trained model`() {
+        assertEquals(RecommendationMode.PRIOR, RecommendationEngine.activeMode(0, false))
         assertEquals(RecommendationMode.HEURISTIC, RecommendationEngine.activeMode(1, false))
         assertEquals(RecommendationMode.HEURISTIC, RecommendationEngine.activeMode(9, true))
         assertEquals(RecommendationMode.HEURISTIC, RecommendationEngine.activeMode(10, false))
@@ -157,7 +157,7 @@ class RecommendationEngineTest {
     }
 
     @Test
-    fun `ideal warmth adds rainy bonus and defaults to 3 without verdicts`() {
+    fun `ideal warmth adds a rainy bonus to a surveyed perfect outfit`() {
         val perfect =
             withPieces(
                 entry(1, WarmthVerdict.PERFECT, tempC = 15.0, score = 5),
@@ -168,19 +168,30 @@ class RecommendationEngineTest {
             Scoring.idealWarmth(input(entries = listOf(perfect), surveyedCount = 1, tempC = 15.0, isRainy = true), typeById),
             1e-9,
         )
-        assertEquals(3.0, Scoring.idealWarmth(input(surveyedCount = 0, tempC = 15.0), typeById), 1e-9)
+    }
+
+    @Test
+    fun `ideal warmth without surveys follows the population forecast curve`() {
+        for (tempC in listOf(4.0, 15.0, 28.0)) {
+            for (rainy in listOf(false, true)) {
+                val ideal = Scoring.idealWarmth(input(tempC = tempC, isRainy = rainy), typeById)
+                assertEquals(PopulationPrior.idealWarmth(tempC, rainy), ideal, 1e-9)
+            }
+        }
     }
 
     @Test
     fun `heuristic score is 5 at the ideal warmth and floors at 1`() {
-        // ideal at 15C with no verdicts is 3.0; build candidates with warmth 3.0 and 7.0
+        // A perfect surveyed outfit sets the local ideal to 3.0.
         val exact =
             listOf(piece(1, jacketType.id, Material.WOOL), piece(2, jacketType.id, Material.WOOL), piece(3, jacketType.id, Material.WOOL))
         val far = (1..7).map { piece(it.toLong(), jacketType.id, Material.WOOL) }
         val candidateExact = OutfitCandidate(null, exact, null, null, RecommendationSource.HEURISTIC)
         val candidateFar = OutfitCandidate(null, far, null, null, RecommendationSource.HEURISTIC)
-        assertEquals(5.0, Scoring.heuristicScore(input(surveyedCount = 1, tempC = 15.0), candidateExact, typeById), 1e-9)
-        assertEquals(1.0, Scoring.heuristicScore(input(surveyedCount = 1, tempC = 15.0), candidateFar, typeById), 1e-9)
+        val logged = withPieces(entry(1, WarmthVerdict.PERFECT, tempC = 15.0, score = 5), exact)
+        val input = input(entries = listOf(logged), surveyedCount = 1, tempC = 15.0)
+        assertEquals(5.0, Scoring.heuristicScore(input, candidateExact, typeById), 1e-9)
+        assertEquals(1.0, Scoring.heuristicScore(input, candidateFar, typeById), 1e-9)
     }
 
     // --- candidate generation ---
@@ -245,13 +256,15 @@ class RecommendationEngineTest {
     }
 
     @Test
-    fun `fallback mode returns band suggestion and a random piece per zone when wardrobe has pieces`() {
+    fun `prior mode attaches a band suggestion to the first outfit when there is a forecast`() {
         val tee = piece(1, teeType.id)
         val jeans = piece(2, jeansType.id)
-        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), surveyedCount = 0, tempC = 20.0))
-        val fallback = result.first { it.source == RecommendationSource.FALLBACK }
-        assertEquals("T-shirt or shirt", fallback.generalSuggestion)
-        assertEquals(2, fallback.pieces.size) // one random piece per covered zone
+        val tempC = 20.0
+        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), surveyedCount = 0, tempC = tempC))
+        assertTrue(result.all { it.source == RecommendationSource.PRIOR })
+        assertEquals(RecommendationEngine.bandSuggestion(tempC), result.first().generalSuggestion)
+        assertEquals(setOf(tee, jeans), result.first().pieces.toSet())
+        assertTrue(result.drop(1).all { it.generalSuggestion == null })
     }
 
     @Test

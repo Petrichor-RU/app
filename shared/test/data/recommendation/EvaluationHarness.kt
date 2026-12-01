@@ -84,7 +84,13 @@ internal enum class EvaluationPolicy {
     INTERACTION_RIDGE_V2,
     BAYESIAN_RATING_V3,
     BAYESIAN_COMBINED_V3,
+    PRIOR_COLD_START,
 }
+
+internal data class ColdStartComparison(
+    val fallback: List<OutfitCandidate>,
+    val prior: List<OutfitCandidate>,
+)
 
 /**
  * Pure common chronological (prequential) evaluation harness: sorts logged entries by wear/survey
@@ -105,6 +111,26 @@ internal object EvaluationHarness {
             { it.entry.createdAtEpochMs },
             { it.entry.id },
         )
+
+    /** Forces the legacy generation path while retaining the same weather, wardrobe and seed. */
+    fun compareColdStart(
+        input: RecommendationInput,
+        seed: Int = 42,
+    ): ColdStartComparison {
+        require(input.tempC != null && input.entries.isEmpty() && input.surveyedCount == 0 && input.modelState == null)
+        val fallbackContext =
+            RecommendationScoringContext(
+                input = input.copy(random = Random(seed)),
+                pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs },
+                typeById = input.clothingTypes.associateBy { it.id },
+                mode = RecommendationMode.FALLBACK,
+                decodedModel = null,
+            )
+        return ColdStartComparison(
+            fallback = CandidateGenerator.generate(fallbackContext),
+            prior = RecommendationEngine.recommendOutfits(input.copy(random = Random(seed))),
+        )
+    }
 
     fun evaluate(
         dataset: SyntheticDataset,
@@ -322,6 +348,7 @@ internal object EvaluationHarness {
         val mark = TimeSource.Monotonic.markNow()
         val fitted: Any? =
             when {
+                policy == EvaluationPolicy.PRIOR_COLD_START -> PopulationPrior.defaultDecodedModel
                 history.isEmpty() -> null
                 policy == EvaluationPolicy.HEURISTIC -> null
                 policy == EvaluationPolicy.ADDITIVE_LINEAR_V1 -> LegacyAdditiveModel.fit(history, typeById)
@@ -435,6 +462,7 @@ internal object EvaluationHarness {
 
             EvaluationPolicy.BAYESIAN_RATING_V3,
             EvaluationPolicy.BAYESIAN_COMBINED_V3,
+            EvaluationPolicy.PRIOR_COLD_START,
             -> {
                 bayesianStepPrediction(
                     policy = policy,
@@ -528,7 +556,7 @@ internal object EvaluationHarness {
                 )
             } ?: priorComfortPrediction(raw)
         val rankingScore =
-            if (policy == EvaluationPolicy.BAYESIAN_COMBINED_V3) comfort.combinedScore else comfort.rating.mean
+            if (policy == EvaluationPolicy.BAYESIAN_RATING_V3) comfort.rating.mean else comfort.combinedScore
         return StepPrediction(score = rankingScore, ratingEstimate = comfort.rating.mean, thermal = comfort.thermal)
     }
 
@@ -911,3 +939,22 @@ private object LegacyAdditiveModel {
         return raw.coerceIn(1.0, 5.0)
     }
 }
+
+internal fun coldStartInput(
+    tempC: Double,
+    wardrobe: List<ClothingPiece> = emptyList(),
+    types: List<ClothingType> = emptyList(),
+    isRainy: Boolean = false,
+) = RecommendationInput(
+    date = SurveyHistoryFixtures.baseDate,
+    today = SurveyHistoryFixtures.baseDate,
+    tempC = tempC,
+    isRainy = isRainy,
+    wardrobePieces = wardrobe,
+    clothingTypes = types,
+    entries = emptyList(),
+    surveyedCount = 0,
+    modelState = null,
+    nowEpochMs = 1L,
+    random = Random(42),
+)

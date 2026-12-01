@@ -5,6 +5,8 @@ import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
+import org.jetbrains.kotlinx.multik.api.mk
+import org.jetbrains.kotlinx.multik.api.ndarray
 import kotlin.math.sqrt
 
 internal data class ComfortPrediction(
@@ -21,7 +23,7 @@ internal data class ComfortPrediction(
 internal object BayesianComfortModel {
     internal const val ALPHA_THERMAL_WEIGHT = 0.45
     internal const val RATING_SPAN = 4.0
-    private const val BETA_RISK_PENALTY = 0.15
+    private const val BETA_RISK_PENALTY = 0.10
 
     fun predict(
         ratingPosterior: RatingPosterior,
@@ -64,7 +66,7 @@ internal object BayesianComfortModel {
             ALPHA_THERMAL_WEIGHT * thermal.perfect +
                 (1.0 - ALPHA_THERMAL_WEIGHT) * normalisedRating -
                 BETA_RISK_PENALTY * sigmaRisk
-        return (1.0 + RATING_SPAN * unitScore).coerceIn(1.0, 5.0)
+        return (1.0 + RATING_SPAN * unitScore).coerceAtMost(5.0)
     }
 }
 
@@ -149,10 +151,32 @@ internal object BayesianModelTrainer {
     ): RecommendationModelArtifact {
         val activePieceIndexById = activePieceIds.withIndex().associate { (index, pieceId) -> pieceId to index }
         val rawList = usable.map { item -> extractTrainingRaw(item, typeById) }
-        val scaler = FeatureScaler.fit(rawList)
+        val scaler = PopulationPrior.scaler
         val dimension = FeatureExtractor.CORE_FEATURE_COUNT + activePieceIds.size
-        var rating = BayesianRatingModel.prior(dimension)
-        var thermal = BayesianThermalModel.prior(dimension)
+        // Anchor sparse histories (1..9 surveys) to the population prior means with smooth 1/n
+        // decay so k = 0 -> 1 stays continuous while synthetic outdoor-walk bias fades out; once
+        // 10+ personal surveys exist, the initial mean is fixed at zero so incremental updates
+        // match fresh replay and mature personal models fit freely around priorPrediction.
+        val priorMeanWeight = if (usable.size < MIN_FROZEN_SCALER_OBSERVATIONS) 1.0 / usable.size else 0.0
+        val initialRatingMean = DoubleArray(dimension)
+        val initialThermalMean = DoubleArray(dimension)
+        if (priorMeanWeight > 0.0) {
+            for (i in 0 until FeatureExtractor.CORE_FEATURE_COUNT) {
+                initialRatingMean[i] = PopulationPrior.ratingMean[i] * priorMeanWeight
+                initialThermalMean[i] = PopulationPrior.thermalMean[i] * priorMeanWeight
+            }
+        }
+        var rating =
+            RatingPosterior(
+                mean = mk.ndarray(initialRatingMean),
+                covariance = StatsFacade.diagonalMatrix(BayesianRatingModel.defaultPriorVariances(dimension)),
+            )
+        var thermal =
+            ThermalPosterior(
+                mean = mk.ndarray(initialThermalMean),
+                covariance = StatsFacade.diagonalMatrix(BayesianThermalModel.defaultPriorVariances(dimension)),
+                thresholdTau = PopulationPrior.thermalThreshold,
+            )
 
         var previousDays: Long? = null
         usable.forEachIndexed { index, item ->

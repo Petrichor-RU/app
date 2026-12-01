@@ -202,7 +202,13 @@ internal object FeatureExtractor {
     fun selectActivePieceIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> {
         val counts = HashMap<Long, Int>()
         for (item in usableEntries) {
-            for (pieceId in item.pieces.map { it.id }.distinct()) {
+            val uniqueRealIds =
+                item.pieces
+                    .asSequence()
+                    .map { it.id }
+                    .filter { it >= 0L }
+                    .distinct()
+            for (pieceId in uniqueRealIds) {
                 counts[pieceId] = (counts[pieceId] ?: 0) + 1
             }
         }

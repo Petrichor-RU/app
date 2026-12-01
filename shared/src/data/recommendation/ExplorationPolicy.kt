@@ -1,6 +1,8 @@
 package nl.petrichor.app.data.recommendation
 
 import kotlinx.datetime.LocalDate
+import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.ClothingType
 import org.jetbrains.kotlinx.multik.ndarray.data.D2Array
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -61,6 +63,7 @@ internal object ExplorationPolicy {
     const val POLICY_CONSTRAINED_THOMPSON = "CONSTRAINED_THOMPSON_V1"
     const val POLICY_GREEDY = "BAYESIAN_GREEDY_V1"
     const val POLICY_HEURISTIC = "HEURISTIC_V1"
+    const val POLICY_PRIOR = "POPULATION_PRIOR_V1"
     const val POLICY_FALLBACK = "FALLBACK_V1"
 
     const val EXPLORATION_MIN_STD = 0.20
@@ -69,10 +72,17 @@ internal object ExplorationPolicy {
     const val LOWER_BOUND_Z = 1.0
     const val SAFE_MIN_LOWER_RATING = 2.2
 
+    private val CORE_BODY_ZONES = setOf(CoverageZone.UPPER, CoverageZone.LOWER, CoverageZone.FULL_BODY)
+
     private val evaluatedRankOrder =
         Comparator<EvaluatedCandidate> { left, right ->
             val scoreCmp = right.baseScore.compareTo(left.baseScore)
             if (scoreCmp != 0) return@Comparator scoreCmp
+            val defaultCmp =
+                left.candidate.pieces
+                    .count { it.isDefaultPiece }
+                    .compareTo(right.candidate.pieces.count { it.isDefaultPiece })
+            if (defaultCmp != 0) return@Comparator defaultCmp
             val loggedCmp = (left.candidate.loggedEntry == null).compareTo(right.candidate.loggedEntry == null)
             if (loggedCmp != 0) return@Comparator loggedCmp
             val leftEntry = left.candidate.loggedEntry?.entry
@@ -98,6 +108,7 @@ internal object ExplorationPolicy {
         when (mode) {
             RecommendationMode.MODEL -> POLICY_GREEDY
             RecommendationMode.HEURISTIC -> POLICY_HEURISTIC
+            RecommendationMode.PRIOR -> POLICY_PRIOR
             RecommendationMode.FALLBACK -> POLICY_FALLBACK
         }
 
@@ -130,7 +141,9 @@ internal object ExplorationPolicy {
                 context.input.tempC != null &&
                 dedupedSorted.size >= RecommendationEngine.MAX_CANDIDATES
         if (!modelReady) {
-            val top = dedupedSorted.take(RecommendationEngine.MAX_CANDIDATES)
+            val top =
+                selectDiverseTop(dedupedSorted, context.typeById, RecommendationEngine.MAX_CANDIDATES)
+                    .let { attachPriorSummaryIfNeeded(context, it) }
             return RankedSlate(
                 candidates = top.map { it.candidate },
                 slots = top.mapIndexed { idx, eval -> toSlateSlot(idx, eval, isExploration = false, propensity = 1.0) },
@@ -139,17 +152,25 @@ internal object ExplorationPolicy {
             )
         }
 
-        val slot1 = dedupedSorted[0]
-        val slot2 = dedupedSorted[1]
-        val remaining = dedupedSorted.drop(2)
+        val topTwo = selectDiverseTop(dedupedSorted, context.typeById, limit = 2)
+        val slot1 = topTwo[0]
+        val slot2 = topTwo[1]
+        val remaining = dedupedSorted.filter { it !== slot1 && it !== slot2 }
+        val selectedCores = topTwo.mapNotNullTo(HashSet()) { coreBodyKey(it.candidate, context.typeById) }
         val safePool = remaining.filter { isSafeExplorationCandidate(it) }
+        val diverseSafePool =
+            safePool
+                .filter { eval ->
+                    val core = coreBodyKey(eval.candidate, context.typeById)
+                    core == null || core !in selectedCores
+                }.ifEmpty { safePool }
         val hasMeaningfulUncertainty =
-            safePool.any { eval ->
+            diverseSafePool.any { eval ->
                 val comfort = eval.comfort!!
                 maxOf(comfort.rating.epistemicStd, comfort.thermal.epistemicStd) >= EXPLORATION_MIN_STD
             }
         return if (!hasMeaningfulUncertainty) {
-            val greedyTop = listOf(slot1, slot2, remaining.first())
+            val greedyTop = selectDiverseTop(dedupedSorted, context.typeById, RecommendationEngine.MAX_CANDIDATES)
             RankedSlate(
                 candidates = greedyTop.map { it.candidate },
                 slots = greedyTop.mapIndexed { idx, eval -> toSlateSlot(idx, eval, isExploration = false, propensity = 1.0) },
@@ -157,7 +178,7 @@ internal object ExplorationPolicy {
                 isExplorationSlate = false,
             )
         } else {
-            val (exploredSlot, propensity) = ThompsonSampler.sampleSafeSlot3(model, safePool, random)
+            val (exploredSlot, propensity) = ThompsonSampler.sampleSafeSlot3(model, diverseSafePool, random)
             val chosenList = listOf(slot1, slot2, exploredSlot)
             RankedSlate(
                 candidates = chosenList.map { it.candidate },
@@ -172,6 +193,61 @@ internal object ExplorationPolicy {
             )
         }
     }
+
+    private fun attachPriorSummaryIfNeeded(
+        context: RecommendationScoringContext,
+        top: List<EvaluatedCandidate>,
+    ): List<EvaluatedCandidate> =
+        if (context.mode != RecommendationMode.PRIOR || top.isEmpty() || top[0].candidate.generalSuggestion != null) {
+            top
+        } else {
+            val summary = RecommendationEngine.bandSuggestion(context.input.tempC)
+            val updatedFirst = top[0].copy(candidate = top[0].candidate.copy(generalSuggestion = summary))
+            listOf(updatedFirst) + top.drop(1)
+        }
+
+    private fun selectDiverseTop(
+        dedupedSorted: List<EvaluatedCandidate>,
+        typeById: Map<Long, ClothingType>,
+        limit: Int,
+    ): List<EvaluatedCandidate> {
+        val chosen = ArrayList<EvaluatedCandidate>(limit)
+        val seenCores = HashSet<List<Long>>()
+        for (eval in dedupedSorted) {
+            if (chosen.size >= limit) break
+            val core = coreBodyKey(eval.candidate, typeById)
+            if (core == null || seenCores.add(core)) {
+                chosen += eval
+            }
+        }
+        if (chosen.size < limit) {
+            for (eval in dedupedSorted) {
+                if (chosen.size >= limit) break
+                if (chosen.none { it === eval }) {
+                    chosen += eval
+                }
+            }
+        }
+        return chosen
+    }
+
+    private fun coreBodyKey(
+        candidate: OutfitCandidate,
+        typeById: Map<Long, ClothingType>,
+    ): List<Long>? =
+        if (candidate.pieces.isEmpty()) {
+            null
+        } else {
+            candidate.pieces
+                .asSequence()
+                .filter { piece ->
+                    val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId]
+                    groupZoneFor(type?.supertype ?: ClothingSupertype.ACCESSORIES) in CORE_BODY_ZONES
+                }.map { it.id }
+                .sorted()
+                .toList()
+                .ifEmpty { null }
+        }
 
     internal fun isSafeExplorationCandidate(eval: EvaluatedCandidate): Boolean {
         val comfort = eval.comfort
