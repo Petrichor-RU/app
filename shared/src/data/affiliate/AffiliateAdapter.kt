@@ -1,16 +1,19 @@
 package nl.petrichor.app.data.affiliate
 
+import nl.petrichor.app.data.wardrobe.ClothingType
+
 /**
- * The store adapter. Adapters are thick: each decides its own query strategy for its store,
- * scrapes (or calls the store's official API), maps the store taxonomy onto the built-in
- * clothing types (unmappable items are dropped) and returns only https product links already
- * carrying the store's affiliate code (the adapter injects it itself — store-specific tagging is
- * the adapter's job, not the feed's), already relevant to [context]. Adapters must not surface
- * errors to the UI — [AffiliateFeed] catches everything and degrades silently.
+ * The store adapter. Adapters are thick: each decides its own query strategy for its store and
+ * searches it for the wanted [ClothingType] (via the type's search term). The adapter ASSUMES
+ * the store query returns only that type and tags every returned item with it — no store-text
+ * mapping anymore. It returns only https product links already carrying the store's affiliate
+ * code (the adapter injects it itself — store-specific tagging is the adapter's job, not the
+ * feed's). Adapters must not surface errors to the UI — [AffiliateFeed] catches everything and
+ * degrades silently.
  */
 fun interface AffiliateAdapter {
     suspend fun fetch(
-        context: ShoppingContext,
+        type: ClothingType,
         maxItems: Int,
     ): List<AffiliateItem>
 }
@@ -19,19 +22,20 @@ fun interface AffiliateAdapter {
  * Binds a [store] to the [adapter] serving it. The feed runs the bindings whose store serves the
  * user's country in list order and merges their items in that order, so bindings earlier in the
  * list take precedence for the limited sponsored slots (e.g. hand-picked static recommendations
- * before scraped store results).
+ * before scraped store results). [isStatic] marks the hand-picked static bindings: their items
+ * are placed at the front of the feed's result array, ahead of the shuffled scraped items.
  */
 data class StoreAdapter(
     val store: AffiliateStore,
     val adapter: AffiliateAdapter,
+    val isStatic: Boolean = false,
 )
 
 /**
- * Builds an [AffiliateItem], dropping it when the link is not https or the store text cannot be
- * mapped onto a built-in clothing type (such items MUST be dropped). The [url] is used exactly
- * as given: each adapter injects its own store-specific affiliate code *before* calling this
- * (see e.g. the Flipkart adapter), so the returned [AffiliateItem.url] is a ready-to-go affiliate
- * link — callers open it as-is.
+ * Builds an [AffiliateItem] tagged with the [type] the adapter searched for, dropping it when
+ * the link is not https. The [url] is used exactly as given: each adapter injects its own
+ * store-specific affiliate code *before* calling this (see e.g. the Flipkart adapter), so the
+ * returned [AffiliateItem.url] is a ready-to-go affiliate link — callers open it as-is.
  */
 @Suppress("LongParameterList") // one field per AffiliateItem property; a builder would obscure the mapping
 internal fun buildAffiliateItem(
@@ -42,10 +46,9 @@ internal fun buildAffiliateItem(
     imageBase64: String? = null,
     price: String?,
     description: String?,
-    typeText: String,
-): AffiliateItem? {
-    val type = mapToBuiltInType(typeText)
-    return if (!url.startsWith("https://") || type == null) {
+    type: ClothingType,
+): AffiliateItem? =
+    if (!url.startsWith("https://")) {
         null
     } else {
         AffiliateItem(
@@ -57,15 +60,13 @@ internal fun buildAffiliateItem(
             imageBase64 = imageBase64,
             price = price,
             description = description,
-            typeName = type.first,
-            supertype = type.second,
+            type = type,
         )
     }
-}
 
-/** Store search term for a built-in type name, generic fallback included. */
-internal fun typeNameToSearchTerm(typeName: String): String =
-    typeName
+/** Store search term for a [ClothingType], derived from its display name. */
+internal fun typeNameToSearchTerm(type: ClothingType): String =
+    type.name
         .lowercase()
         .removeSuffix("s")
         .replace("-", " ")

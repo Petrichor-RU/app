@@ -4,7 +4,8 @@ import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import kotlin.random.Random
 import kotlin.time.Clock
 
@@ -44,7 +45,7 @@ data class RecommendationInput(
     val tempC: Double?,
     val isRainy: Boolean,
     val wardrobePieces: List<ClothingPiece>,
-    val clothingTypes: List<ClothingType>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
     val surveyedCount: Int,
     val modelState: ModelState?,
@@ -74,7 +75,7 @@ object RecommendationEngine {
         }
 
     fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> {
-        val typeById = input.clothingTypes.associateBy { it.id }
+        val typeById = input.typeById
         val mode =
             if (input.tempC == null) {
                 RecommendationMode.FALLBACK
@@ -116,9 +117,9 @@ object RecommendationEngine {
      */
     fun groupsFor(
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> groupZoneFor(typeById[piece.typeId]?.supertype ?: return@groupBy CoverageZone.ACCESSORIES) }
+        val byZone = pieces.groupBy { piece -> typeById[piece.typeId]?.supertype?.groupZone ?: return@groupBy CoverageZone.ACCESSORIES }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
         return groupDisplayOrder
             .filter { zone -> byZone[zone]?.isNotEmpty() == true }

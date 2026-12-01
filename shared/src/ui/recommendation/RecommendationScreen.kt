@@ -42,6 +42,7 @@ import nl.petrichor.app.data.recommendation.RecommendationInput
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.forecastDates
 import nl.petrichor.app.data.recommendation.tempC
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.background.AppWeatherState
@@ -51,7 +52,7 @@ private class RecommendationController : ViewModel() {
     private val outfitRepository = OutfitLogRepository()
 
     val allClothing = wardrobeRepository.getAllClothing()
-    val clothingTypes = wardrobeRepository.getClothingTypes()
+    val typeCatalog = wardrobeRepository.getClothingTypeCatalog()
     val entries = outfitRepository.entries
     val surveyedCount = outfitRepository.surveyedCount
     val modelState = outfitRepository.modelState
@@ -86,14 +87,14 @@ fun RecommendationScreen(
     val locationName = weatherState.place?.name ?: "Finding your location..."
     val weather = weatherState.weather
     val allClothing by controller.allClothing.collectAsStateWithLifecycle(emptyList())
-    val clothingTypes by controller.clothingTypes.collectAsStateWithLifecycle(emptyList())
+    val typeCatalog by controller.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)
     val entries by controller.entries.collectAsStateWithLifecycle(emptyList())
     val surveyedCount by controller.surveyedCount.collectAsStateWithLifecycle(0)
     val modelState by controller.modelState.collectAsStateWithLifecycle(null)
     val laundryVersion by controller.laundryVersion.collectAsStateWithLifecycle(0)
     val today = remember { LocalDate.now() }
     val candidates =
-        remember(allClothing, clothingTypes, entries, surveyedCount, modelState, weather, laundryVersion, today) {
+        remember(allClothing, typeCatalog, entries, surveyedCount, modelState, weather, laundryVersion, today) {
             val dayWeather = weather.dayWeatherFor(today, today)
             RecommendationEngine.recommendOutfits(
                 RecommendationInput(
@@ -102,7 +103,7 @@ fun RecommendationScreen(
                     tempC = dayWeather.tempC,
                     isRainy = dayWeather.isRainy,
                     wardrobePieces = allClothing,
-                    clothingTypes = clothingTypes,
+                    typeById = typeCatalog.byId,
                     entries = entries,
                     surveyedCount = surveyedCount,
                     modelState = modelState,
@@ -118,7 +119,7 @@ fun RecommendationScreen(
                 weather = weather,
                 today = today,
                 candidates = candidates,
-                clothingTypes = clothingTypes,
+                typeById = typeCatalog.byId,
                 laundryVersion = laundryVersion,
             ),
         onMarkPieceLaundry = { pieceId, days -> controller.markPieceLaundry(pieceId, days) },
@@ -223,7 +224,7 @@ internal fun RecommendationContent(
                 Spacer(Modifier.height(16.dp))
                 CandidatePager(
                     candidates = uiState.candidates,
-                    clothingTypes = uiState.clothingTypes,
+                    typeById = uiState.typeById,
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
             }

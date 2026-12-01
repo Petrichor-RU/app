@@ -37,7 +37,7 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.icons.LaundryIcon
@@ -56,7 +56,7 @@ import nl.petrichor.app.ui.shortLabel
 @Suppress("LongMethod", "LongParameterList") // full-screen overlay owned by the wardrobe tab
 fun ClothingDetailScreen(
     clothing: ClothingPiece,
-    clothingType: ClothingType,
+    clothingType: ClothingTypeWithSupertype,
     laundryUntilEpochMs: Long = 0,
     onDismiss: () -> Unit,
     onEdit: (ClothingPiece) -> Unit,
@@ -290,7 +290,7 @@ private fun ClothingDetailImage(
 @Composable
 private fun ClothingDetails(
     clothing: ClothingPiece,
-    clothingType: ClothingType,
+    clothingType: ClothingTypeWithSupertype,
     laundryUntilEpochMs: Long,
     modifier: Modifier = Modifier,
 ) {

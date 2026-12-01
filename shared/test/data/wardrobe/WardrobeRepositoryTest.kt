@@ -47,8 +47,23 @@ class WardrobeRepositoryTest {
 
             val types = repository.getClothingTypes().first()
 
-            assertEquals(BuiltInClothingTypes.all, dao.insertedTypes.single())
-            assertEquals(dao.types.value, types)
+            assertEquals(BuiltInClothingTypes.supertypes, dao.insertedSupertypes.single())
+            assertEquals(BuiltInClothingTypes.types, dao.insertedTypes.single())
+            assertEquals(TestClothingTypes.types, types)
+        }
+
+    @Test
+    fun `the type catalog bridges row ids and enum types in both directions`() =
+        runTest {
+            val dao = FakeClothingDao()
+            val repository = WardrobeRepository(dao, FakeOutfitDao(), Dispatchers.Unconfined) {}
+
+            val catalog = repository.getClothingTypeCatalog().first()
+
+            assertEquals(TestClothingTypes.entries, catalog.types)
+            for (entry in dao.types.value) {
+                assertEquals(entry, catalog.byId[entry.id])
+            }
         }
 
     @Test
@@ -61,6 +76,7 @@ class WardrobeRepositoryTest {
             repository.getClothingTypes().first()
 
             assertEquals(1, dao.insertedTypes.size)
+            assertEquals(1, dao.insertedSupertypes.size)
         }
 
     @Test

@@ -33,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.icons.SelectionDoneIcon
@@ -47,22 +47,22 @@ import nl.petrichor.app.ui.wardrobe.WardrobeFilterBar
  * the caller ([selectedPieceIds]/[onToggle]) so it survives opening and closing.
  */
 @Composable
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList") // picker inputs are passed individually; grouping them would obscure the call site
 internal fun PiecePickerOverlay(
     pieces: List<ClothingPiece>,
-    clothingTypes: List<ClothingType>,
+    clothingTypes: List<ClothingTypeWithSupertype>,
     selectedPieceIds: Set<Long>,
     onToggle: (Long) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedTypeId by remember { mutableStateOf<Long?>(null) }
+    var selectedType by remember { mutableStateOf<Long?>(null) }
     BackHandler(enabled = true, onBack = onDone)
     val filteredPieces =
-        if (selectedTypeId == null) {
+        if (selectedType == null) {
             pieces
         } else {
-            pieces.filter { it.typeId == selectedTypeId }
+            pieces.filter { it.typeId == selectedType }
         }
 
     Scaffold(
@@ -121,7 +121,7 @@ internal fun PiecePickerOverlay(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     WardrobeFilterBar(
                         clothingTypes = clothingTypes,
-                        onTypeSelected = { typeId -> selectedTypeId = typeId },
+                        onTypeSelected = { type -> selectedType = type },
                     )
                 }
                 if (pieces.isEmpty()) {

@@ -1,6 +1,6 @@
 package nl.petrichor.app.data.affiliate
 
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.weather.WeatherConditions
 import nl.petrichor.app.data.weather.WeatherSnapshot
 
@@ -26,8 +26,8 @@ enum class AffiliateStore(
  * One sponsored product. Never a Room entity and never enters WardrobeRepository; it lives only
  * in the affiliate state adjacent to the wardrobe. [url] is always a ready-to-go https affiliate
  * link (the adapter injected the affiliate code at build time — open it as-is);
- * [typeName]/[supertype] map the store's taxonomy onto the built-in clothing types so the
- * wardrobe type filter applies to sponsored cards like to the user's own items.
+ * [type] is the [ClothingType] row the adapter searched for, so the wardrobe type filter
+ * applies to sponsored cards like to the user's own items.
  */
 data class AffiliateItem(
     val id: String,
@@ -44,8 +44,7 @@ data class AffiliateItem(
     /** Display-ready price (e.g. "€12.00"); shown on the detail screen only, never on the card. */
     val price: String?,
     val description: String?,
-    val typeName: String,
-    val supertype: ClothingSupertype,
+    val type: ClothingType,
 )
 
 enum class TemperatureBand {
@@ -54,9 +53,6 @@ enum class TemperatureBand {
     COOL,
     COLD,
     ;
-
-    /** True when this band is colder than [other] (COLD is the coldest band). */
-    fun isColderThan(other: TemperatureBand): Boolean = ordinal > other.ordinal
 
     companion object {
         // Default band mapping; bound as constants so tuning is one line.
@@ -76,50 +72,54 @@ enum class TemperatureBand {
 
 /**
  * What to shop for, derived from the 5-day forecast of the selected weather location.
- * [primaryTypeNames] drive the adapter queries; [fillerTypeNames] (accessories/headwear/footwear)
- * may always fill unused slots.
+ * [temperatureC] is the coldest of the current reading and the forecast minima (null when
+ * there is no weather); [types] are the clothing-type rows from the database, and
+ * [typeAmounts] turns the weather into a per-type shopping amount from their data columns.
  */
 data class ShoppingContext(
     val rainExpected: Boolean,
     val temperatureBand: TemperatureBand,
+    val temperatureC: Int? = null,
+    val types: List<ClothingType> = emptyList(),
 ) {
-    val primaryTypeNames: List<String>
-        get() =
-            when {
-                temperatureBand.isColderThan(TemperatureBand.MILD) && rainExpected -> {
-                    // Rain-appropriate: jackets and long pants; footwear comes from the fillers.
-                    listOf("Jackets", "Pants", "Jeans")
-                }
+    /**
+     * Per-type amounts to look up, in catalog order. Types the weather does not suit are
+     * omitted; every suited type keeps its row's [ClothingType.recommendedCount], even when
+     * that count is 0 (the row says "never offer this", not "not suited by this weather").
+     */
+    fun typeAmounts(): List<Pair<ClothingType, Int>> =
+        types.mapNotNull { type ->
+            amountToShopFor(type)?.let { type to it }
+        }
 
-                temperatureBand.isColderThan(TemperatureBand.MILD) -> {
-                    listOf("Hoodies", "Sweaters", "Jackets")
-                }
-
-                temperatureBand == TemperatureBand.MILD -> {
-                    listOf("Shirts", "Sweaters")
-                }
-
-                rainExpected -> {
-                    listOf("T-Shirts", "Pants")
-                }
-
-                else -> {
-                    listOf("T-Shirts", "Shorts")
-                }
-            }
-
-    val fillerTypeNames: List<String>
-        get() = listOf("Sneakers", "Caps", "Ties")
+    /**
+     * How many sponsored items of [type] to look up for this weather, or null when the weather
+     * does not suit the type at all: when it is wet only [ClothingType.suitableWhenWet] types
+     * (jackets) are shopped for, regardless of the offer bounds; otherwise the row's
+     * [ClothingType.minOfferTempC]/[ClothingType.maxOfferTempC] decide (a null [temperatureC]
+     * means no bound check). The amount itself is the row's [ClothingType.recommendedCount].
+     */
+    private fun amountToShopFor(type: ClothingType): Int? =
+        when {
+            rainExpected -> if (type.suitableWhenWet) type.recommendedCount else null
+            temperatureC != null && type.maxOfferTempC != null && temperatureC >= type.maxOfferTempC -> null
+            temperatureC != null && type.minOfferTempC != null && temperatureC < type.minOfferTempC -> null
+            else -> type.recommendedCount
+        }
 }
 
 /**
  * Derives the [ShoppingContext] from the full 5-day forecast plus current conditions of the
- * selected location. A null/failed weather snapshot degrades to the neutral default used by the
- * weather tab (not rainy, MILD band) — never crash, never block the wardrobe.
+ * selected location and the [types] clothing-type rows from the database. A null/failed weather
+ * snapshot degrades to the neutral default used by the weather tab (not rainy, MILD band) —
+ * never crash, never block the wardrobe.
  */
-fun deriveShoppingContext(weather: WeatherSnapshot?): ShoppingContext {
+fun deriveShoppingContext(
+    weather: WeatherSnapshot?,
+    types: List<ClothingType>,
+): ShoppingContext {
     if (weather == null) {
-        return ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.MILD)
+        return ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.MILD, types = types)
     }
     val rainExpected =
         WeatherConditions.isRainy(weather.description, weather.conditionId, weather.icon) ||
@@ -133,5 +133,7 @@ fun deriveShoppingContext(weather: WeatherSnapshot?): ShoppingContext {
             TemperatureBand.fromCelsius(weather.temperature),
         )
     val band = bands.maxByOrNull { it.ordinal } ?: TemperatureBand.MILD
-    return ShoppingContext(rainExpected = rainExpected, temperatureBand = band)
+    // The effective temperature for the offer bounds is the coldest of the two, matching the band.
+    val temperatureC = listOfNotNull(weather.temperature, forecastMin).minOrNull()
+    return ShoppingContext(rainExpected = rainExpected, temperatureBand = band, temperatureC = temperatureC, types = types)
 }

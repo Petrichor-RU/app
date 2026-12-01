@@ -15,7 +15,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateDetailScreen
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,8 +31,7 @@ class AffiliateDetailScreenTest {
             imageUrl = null,
             price = price,
             description = "Barely worn, size S.",
-            typeName = "Hoodies",
-            supertype = ClothingSupertype.UPPER_BODY,
+            type = TestClothingTypes.type("Hoodies"),
         )
 
     @Test

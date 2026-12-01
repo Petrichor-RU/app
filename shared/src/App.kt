@@ -33,10 +33,12 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.background.BackgroundConditionResolver
 import nl.petrichor.app.data.outfit.OutfitLogRepository
+import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.background.AppBackgroundController
 import nl.petrichor.app.ui.background.AppWeatherState
 import nl.petrichor.app.ui.background.ParkBackground
@@ -119,8 +121,14 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     // One shared affiliate feed, pre-warmed at app start so the sponsored items are ready by the
     // time the Wardrobe tab is opened (the pager only composes the visible tab). Only warmed once
     // the weather snapshot exists — the shopping context comes from it, and a null-weather fetch
-    // must not populate the cache. The wardrobe's own refresh then hits the cache.
-    val affiliateFeed = remember { AffiliateFeed() }
+    // must not populate the cache. The wardrobe's own refresh then hits the cache. The feed reads
+    // the clothing-type rows through the app's one wardrobe repository, so adverts always match
+    // the same database rows the rest of the app uses.
+    val wardrobeRepository = remember { WardrobeRepository() }
+    val affiliateFeed =
+        remember(wardrobeRepository) {
+            AffiliateFeed(typesProvider = { wardrobeRepository.getClothingTypes().first() })
+        }
     LaunchedEffect(affiliateFeed, weatherState.place, weatherState.weather) {
         val weather = weatherState.weather
         if (!inspection && weather != null) {

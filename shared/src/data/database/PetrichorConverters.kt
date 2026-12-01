@@ -3,7 +3,7 @@ package nl.petrichor.app.data.database
 import androidx.room3.ColumnTypeConverter
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.WarmthVerdict
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 
 class PetrichorConverters {
@@ -13,13 +13,19 @@ class PetrichorConverters {
     @ColumnTypeConverter
     fun stringToMaterial(value: String): Material = Material.entries.firstOrNull { it.name == value } ?: Material.UNKNOWN
 
+    // Coverage zones are stored as a comma-separated list of their enum names.
     @ColumnTypeConverter
-    fun supertypeToString(supertype: ClothingSupertype): String = supertype.name
+    fun coverageZoneSetToString(zones: Set<CoverageZone>): String = zones.joinToString(",") { it.name }
 
     @ColumnTypeConverter
-    fun stringToSupertype(value: String): ClothingSupertype =
-        ClothingSupertype.entries.firstOrNull { it.name == value }
-            ?: error("Unknown clothing supertype: $value")
+    fun stringToCoverageZoneSet(value: String): Set<CoverageZone> =
+        value
+            .split(",")
+            .filter { it.isNotBlank() }
+            .mapTo(LinkedHashSet()) { name ->
+                CoverageZone.entries.firstOrNull { it.name == name }
+                    ?: error("Unknown coverage zone: $name")
+            }
 
     @ColumnTypeConverter
     fun warmthVerdictToString(verdict: WarmthVerdict): String = verdict.name

@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 
 /**
@@ -24,7 +24,7 @@ import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 @Suppress("LongParameterList") // content inputs are passed individually; grouping them would obscure the call site
 internal fun WardrobeContent(
     snackbarHostState: SnackbarHostState,
-    clothingTypes: List<ClothingType>,
+    clothingTypes: List<ClothingTypeWithSupertype>,
     gridEntries: List<WardrobeGridEntry>,
     emptyMessage: String?,
     showFab: Boolean,

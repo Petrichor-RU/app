@@ -149,7 +149,7 @@ class OutfitLogRepository(
     }
 
     private suspend fun retrain() {
-        val typeById = clothingDao.getTypes().first().associateBy { it.id }
+        val typeById = clothingDao.getTypesWithSupertypes().first().associateBy { it.id }
         val samples =
             outfitDao.getTrainingEntries().mapNotNull { entryWithPieces ->
                 val entry = entryWithPieces.entry

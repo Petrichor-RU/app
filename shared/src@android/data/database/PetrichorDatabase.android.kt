@@ -4,7 +4,9 @@ package nl.petrichor.app.data.database
 
 import android.content.Context
 import androidx.room3.Room
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import nl.petrichor.app.data.outfit.OutfitDao
 import nl.petrichor.app.data.wardrobe.ClothingDao
@@ -26,7 +28,9 @@ actual object PetrichorDatabaseProvider {
                         name = PetrichorDatabase.DATABASE_NAME,
                     ).setDriver(BundledSQLiteDriver())
                     .setQueryCoroutineContext(Dispatchers.IO)
-                    .fallbackToDestructiveMigration(true)
+                    // Data preservation is on: no destructive fallback, schema changes need
+                    // explicit migrations via addMigrations.
+                    .addMigrations(MIGRATION_2_3)
                     .build()
         }
     }
@@ -39,3 +43,7 @@ actual object PetrichorDatabaseProvider {
 actual fun defaultClothingDao(): ClothingDao = PetrichorDatabaseProvider.getDatabase().clothingDao()
 
 actual fun defaultOutfitDao(): OutfitDao = PetrichorDatabaseProvider.getDatabase().outfitDao()
+
+internal actual suspend fun SQLiteConnection.execSql(sql: String) {
+    execSQL(sql)
+}

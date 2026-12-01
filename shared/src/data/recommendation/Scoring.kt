@@ -2,7 +2,7 @@ package nl.petrichor.app.data.recommendation
 
 import kotlinx.serialization.json.Json
 import nl.petrichor.app.data.outfit.WarmthVerdict
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -19,7 +19,7 @@ internal object Scoring {
     fun modelScore(
         input: RecommendationInput,
         candidate: OutfitCandidate,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double {
         val state = input.modelState
         val tempC = input.tempC
@@ -33,7 +33,7 @@ internal object Scoring {
     fun heuristicScore(
         input: RecommendationInput,
         candidate: OutfitCandidate,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double {
         val ideal = idealWarmth(input, typeById)
         val actual = outfitWarmth(candidate.pieces, typeById)
@@ -55,7 +55,7 @@ internal object Scoring {
      */
     fun idealWarmth(
         input: RecommendationInput,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double {
         val tempC = input.tempC ?: return DEFAULT_IDEAL_WARMTH
         val training = trainingPoints(input, typeById)

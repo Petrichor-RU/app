@@ -39,6 +39,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.buildEntryWeatherSnapshot
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
 import kotlin.time.Clock
@@ -63,7 +64,7 @@ fun JournalScreen(
     val viewModel = viewModel { JournalViewModel() }
     val entries by viewModel.entries.collectAsStateWithLifecycle(emptyList())
     val wardrobePieces by viewModel.wardrobePieces.collectAsStateWithLifecycle(emptyList())
-    val clothingTypes by viewModel.clothingTypes.collectAsStateWithLifecycle(emptyList())
+    val typeCatalog by viewModel.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -201,7 +202,7 @@ fun JournalScreen(
                 params =
                     AddOutfitDialogParams(
                         outfit = editingOutfit,
-                        clothingTypes = clothingTypes,
+                        typeCatalog = typeCatalog,
                         wardrobePieces = wardrobePieces,
                         today = today,
                         onDismiss = {

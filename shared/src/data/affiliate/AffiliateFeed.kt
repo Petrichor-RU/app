@@ -14,9 +14,11 @@ import nl.petrichor.app.data.affiliate.adapters.FlipkartAdapter
 import nl.petrichor.app.data.affiliate.adapters.staticAdapters
 import nl.petrichor.app.data.location.LocationSearchRepository
 import nl.petrichor.app.data.location.currentCoordinates
+import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherSnapshot
+import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -24,9 +26,11 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * Hard cap on sponsored cards fetched/shown at once. The grid rule is
- * `coerce(wardrobeCount / 4, 1, 5)`, plus one more when that total would be odd — so 6 is the
- * hard maximum (see ui/wardrobe/SponsoredGrid.kt).
+ * How many sponsored cards are shown at once: the feed collects the per-type amounts the
+ * shopping context asks for, shuffles each adapter group within itself (static-adapter items
+ * stay in front), and takes the first [MAX_AFFILIATE_ITEMS]. The grid rule is `coerce(wardrobeCount / 4, 1, 5)`,
+ * plus one more when that total would be odd — so 6 is the hard maximum, keeping the
+ * two-column grid even (see ui/wardrobe/SponsoredGrid.kt).
  */
 const val MAX_AFFILIATE_ITEMS = 6
 
@@ -47,9 +51,14 @@ private val CACHE_TTL = 1.hours
  * place as fallback), keeps the [adapters] whose store serves that country (none → no sponsored
  * items at all), derives the shopping context from the *selected location's* forecast and runs
  * those adapters concurrently. Their items are merged in list order — earlier adapters take
- * precedence for the limited slots (hand-picked static recommendations first, scraped store
- * results filling the rest) — deduped by url and capped at [maxItems]. Any failure (blocked
+ * precedence for duplicate urls (hand-picked static recommendations before scraped store
+ * results) — deduped by url, each group randomly permuted within itself with the static-adapter
+ * items kept at the front of the result array, capped at [maxItems]. Any failure (blocked
  * request, no network, no results, CORS on WASM) degrades silently to an empty list.
+ *
+ * The clothing-type rows come from [typesProvider] — the caller wires in the wardrobe
+ * repository's type flow, so the shopping context and the adapters' search terms always use
+ * the same database rows the rest of the app sees.
  *
  * Results are cached in memory (never persisted) under a key of selected place + resolved
  * country and reused for about an hour, so the same adverts are shown until the user switches
@@ -64,11 +73,13 @@ private val CACHE_TTL = 1.hours
  * "country not served" empty and non-empty results are.
  */
 class AffiliateFeed(
-    private val adapters: List<StoreAdapter> = defaultAdapters(),
+    private val adapters: List<StoreAdapter>? = null,
     private val maxItems: Int = MAX_AFFILIATE_ITEMS,
     private val resolveCountryCode: suspend (Place?) -> String? = { place -> defaultCountryCode(place) },
+    private val typesProvider: suspend () -> List<ClothingType>,
     private val now: () -> Instant = { Clock.System.now() },
     private val cacheTtl: Duration = CACHE_TTL,
+    private val random: Random = Random.Default,
 ) {
     private data class CacheEntry(
         val key: String,
@@ -99,12 +110,13 @@ class AffiliateFeed(
                     return@withLock cached.items
                 }
                 onCacheMiss()
-                val eligible = adapters.filter { it.store.serves(countryCode) }
+                val types = typesProvider()
+                val eligible = (adapters ?: defaultAdapters(typesProvider)).filter { it.store.serves(countryCode) }
                 val items =
                     if (eligible.isEmpty()) {
                         emptyList()
                     } else {
-                        withTimeout(FETCH_TIMEOUT) { fetchAll(eligible, deriveShoppingContext(weather)) }
+                        withTimeout(FETCH_TIMEOUT) { fetchAll(eligible, deriveShoppingContext(weather, types)) }
                     }
                 // An empty adapter result may be a transient block — never cache it.
                 if (eligible.isEmpty() || items.isNotEmpty()) {
@@ -122,33 +134,47 @@ class AffiliateFeed(
         }
 
     /**
-     * Runs all [eligible] adapters concurrently and merges their items in list order, so earlier
-     * adapters take precedence for the limited slots; deduped by url (the first, i.e. the
-     * higher-precedence item wins) and capped at [maxItems]. A failing adapter contributes
-     * nothing and never blocks the others.
+     * Looks up each type's weather-dependent amount ([ShoppingContext.typeAmounts]) on the
+     * [eligible] adapters — per type they run concurrently and merge in list order, so earlier
+     * adapters win duplicate urls — and puts every item into one array, keeping each item's
+     * source adapter. Results are deduped by url (the first, i.e. the higher-precedence item
+     * wins); items from static adapters ([StoreAdapter.isStatic], the hand-picked picks) are
+     * randomly permuted within their own group and placed at the front of the result, the
+     * scraped items permuted behind them, and the combined list is capped at [maxItems] — so
+     * static items stay in front and survive the cap while they fit. A failing adapter
+     * contributes nothing and never blocks the others.
      */
     private suspend fun fetchAll(
         eligible: List<StoreAdapter>,
         context: ShoppingContext,
-    ): List<AffiliateItem> =
-        coroutineScope {
-            eligible
-                .map { source ->
-                    async {
-                        try {
-                            source.adapter.fetch(context, maxItems)
-                        } catch (exception: CancellationException) {
-                            throw exception
-                        } catch (_: Exception) {
-                            currentCoroutineContext().ensureActive()
-                            emptyList()
-                        }
-                    }
-                }.awaitAll()
-                .flatten()
-                .distinctBy { it.url }
-                .take(maxItems)
+    ): List<AffiliateItem> {
+        val pool = mutableListOf<Pair<StoreAdapter, AffiliateItem>>()
+        for ((type, amount) in context.typeAmounts()) {
+            val fetched =
+                coroutineScope {
+                    eligible
+                        .map { source ->
+                            async {
+                                try {
+                                    source.adapter.fetch(type, amount).map { source to it }
+                                } catch (exception: CancellationException) {
+                                    throw exception
+                                } catch (_: Exception) {
+                                    currentCoroutineContext().ensureActive()
+                                    emptyList()
+                                }
+                            }
+                        }.awaitAll()
+                        .flatten()
+                }
+            pool += fetched
         }
+        val distinct = pool.distinctBy { it.second.url }
+        // Each group is shuffled, but only within itself: static items stay in front.
+        val staticItems = distinct.filter { it.first.isStatic }.map { it.second }.shuffled(random)
+        val rest = distinct.filterNot { it.first.isStatic }.map { it.second }.shuffled(random)
+        return (staticItems + rest).take(maxItems)
+    }
 
     private fun cacheKey(
         place: Place?,
@@ -204,6 +230,8 @@ private val sharedSearchRepository: LocationSearchRepository by lazy { LocationS
 /**
  * The default adapter chain, in precedence order: the hand-picked static recommendations first
  * (one binding per store they use, so each group is country-gated by its own store), then the
- * scraped store adapters, which fill whatever slots remain.
+ * scraped store adapters, which fill whatever slots remain. Built lazily on first fetch because
+ * the static adapter needs the [typesProvider] to resolve its entries' type rows.
  */
-private fun defaultAdapters(): List<StoreAdapter> = staticAdapters() + StoreAdapter(AffiliateStore.FLIPKART, FlipkartAdapter())
+private fun defaultAdapters(typesProvider: suspend () -> List<ClothingType>): List<StoreAdapter> =
+    staticAdapters(types = typesProvider) + StoreAdapter(AffiliateStore.FLIPKART, FlipkartAdapter())

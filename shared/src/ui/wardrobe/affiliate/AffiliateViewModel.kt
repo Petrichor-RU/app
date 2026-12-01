@@ -19,7 +19,7 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
  * tab usually hits the cache instead of fetching.
  */
 class AffiliateViewModel(
-    private val feed: AffiliateFeed = AffiliateFeed(),
+    private val feed: AffiliateFeed,
 ) : ViewModel() {
     private val _items = MutableStateFlow<List<AffiliateItem>>(emptyList())
     val items: StateFlow<List<AffiliateItem>> = _items.asStateFlow()

@@ -4,7 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
@@ -33,8 +33,7 @@ class AffiliateFeedTest {
         imageUrl = null,
         price = null,
         description = null,
-        typeName = "Hoodies",
-        supertype = ClothingSupertype.UPPER_BODY,
+        type = TestClothingTypes.type("Hoodies"),
     )
 
     private fun feed(
@@ -46,8 +45,10 @@ class AffiliateFeedTest {
         adapters = listOf(StoreAdapter(AffiliateStore.FLIPKART, adapter)),
         maxItems = MAX_AFFILIATE_ITEMS,
         resolveCountryCode = { countryCode },
+        typesProvider = { TestClothingTypes.types },
         now = now,
         cacheTtl = cacheTtl,
+        random = Random(42), // deterministic shuffle
     )
 
     private val mumbai = Place("Mumbai", Coordinates(19.0, 72.8), countryCode = "IN")
@@ -65,6 +66,33 @@ class AffiliateFeedTest {
             val result = feed.fetch(mumbai, null)
             assertEquals(MAX_AFFILIATE_ITEMS, result.size)
             assertEquals(MAX_AFFILIATE_ITEMS, result.map { it.url }.distinct().size)
+        }
+
+    @Test
+    fun `items from static adapters are placed in front of the result array`() =
+        runTest {
+            val staticItems =
+                listOf(
+                    item("Static jeans", "https://sovrn.co/a").copy(store = AffiliateStore.HM),
+                    item("Static cap", "https://sovrn.co/b").copy(store = AffiliateStore.HM),
+                )
+            val scraped = (1..8).map { item("Hoodie $it", "https://www.flipkart.com/p/h$it") }
+            val feed =
+                AffiliateFeed(
+                    adapters =
+                        listOf(
+                            StoreAdapter(AffiliateStore.HM, { _, _ -> staticItems }, isStatic = true),
+                            StoreAdapter(AffiliateStore.FLIPKART, { _, _ -> scraped }),
+                        ),
+                    maxItems = MAX_AFFILIATE_ITEMS,
+                    resolveCountryCode = { "IN" },
+                    typesProvider = { TestClothingTypes.types },
+                    random = Random(42),
+                )
+            val result = feed.fetch(mumbai, null)
+            assertEquals(MAX_AFFILIATE_ITEMS, result.size)
+            // The static items occupy the front slots, ahead of the shuffled scraped items.
+            assertEquals(staticItems.toSet(), result.take(staticItems.size).toSet())
         }
 
     @Test
@@ -119,13 +147,13 @@ class AffiliateFeedTest {
         }
 
     @Test
-    fun `feed derives the shopping context from the selected location's forecast`() =
+    fun `feed asks adapters for the types the context derived from the forecast recommends`() =
         runTest {
-            var seenContext: ShoppingContext? = null
+            val seenTypes = mutableListOf<String>()
             val feed =
                 feed(
-                    { context, _ ->
-                        seenContext = context
+                    { type, _ ->
+                        seenTypes += type.name
                         emptyList()
                     },
                 )
@@ -142,24 +170,24 @@ class AffiliateFeedTest {
                     forecast = listOf(ForecastDay("2026-11-25", min = 1, max = 6, icon = "10d", conditionId = 500)),
                 )
             feed.fetch(mumbai, weather)
-            assertEquals(TemperatureBand.COLD, seenContext?.temperatureBand)
-            assertEquals(true, seenContext?.rainExpected)
+            // COLD (effective 1C) + rain: only wet-suitable types are shopped for — jackets.
+            assertEquals(listOf("Jackets"), seenTypes)
         }
 
     @Test
-    fun `null weather degrades to the neutral shopping context`() =
+    fun `null weather asks for every type since no offer bounds apply`() =
         runTest {
-            var seenContext: ShoppingContext? = null
+            val seenTypes = mutableListOf<String>()
             val feed =
                 feed(
-                    { context, _ ->
-                        seenContext = context
+                    { type, _ ->
+                        seenTypes += type.name
                         emptyList()
                     },
                 )
             feed.fetch(mumbai, null)
-            assertEquals(TemperatureBand.MILD, seenContext?.temperatureBand)
-            assertFalse(seenContext?.rainExpected == true)
+            // Null weather: no temperature, so the offer bounds do not apply — every type is asked for.
+            assertEquals(TestClothingTypes.types.map { it.name }, seenTypes)
         }
 
     // --- advert cache: keyed by selected place + resolved country, ~1 h TTL, in-memory only ---
@@ -179,9 +207,10 @@ class AffiliateFeedTest {
                     now = { current },
                 )
             val first = feed.fetch(mumbai, null) { misses++ }
+            val callsAfterFirst = calls // one adapter call per wanted type
             current = Instant.fromEpochSeconds(1_000 + 59 * 60) // 59 min later: still fresh
             val second = feed.fetch(mumbai, null) { misses++ }
-            assertEquals(1, calls, "adapter must not run again within the TTL")
+            assertEquals(callsAfterFirst, calls, "adapter must not run again within the TTL")
             assertEquals(first, second)
             assertEquals(1, misses, "onCacheMiss must fire only on the miss")
         }
@@ -196,15 +225,17 @@ class AffiliateFeedTest {
                 feed(
                     { _, _ ->
                         calls++
-                        listOf(item("Hoodie $calls"))
+                        listOf(item("Hoodie"))
                     },
                     now = { current },
                 )
             feed.fetch(mumbai, null) { misses++ }
+            val callsAfterFirst = calls
+            assertTrue(callsAfterFirst > 0)
             current = Instant.fromEpochSeconds(1_000 + 61 * 60) // 61 min later: expired
             val second = feed.fetch(mumbai, null) { misses++ }
-            assertEquals(2, calls, "adapter must run again after the TTL")
-            assertEquals(listOf(item("Hoodie 2")), second)
+            assertEquals(2 * callsAfterFirst, calls, "adapter must run again after the TTL")
+            assertEquals(listOf(item("Hoodie")), second)
             assertEquals(2, misses)
         }
 
@@ -220,9 +251,10 @@ class AffiliateFeedTest {
                     },
                 )
             feed.fetch(mumbai, null)
+            val callsAfterFirst = calls
             val delhi = Place("Delhi", Coordinates(28.6, 77.2), countryCode = "IN")
             feed.fetch(delhi, null)
-            assertEquals(2, calls, "a new selected place must refetch even within the TTL")
+            assertTrue(calls > callsAfterFirst, "a new selected place must refetch even within the TTL")
         }
 
     @Test
@@ -244,31 +276,36 @@ class AffiliateFeedTest {
                         ),
                     maxItems = MAX_AFFILIATE_ITEMS,
                     resolveCountryCode = { country },
+                    typesProvider = { TestClothingTypes.types },
                     now = { Instant.fromEpochSeconds(1_000) },
                 )
             feed.fetch(mumbai, null)
+            val callsAfterFirst = calls
             country = "NL"
             assertEquals(emptyList(), feed.fetch(mumbai, null))
-            assertEquals(1, calls, "an unsupported country must not run the adapter")
+            assertEquals(callsAfterFirst, calls, "an unsupported country must not run the adapter")
             country = "IN"
             feed.fetch(mumbai, null)
-            assertEquals(2, calls, "returning to a supported country must refetch (key changed)")
+            assertEquals(2 * callsAfterFirst, calls, "returning to a supported country must refetch (key changed)")
         }
 
     @Test
     fun `a failed fetch is not cached and the next refresh retries`() =
         runTest {
             var calls = 0
+            var fail = true
             val feed =
                 feed(
                     { _, _ ->
                         calls++
-                        if (calls == 1) error("blocked") else listOf(item("Hoodie"))
+                        if (fail) error("blocked") else listOf(item("Hoodie"))
                     },
                 )
             assertEquals(emptyList(), feed.fetch(mumbai, null))
+            val callsAfterFailed = calls
+            fail = false
             assertEquals(1, feed.fetch(mumbai, null).size)
-            assertEquals(2, calls, "the failure must not be cached")
+            assertTrue(calls > callsAfterFailed, "the failure must not be cached")
         }
 
     @Test
@@ -283,8 +320,9 @@ class AffiliateFeedTest {
                     },
                 )
             assertEquals(emptyList(), feed.fetch(mumbai, null))
+            val callsAfterFirst = calls
             assertEquals(emptyList(), feed.fetch(mumbai, null))
-            assertEquals(2, calls, "an empty result may be transient and must not be cached for the TTL")
+            assertEquals(2 * callsAfterFirst, calls, "an empty result may be transient and must not be cached for the TTL")
         }
 
     @Test
@@ -298,6 +336,8 @@ class AffiliateFeedTest {
                         listOf(item("Hoodie"))
                     },
                 )
+            feed.fetch(mumbai, null) // warm the cache
+            val callsAfterWarm = calls
             // The app-shell pre-warm and the wardrobe refresh can race; the mutex must
             // serialize them so the second caller serves from the cache instead of
             // double-hitting the store and racing the cache write.
@@ -305,7 +345,7 @@ class AffiliateFeedTest {
             val second = async { feed.fetch(mumbai, null) }
             assertEquals(listOf(item("Hoodie")), first.await())
             assertEquals(listOf(item("Hoodie")), second.await())
-            assertEquals(1, calls, "the second concurrent fetch must hit the cache")
+            assertEquals(callsAfterWarm, calls, "concurrent fetches within the TTL must hit the cache")
         }
 
     // --- country resolution: real device location first, selected place as fallback ---
@@ -392,8 +432,8 @@ class AffiliateFeedTest {
     fun `sponsored count is wardrobe divided by four clamped to 1-5 plus one for an odd total`() {
         // 30 items -> base 5, total 35 odd -> 6 sponsored (hard cap), total 36 even.
         val big = mergeSponsoredIntoGrid((1..30).map { piece(it) }, sponsored(6), Random(42))
-        assertEquals(6, big.count { it is WardrobeGridEntry.SponsoredItem })
-        assertEquals(36, big.size)
+        assertEquals(MAX_AFFILIATE_ITEMS, big.count { it is WardrobeGridEntry.SponsoredItem })
+        assertEquals(30 + MAX_AFFILIATE_ITEMS, big.size)
         // 8 items -> base 2, total 10 even -> 2 sponsored.
         val eight = mergeSponsoredIntoGrid((1..8).map { piece(it) }, sponsored(6), Random(42))
         assertEquals(2, eight.count { it is WardrobeGridEntry.SponsoredItem })

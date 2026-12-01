@@ -5,10 +5,11 @@ import nl.petrichor.app.data.affiliate.adapters.STATIC_ENTRIES
 import nl.petrichor.app.data.affiliate.adapters.StaticAffiliateAdapter
 import nl.petrichor.app.data.affiliate.adapters.StaticAffiliateEntry
 import nl.petrichor.app.data.affiliate.adapters.staticAdapters
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.Place
 import kotlin.io.encoding.Base64
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,12 +18,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StaticAffiliateAdapterTest {
-    private val warmDry = ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.WARM)
-    private val coldRain = ShoppingContext(rainExpected = true, temperatureBand = TemperatureBand.COLD)
-
     private fun entry(
         url: String = "https://example.com/p/1",
-        typeText: String = "Jeans",
+        typeName: String = "Jeans",
         alwaysShow: Boolean = false,
     ) = StaticAffiliateEntry(
         store = AffiliateStore.HM,
@@ -31,7 +29,7 @@ class StaticAffiliateAdapterTest {
         imageUrl = null,
         price = null,
         description = null,
-        typeText = typeText,
+        typeName = typeName,
         alwaysShow = alwaysShow,
     )
 
@@ -46,8 +44,7 @@ class StaticAffiliateAdapterTest {
         imageUrl = null,
         price = null,
         description = null,
-        typeName = "Hoodies",
-        supertype = ClothingSupertype.UPPER_BODY,
+        type = TestClothingTypes.type("Hoodies"),
     )
 
     private fun feed(
@@ -58,6 +55,8 @@ class StaticAffiliateAdapterTest {
         adapters = adapters,
         maxItems = maxItems,
         resolveCountryCode = { countryCode },
+        typesProvider = { TestClothingTypes.types },
+        random = Random(42), // deterministic shuffle
     )
 
     private val amsterdam = Place("Amsterdam", Coordinates(52.3, 4.9), countryCode = "NL")
@@ -67,22 +66,28 @@ class StaticAffiliateAdapterTest {
     @Test
     fun `the shipped entry is an always-show H and M jeans item carrying the sovrn link as-is`() =
         runTest {
-            val items = StaticAffiliateAdapter().fetch(warmDry, MAX_AFFILIATE_ITEMS)
+            val items =
+                StaticAffiliateAdapter(
+                    types = { TestClothingTypes.types },
+                ).fetch(TestClothingTypes.type("Hoodies"), MAX_AFFILIATE_ITEMS)
             assertEquals(1, items.size)
             val item = items.single()
             assertEquals("https://sovrn.co/6d09ikj", item.url)
             assertEquals(item.url, item.id)
             assertEquals(AffiliateStore.HM, item.store)
             assertEquals("H&M", item.store.displayName)
-            assertEquals("Jeans", item.typeName)
-            assertEquals(ClothingSupertype.LOWER_BODY, item.supertype)
+            assertEquals(TestClothingTypes.type("Jeans"), item.type)
+            assertEquals(TestClothingTypes.entry("Jeans").supertypeId, item.type.supertypeId)
             assertEquals("€22.50", item.price)
         }
 
     @Test
     fun `the shipped entry bundles its photo as base64 so the card needs no network`() =
         runTest {
-            val item = StaticAffiliateAdapter().fetch(warmDry, MAX_AFFILIATE_ITEMS).single()
+            val item =
+                StaticAffiliateAdapter(
+                    types = { TestClothingTypes.types },
+                ).fetch(TestClothingTypes.type("Jeans"), MAX_AFFILIATE_ITEMS).single()
             assertNull(item.imageUrl)
             val bytes = Base64.decode(assertNotNull(item.imageBase64).filterNot { it.isWhitespace() })
             // JPEG magic bytes (FF D8) — the bundled photo is a real image, not a stub.
@@ -92,40 +97,46 @@ class StaticAffiliateAdapterTest {
         }
 
     @Test
-    fun `the shipped entry always shows whatever the shopping context`() =
+    fun `the shipped always-show entry is returned for any requested type`() =
         runTest {
-            val adapter = StaticAffiliateAdapter()
-            for (context in listOf(warmDry, coldRain, ShoppingContext(false, TemperatureBand.MILD))) {
-                assertEquals(1, adapter.fetch(context, MAX_AFFILIATE_ITEMS).size)
+            val adapter = StaticAffiliateAdapter(types = { TestClothingTypes.types })
+            for (type in listOf(
+                TestClothingTypes.type("T-Shirts"),
+                TestClothingTypes.type("Jackets"),
+                TestClothingTypes.type("Sneakers"),
+            )) {
+                assertEquals(1, adapter.fetch(type, MAX_AFFILIATE_ITEMS).size)
             }
         }
 
     // --- entry-level behaviour ---
 
     @Test
-    fun `a context-gated entry shows only when the context targets its type`() =
+    fun `a gated entry is returned only when its own type is requested`() =
         runTest {
-            val tee = StaticAffiliateAdapter(listOf(entry(typeText = "T-Shirt", alwaysShow = false)))
-            // WARM + dry targets T-Shirts among the primaries.
-            assertEquals(1, tee.fetch(warmDry, MAX_AFFILIATE_ITEMS).size)
-            // COLD targets Hoodies/Sweaters/Jackets — the tee stays hidden.
-            assertEquals(0, tee.fetch(coldRain, MAX_AFFILIATE_ITEMS).size)
-            // Filler types (e.g. Caps) are allowed in every context.
-            val cap = StaticAffiliateAdapter(listOf(entry(url = "https://example.com/cap", typeText = "Cap", alwaysShow = false)))
-            assertEquals(1, cap.fetch(coldRain, MAX_AFFILIATE_ITEMS).size)
+            val tee = StaticAffiliateAdapter(listOf(entry(typeName = "T-Shirts", alwaysShow = false)), types = { TestClothingTypes.types })
+            assertEquals(1, tee.fetch(TestClothingTypes.type("T-Shirts"), MAX_AFFILIATE_ITEMS).size)
+            assertEquals(0, tee.fetch(TestClothingTypes.type("Hoodies"), MAX_AFFILIATE_ITEMS).size)
+            val cap =
+                StaticAffiliateAdapter(listOf(entry(url = "https://example.com/cap", typeName = "Caps", alwaysShow = false)), types = {
+                    TestClothingTypes.types
+                })
+            assertEquals(1, cap.fetch(TestClothingTypes.type("Caps"), MAX_AFFILIATE_ITEMS).size)
+            assertEquals(0, cap.fetch(TestClothingTypes.type("Hoodies"), MAX_AFFILIATE_ITEMS).size)
         }
 
     @Test
-    fun `entries with a non-https url or an unmappable type are dropped`() =
+    fun `entries with a non-https url are dropped`() =
         runTest {
             val adapter =
                 StaticAffiliateAdapter(
                     listOf(
                         entry(url = "http://insecure.example/x", alwaysShow = true),
-                        entry(url = "https://example.com/y", typeText = "kitchen sink", alwaysShow = true),
+                        entry(url = "https://example.com/y", alwaysShow = true),
                     ),
                 )
-            assertEquals(emptyList(), adapter.fetch(warmDry, MAX_AFFILIATE_ITEMS))
+            val items = adapter.fetch(TestClothingTypes.type("Jeans"), MAX_AFFILIATE_ITEMS)
+            assertEquals(listOf("https://example.com/y"), items.map { it.url })
         }
 
     @Test
@@ -139,13 +150,13 @@ class StaticAffiliateAdapterTest {
                         entry(url = "https://example.com/3", alwaysShow = true),
                     ),
                 )
-            assertEquals(2, adapter.fetch(warmDry, 2).size)
+            assertEquals(2, adapter.fetch(TestClothingTypes.type("Jeans"), 2).size)
         }
 
     // --- feed integration: precedence and worldwide gating ---
 
     @Test
-    fun `static items take precedence and scraped items fill the remaining slots`() =
+    fun `the feed shuffles the collected pool and picks maxItems of it`() =
         runTest {
             val scraped =
                 AffiliateAdapter { _, _ ->
@@ -158,30 +169,34 @@ class StaticAffiliateAdapterTest {
                 feed(
                     adapters =
                         listOf(
-                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter()),
+                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
                             StoreAdapter(AffiliateStore.FLIPKART, scraped),
                         ),
                     countryCode = "IN",
                     maxItems = 2,
                 )
+            // Pool = the static pick + the two scraped items; the shuffled pick is any 2 of them.
             val urls = feed.fetch(amsterdam, null).map { it.url }
-            assertEquals(listOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1"), urls)
+            assertEquals(2, urls.size)
+            assertTrue(urls.all { it in listOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1", "https://www.flipkart.com/s2") })
         }
 
     @Test
-    fun `with a single slot only the static item is shown`() =
+    fun `with a single slot exactly one pooled item is shown`() =
         runTest {
             val feed =
                 feed(
                     adapters =
                         listOf(
-                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter()),
-                            StoreAdapter(AffiliateStore.FLIPKART) { _, _ -> listOf(scrapedItem("Scraped", "https://www.flipkart.com/s1")) },
+                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
+                            StoreAdapter(AffiliateStore.FLIPKART, { _, _ -> listOf(scrapedItem("Scraped", "https://www.flipkart.com/s1")) }),
                         ),
                     countryCode = "IN",
                     maxItems = 1,
                 )
-            assertEquals(listOf("https://sovrn.co/6d09ikj"), feed.fetch(amsterdam, null).map { it.url })
+            val urls = feed.fetch(amsterdam, null).map { it.url }
+            assertEquals(1, urls.size)
+            assertTrue(urls.single() in listOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1"))
         }
 
     @Test
@@ -191,8 +206,8 @@ class StaticAffiliateAdapterTest {
                 feed(
                     adapters =
                         listOf(
-                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter()),
-                            StoreAdapter(AffiliateStore.FLIPKART) { _, _ -> error("blocked") },
+                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
+                            StoreAdapter(AffiliateStore.FLIPKART, { _, _ -> error("blocked") }),
                         ),
                     countryCode = "IN",
                 )
@@ -208,23 +223,23 @@ class StaticAffiliateAdapterTest {
                     feed(
                         adapters =
                             listOf(
-                                StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter()),
-                                StoreAdapter(AffiliateStore.FLIPKART) { _, _ ->
+                                StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
+                                StoreAdapter(AffiliateStore.FLIPKART, { _, _ ->
                                     scrapedCalled = true
                                     listOf(scrapedItem("Scraped", "https://www.flipkart.com/s1"))
-                                },
+                                }),
                             ),
                         countryCode = country,
                     )
                 val items = feed.fetch(amsterdam, null)
-                // The static item always comes first; Flipkart only fills a slot for IN.
+                // Flipkart only runs for IN; the shown items are a random pick from the pool.
                 val expected =
                     if (country == "IN") {
-                        listOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1")
+                        setOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1")
                     } else {
-                        listOf("https://sovrn.co/6d09ikj")
+                        setOf("https://sovrn.co/6d09ikj")
                     }
-                assertEquals(expected, items.map { it.url }, "country=$country")
+                assertEquals(expected, items.map { it.url }.toSet(), "country=$country")
                 assertEquals(country == "IN", scrapedCalled, "Flipkart must only run for IN, country=$country")
             }
         }
@@ -237,11 +252,11 @@ class StaticAffiliateAdapterTest {
                 feed(
                     adapters =
                         listOf(
-                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter()),
-                            StoreAdapter(AffiliateStore.FLIPKART) { _, _ ->
+                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
+                            StoreAdapter(AffiliateStore.FLIPKART, { _, _ ->
                                 scrapedCalled = true
                                 listOf(scrapedItem("Scraped", "https://www.flipkart.com/s1"))
-                            },
+                            }),
                         ),
                     countryCode = null,
                 )
@@ -256,8 +271,8 @@ class StaticAffiliateAdapterTest {
                 feed(
                     adapters =
                         listOf(
-                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter()),
-                            StoreAdapter(AffiliateStore.FLIPKART) { _, _ -> listOf(scrapedItem("Duplicate", "https://sovrn.co/6d09ikj")) },
+                            StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
+                            StoreAdapter(AffiliateStore.FLIPKART, { _, _ -> listOf(scrapedItem("Duplicate", "https://sovrn.co/6d09ikj")) }),
                         ),
                     countryCode = "IN",
                 )
@@ -267,11 +282,11 @@ class StaticAffiliateAdapterTest {
         }
 
     @Test
-    fun `the shipped static entries are all https and mappable so none are dropped`() =
+    fun `the shipped static entries are all https so none are dropped`() =
         runTest {
-            val adapter = StaticAffiliateAdapter(STATIC_ENTRIES)
+            val adapter = StaticAffiliateAdapter(STATIC_ENTRIES, types = { TestClothingTypes.types })
             assertTrue(STATIC_ENTRIES.isNotEmpty())
-            assertEquals(STATIC_ENTRIES.size, adapter.fetch(warmDry, MAX_AFFILIATE_ITEMS).size)
+            assertEquals(STATIC_ENTRIES.size, adapter.fetch(TestClothingTypes.type("Jeans"), MAX_AFFILIATE_ITEMS).size)
         }
 
     // --- multiple stores in the static list: each store's entries follow that store's countries ---
@@ -289,19 +304,19 @@ class StaticAffiliateAdapterTest {
                         imageUrl = null,
                         price = null,
                         description = null,
-                        typeText = "Hoodie",
+                        typeName = "Hoodies",
                         alwaysShow = true,
                     ),
                 )
             val expectedByCountry =
                 mapOf(
-                    "NL" to listOf("https://hm.example/jeans"),
-                    "IN" to listOf("https://hm.example/jeans", "https://www.flipkart.com/pick"),
-                    null to listOf("https://hm.example/jeans"), // unresolved: only worldwide stores
+                    "NL" to setOf("https://hm.example/jeans"),
+                    "IN" to setOf("https://hm.example/jeans", "https://www.flipkart.com/pick"),
+                    null to setOf("https://hm.example/jeans"), // unresolved: only worldwide stores
                 )
             for ((country, expected) in expectedByCountry) {
-                val feed = feed(staticAdapters(entries), country)
-                assertEquals(expected, feed.fetch(amsterdam, null).map { it.url }, "country=$country")
+                val feed = feed(staticAdapters(entries, types = { TestClothingTypes.types }), country)
+                assertEquals(expected, feed.fetch(amsterdam, null).map { it.url }.toSet(), "country=$country")
             }
         }
 }

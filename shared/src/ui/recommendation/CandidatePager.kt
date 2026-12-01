@@ -33,7 +33,7 @@ import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.longLabel
 
@@ -45,7 +45,7 @@ import nl.petrichor.app.ui.longLabel
 @Composable
 internal fun CandidatePager(
     candidates: List<OutfitCandidate>,
-    clothingTypes: List<ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     if (candidates.isEmpty()) {
@@ -63,7 +63,7 @@ internal fun CandidatePager(
         ) { page ->
             CandidatePage(
                 candidate = candidates[page],
-                typeById = clothingTypes.associateBy { it.id },
+                typeById = typeById,
                 onMarkPieceLaundry = onMarkPieceLaundry,
             )
         }
@@ -97,7 +97,7 @@ internal fun CandidatePager(
 @Composable
 private fun CandidatePage(
     candidate: OutfitCandidate,
-    typeById: Map<Long, ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     var laundryTarget by remember { mutableStateOf<ClothingPiece?>(null) }

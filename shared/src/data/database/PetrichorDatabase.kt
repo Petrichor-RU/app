@@ -11,24 +11,28 @@ import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryPiece
 import nl.petrichor.app.data.wardrobe.ClothingDao
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.ClothingSupertype
 import nl.petrichor.app.data.wardrobe.ClothingType
 
 /**
  * Room database for the whole app (wardrobe and outfit journal).
  * Uses Room's multiplatform support with SQLite bundled.
- * Version 2 adds the outfit journal entities; the platform builders use
- * fallbackToDestructiveMigration(true), which the owner approved (existing wardrobe
- * data need not be preserved).
+ * Version 2 adds the outfit journal entities; version 3 makes clothing types database-first
+ * (new clothing_supertypes table, per-type data columns on clothing_types) via MIGRATION_2_3.
+ * Data preservation is on: the platform builders no longer use
+ * fallbackToDestructiveMigration, so every future schema change needs an explicit migration
+ * added to the builder's addMigrations call.
  */
 @Database(
     entities = [
         ClothingPiece::class,
         ClothingType::class,
+        ClothingSupertype::class,
         OutfitEntry::class,
         OutfitEntryPiece::class,
         ModelState::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @ConstructedBy(PetrichorDatabaseConstructor::class)
