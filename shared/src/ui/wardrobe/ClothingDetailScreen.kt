@@ -35,14 +35,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.icons.LaundryIcon
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.isLaundryActive
+import nl.petrichor.app.ui.rememberStoredImagePainter
 import nl.petrichor.app.ui.shortLabel
 
 /**
@@ -262,12 +263,7 @@ private fun ClothingDetailImage(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val painter =
-                if (clothing.imagePath.isNotEmpty()) {
-                    loadImagePainter(clothing.imagePath)
-                } else {
-                    null
-                }
+            val painter = rememberStoredImagePainter(clothing.imagePath, ImageSize.FULL)
 
             if (painter != null) {
                 Image(

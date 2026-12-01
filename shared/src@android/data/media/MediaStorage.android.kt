@@ -7,7 +7,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
@@ -18,10 +17,7 @@ import io.github.ismoy.imagepickerkmp.picker.PhotoResult
 import java.io.File
 import java.io.InputStream
 
-/** Decoded painters are cached so scrolling does not re-decode every image. */
-private val painterCache = LruCache<String, Painter>(50)
-
-/** Upper bound for the decoded image size; larger photos are downsampled. */
+/** Upper bound for a picked photo's decoded size; larger photos are downsampled. */
 private const val MAX_IMAGE_DIMENSION = 2048
 
 /**
@@ -75,17 +71,23 @@ internal actual suspend fun deleteStoredImage(path: String) {
 
 internal actual fun imageUriForLoading(path: String): String = path
 
-internal actual fun loadImagePainter(path: String): Painter? = loadExifOrientedPainter(imageUriForLoading(path))
+// Caching lives in the shared loader (rememberStoredImagePainter), keyed on path and size.
+internal actual fun loadImagePainter(
+    path: String,
+    maxDimension: Int,
+): Painter? = loadExifOrientedPainter(imageUriForLoading(path), maxDimension)
 
-internal actual suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter? = loadExifOrientedPainter(photo.uri)
+internal actual suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter? = loadExifOrientedPainter(photo.uri, MAX_IMAGE_DIMENSION)
 
-private fun loadExifOrientedPainter(uri: String): Painter? =
-    painterCache.get(uri)
-        ?: readImageBytes(uri)?.let { bytes ->
-            decodeExifOrientedBitmap(bytes, exifOrientationOfUri(uri, bytes))?.let { bitmap ->
-                BitmapPainter(bitmap.asImageBitmap()).also { painterCache.put(uri, it) }
-            }
+private fun loadExifOrientedPainter(
+    uri: String,
+    maxDimension: Int,
+): Painter? =
+    readImageBytes(uri)?.let { bytes ->
+        decodeExifOrientedBitmap(bytes, exifOrientationOfUri(uri, bytes), maxDimension)?.let { bitmap ->
+            BitmapPainter(bitmap.asImageBitmap())
         }
+    }
 
 /**
  * Reads the EXIF orientation for [uri]. When [uri] is a local file we read the tag
@@ -123,18 +125,22 @@ private fun exifOrientationOfUri(
 private fun decodeExifOrientedBitmap(
     bytes: ByteArray,
     orientation: Int,
+    maxDimension: Int,
 ): Bitmap? {
-    val decoded = decodeDownsampled(bytes) ?: return null
+    val decoded = decodeDownsampled(bytes, maxDimension) ?: return null
     return applyExifTransform(decoded, orientation)
 }
 
-private fun decodeDownsampled(bytes: ByteArray): Bitmap? {
+private fun decodeDownsampled(
+    bytes: ByteArray,
+    maxDimension: Int,
+): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     val options =
         BitmapFactory.Options().apply {
-            inSampleSize = sampleSizeFor(maxOf(bounds.outWidth, bounds.outHeight))
+            inSampleSize = sampleSizeFor(maxOf(bounds.outWidth, bounds.outHeight), maxDimension)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -178,9 +184,13 @@ private fun openImageStream(uri: String): InputStream? =
         }
     }
 
-private fun sampleSizeFor(maxDimension: Int): Int {
+/** Largest power-of-two subsampling that keeps the decoded longest side at or above [target]. */
+private fun sampleSizeFor(
+    sourceDimension: Int,
+    target: Int,
+): Int {
     var sampleSize = 1
-    while (maxDimension / (sampleSize * 2) >= MAX_IMAGE_DIMENSION) {
+    while (sourceDimension / (sampleSize * 2) >= target) {
         sampleSize *= 2
     }
     return sampleSize
