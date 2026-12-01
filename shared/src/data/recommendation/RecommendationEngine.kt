@@ -58,14 +58,14 @@ object RecommendationEngine {
     private const val MILD_BAND_MAX_C = 18.0
     private const val WARM_BAND_MAX_C = 24.0
 
-    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
+    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, PopulationPrior.prior)
 
     internal fun recommendOutfits(
         input: RecommendationInput,
         prior: ComfortPrior,
     ): List<OutfitCandidate> {
         val context = prepareContext(input, prior)
-        val candidates = CandidateGenerator.generate(context)
+        val candidates = generateCandidates(context)
         val evaluated = candidates.map { candidate -> Scoring.evaluateCandidate(context, candidate) }
         return SlateSelector.select(context, evaluated)
     }
@@ -77,14 +77,14 @@ object RecommendationEngine {
      * such as `wasmJs` can service UI frames between scoring batches.
      */
     suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
-        recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
+        recommendOutfitsSuspending(input, PopulationPrior.prior)
 
     internal suspend fun recommendOutfitsSuspending(
         input: RecommendationInput,
         prior: ComfortPrior,
     ): List<OutfitCandidate> {
         val context = prepareContext(input, prior)
-        val candidates = CandidateGenerator.generate(context)
+        val candidates = generateCandidates(context)
         val evaluated = ArrayList<EvaluatedCandidate>(candidates.size)
         candidates.forEachIndexed { index, candidate ->
             if (index > 0 && index % SCORING_YIELD_INTERVAL == 0) yield()
@@ -93,12 +93,20 @@ object RecommendationEngine {
         return SlateSelector.select(context, evaluated)
     }
 
+    private fun generateCandidates(context: RecommendationScoringContext): List<OutfitCandidate> {
+        val tempC = context.input.tempC
+        if (tempC == null) return CandidateGenerator.generate(context)
+        return CandidateGenerator.generate(context) { pool, types ->
+            DefaultWardrobeCatalogue.augmentConstructedPool(pool, types, tempC, context.input.isRainy, context.idealWarmth) to types
+        }
+    }
+
     internal fun prepareContext(
         input: RecommendationInput,
-        prior: ComfortPrior = DefaultComfortPrior.prior,
+        prior: ComfortPrior = PopulationPrior.prior,
     ): RecommendationScoringContext {
-        val typeById = input.typeById
-        val model = ComfortModel.fit(input.entries, typeById, prior)
+        val typeById = DefaultWardrobeCatalogue.effectiveTypeMap(input.typeById)
+        val model = ComfortModel.fit(input.entries, input.typeById, prior)
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
         val idealWarmth = Scoring.idealWarmth(model, input.tempC, input.isRainy)
         return RecommendationScoringContext(
@@ -119,7 +127,11 @@ object RecommendationEngine {
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
+        val byZone =
+            pieces.groupBy { piece ->
+                val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId]
+                type?.supertype?.groupZone ?: CoverageZone.ACCESSORIES
+            }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
         return groupDisplayOrder.mapNotNull { zone ->
             val zonePieces =

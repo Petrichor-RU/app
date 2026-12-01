@@ -18,7 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.petrichor.app.data.wardrobe.ClothingPiece
@@ -54,18 +56,18 @@ fun ClothingCard(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val painter = rememberStoredImagePainter(clothing.imagePath, ImageSize.THUMBNAIL)
-            if (painter != null) {
-                Image(
-                    painter = painter,
-                    contentDescription = clothing.name ?: "Clothing item",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+            val defaultPainter = rememberDefaultClothingPainter(clothing.imagePath)
+            val contentDescription = clothing.name ?: "Clothing item"
+            if (defaultPainter != null) {
+                DefaultClothingArtwork(
+                    painter = defaultPainter,
+                    contentDescription = contentDescription,
                 )
+                DefaultPieceBadge(modifier = Modifier.align(Alignment.TopStart))
             } else {
-                PhotoPlaceholderIcon(
-                    contentDescription = clothing.name ?: "Clothing item",
-                    modifier = Modifier.fillMaxSize(0.5f),
+                UserClothingArtwork(
+                    imagePath = clothing.imagePath,
+                    contentDescription = contentDescription,
                 )
             }
 
@@ -94,6 +96,68 @@ fun ClothingCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DefaultClothingArtwork(
+    painter: Painter,
+    contentDescription: String,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painter,
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize().padding(18.dp),
+            contentScale = ContentScale.Fit,
+        )
+    }
+}
+
+@Composable
+private fun UserClothingArtwork(
+    imagePath: String,
+    contentDescription: String,
+) {
+    val painter = rememberStoredImagePainter(imagePath, ImageSize.THUMBNAIL)
+    if (painter != null) {
+        Image(
+            painter = painter,
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        PhotoPlaceholderIcon(
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(0.5f),
+        )
+    }
+}
+
+/** Compact corner tag indicating a sample default garment not yet in the user's wardrobe. */
+@Composable
+private fun DefaultPieceBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+            modifier
+                .padding(6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Text(
+            text = "Sample",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
     }
 }
 

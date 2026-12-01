@@ -41,7 +41,7 @@ internal fun upperRole(
     piece: ClothingPiece,
     typeById: Map<Long, ClothingTypeWithSupertype>,
 ): UpperRole {
-    val type = typeById[piece.typeId] ?: return UpperRole.BASE
+    val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId] ?: return UpperRole.BASE
     val typeWarmth = WarmthEncoding.typeWarmth(type)
     return when {
         type.name in OUTER_TYPE_NAMES || type.suitableWhenWet || typeWarmth >= OUTER_WARMTH_THRESHOLD -> UpperRole.OUTER

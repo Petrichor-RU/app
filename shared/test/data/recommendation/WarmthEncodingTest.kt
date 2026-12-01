@@ -50,6 +50,16 @@ class WarmthEncodingTest {
     }
 
     @Test
+    fun `cotton shorts contribute less lower body warmth than cotton jeans`() {
+        val shortsType = SurveyHistoryFixtures.shortsType
+        val shorts = piece(1, shortsType.id, Material.COTTON)
+        val jeans = piece(2, jeansType.id, Material.COTTON)
+        val shortsWarmth = WarmthEncoding.warmth(shorts, shortsType)
+        assertEquals(0.12, shortsWarmth, 1e-9)
+        assertTrue(shortsWarmth < WarmthEncoding.warmth(jeans, jeansType))
+    }
+
+    @Test
     fun `zones for supertypes map as documented`() {
         assertEquals(setOf(CoverageZone.HEAD), BuiltInClothingTypes.supertypes.single { it.name == "HEADWEAR" }.coveredZones)
         assertEquals(setOf(CoverageZone.UPPER), BuiltInClothingTypes.supertypes.single { it.name == "UPPER_BODY" }.coveredZones)

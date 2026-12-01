@@ -14,12 +14,6 @@ import kotlin.math.abs
  * or no complete core outfit can be formed.
  */
 internal object ConstructedCandidateBuilder {
-    private const val LAYERED_MAX_TEMP_C = 14.0
-    private const val RAIN_LAYERED_MAX_TEMP_C = 22.0
-    private const val LAYERED_MIN_IDEAL_WARMTH = 1.10
-    private const val THREE_LAYER_MAX_TEMP_C = 8.0
-    private const val THREE_LAYER_MIN_IDEAL_WARMTH = 1.55
-
     private const val TOP_K_UPPER_BASE = 2
     private const val TOP_K_UPPER_MID = 2
     private const val TOP_K_UPPER_OUTER = 2
@@ -80,12 +74,8 @@ internal object ConstructedCandidateBuilder {
     ): LayerOptions {
         val byZone = pool.groupBy { context.typeById[it.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
         val upperPool = byZone[CoverageZone.UPPER].orEmpty()
-        val offerLayered =
-            context.tempC < LAYERED_MAX_TEMP_C ||
-                (context.isRainy && context.tempC < RAIN_LAYERED_MAX_TEMP_C) ||
-                context.idealWarmth > LAYERED_MIN_IDEAL_WARMTH
-        val offerThreeLayer =
-            context.tempC < THREE_LAYER_MAX_TEMP_C || context.idealWarmth > THREE_LAYER_MIN_IDEAL_WARMTH
+        val offerLayered = DefaultWardrobeCatalogue.needsMidOrOuterLayer(context.tempC, context.isRainy, context.idealWarmth)
+        val offerThreeLayer = DefaultWardrobeCatalogue.needsHeavyUpperStack(context.tempC, context.idealWarmth)
 
         val upperTarget = context.idealWarmth * ZONE_SHARE.getValue(CoverageZone.UPPER)
         val basesPool = upperPool.filter { upperRole(it, context.typeById) == UpperRole.BASE }
