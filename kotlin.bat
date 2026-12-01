@@ -285,9 +285,9 @@ if "%petrichor_command%"=="check" goto petrichor_run_lint
 goto petrichor_skip_lint
 :petrichor_run_lint
 if exist "%~dp0project.yaml" if exist "%~dp0tools\lint.sh" (
-  "%busybox_exe%" sh "%~dp0tools\lint.sh" "%~dp0"
+  "%busybox_exe%" sh "%~dp0tools\lint.sh" "%~dp0."
   if errorlevel 1 (
-    echo Quality gate failed: ktlint/detekt reported violations (see above). >&2
+    echo Quality gate failed: ktlint/detekt reported violations ^(see above^). >&2
     exit /B 1
   )
 )
