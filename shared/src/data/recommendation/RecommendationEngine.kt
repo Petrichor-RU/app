@@ -59,12 +59,14 @@ internal data class RecommendationScoringContext(
     val typeById: Map<Long, ClothingType>,
     val mode: RecommendationMode,
     val decodedModel: DecodedModel?,
+    val idealWarmth: Double,
+    val prior: ComfortPrior = DefaultComfortPrior.prior,
 )
 
 /**
- * Zone-based recommendation engine: builds candidates via [CandidateGenerator], scores them via
- * [Scoring] using a single pre-decoded model snapshot, and delegates slate selection to
- * [ExplorationPolicy].
+ * Zone-based recommendation engine: prepares context and ideal warmth once per run, builds
+ * candidates via [CandidateGenerator], scores them via [Scoring], and delegates deterministic
+ * top-3 selection to [SlateSelector].
  */
 object RecommendationEngine {
     const val MAX_CANDIDATES = 3
@@ -84,34 +86,43 @@ object RecommendationEngine {
             else -> RecommendationMode.FALLBACK
         }
 
-    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendSlate(input).candidates
+    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
 
-    /** Returns both the top-3 [OutfitCandidate]s and their per-slot metadata. */
-    fun recommendSlate(input: RecommendationInput): RankedSlate {
-        val context = prepareContext(input)
+    internal fun recommendOutfits(
+        input: RecommendationInput,
+        prior: ComfortPrior,
+    ): List<OutfitCandidate> {
+        val context = prepareContext(input, prior)
         val candidates = CandidateGenerator.generate(context)
         val evaluated = candidates.map { candidate -> Scoring.evaluateCandidate(context, candidate) }
-        return ExplorationPolicy.rankAndSelectSlate(context, evaluated)
+        return SlateSelector.select(context, evaluated)
     }
 
     /**
      * Suspending entry point for background ranking: yields every [SCORING_YIELD_INTERVAL]
      * candidates so single-threaded runtimes such as `wasmJs` never stall UI frames.
      */
-    suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> = recommendSlateSuspending(input).candidates
+    suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
+        recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
 
-    suspend fun recommendSlateSuspending(input: RecommendationInput): RankedSlate {
-        val context = prepareContext(input)
+    internal suspend fun recommendOutfitsSuspending(
+        input: RecommendationInput,
+        prior: ComfortPrior,
+    ): List<OutfitCandidate> {
+        val context = prepareContext(input, prior)
         val candidates = CandidateGenerator.generate(context)
         val evaluated = ArrayList<EvaluatedCandidate>(candidates.size)
         candidates.forEachIndexed { index, candidate ->
             if (index > 0 && index % SCORING_YIELD_INTERVAL == 0) yield()
             evaluated += Scoring.evaluateCandidate(context, candidate)
         }
-        return ExplorationPolicy.rankAndSelectSlate(context, evaluated)
+        return SlateSelector.select(context, evaluated)
     }
 
-    private fun prepareContext(input: RecommendationInput): RecommendationScoringContext {
+    internal fun prepareContext(
+        input: RecommendationInput,
+        prior: ComfortPrior = DefaultComfortPrior.prior,
+    ): RecommendationScoringContext {
         val typeById = input.clothingTypes.associateBy { it.id }
         val decodedModel = DecodedModel.decode(input.modelState)
         val effectiveSurveyed =
@@ -127,7 +138,16 @@ object RecommendationEngine {
                 activeMode(effectiveSurveyed, decodedModel != null)
             }
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        return RecommendationScoringContext(input, pool, typeById, mode, decodedModel)
+        val idealWarmth = Scoring.idealWarmth(input, typeById, decodedModel)
+        return RecommendationScoringContext(
+            input = input,
+            pool = pool,
+            typeById = typeById,
+            mode = mode,
+            decodedModel = decodedModel,
+            idealWarmth = idealWarmth,
+            prior = prior,
+        )
     }
 
     /**

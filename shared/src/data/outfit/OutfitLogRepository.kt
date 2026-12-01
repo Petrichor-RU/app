@@ -27,6 +27,21 @@ import kotlin.time.Clock
  */
 internal val outfitAppScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+/**
+ * Application-level singleton coordinator shared by all production [OutfitLogRepository] instances
+ * created via the no-arg constructor so concurrent retrains across screens coalesce cleanly.
+ */
+internal object SharedTrainingCoordinator {
+    val instance: RecommendationTrainingCoordinator by lazy {
+        RecommendationTrainingCoordinator(
+            outfitDao = defaultOutfitDao(),
+            clothingDao = defaultClothingDao(),
+            ioDispatcher = Dispatchers.Default,
+            appScope = outfitAppScope,
+        )
+    }
+}
+
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /**
@@ -36,19 +51,28 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
  */
 @Suppress("TooManyFunctions") // repository business boundary around the DAOs
 class OutfitLogRepository(
-    private val outfitDao: OutfitDao = defaultOutfitDao(),
+    private val outfitDao: OutfitDao,
     private val clothingDao: ClothingDao = defaultClothingDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val imageDeleter: suspend (String) -> Unit = { path -> MediaStorage.deleteImage(path) },
-    private val appScope: CoroutineScope = outfitAppScope,
-) {
-    private val trainingCoordinator =
+    appScope: CoroutineScope = outfitAppScope,
+    internal val trainingCoordinator: RecommendationTrainingCoordinator =
         RecommendationTrainingCoordinator(
             outfitDao = outfitDao,
             clothingDao = clothingDao,
             ioDispatcher = ioDispatcher,
             appScope = appScope,
-        )
+        ),
+) {
+    /** Production constructor sharing the application-level [SharedTrainingCoordinator.instance]. */
+    constructor() : this(
+        outfitDao = defaultOutfitDao(),
+        clothingDao = defaultClothingDao(),
+        ioDispatcher = Dispatchers.Default,
+        imageDeleter = { path -> MediaStorage.deleteImage(path) },
+        appScope = outfitAppScope,
+        trainingCoordinator = SharedTrainingCoordinator.instance,
+    )
 
     val entries: Flow<List<OutfitEntryWithPieces>> = outfitDao.getAll()
 

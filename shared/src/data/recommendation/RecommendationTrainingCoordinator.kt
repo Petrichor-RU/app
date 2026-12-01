@@ -47,7 +47,7 @@ class RecommendationTrainingCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val appScope: CoroutineScope = recommendationAppScope,
     private val clock: Clock = Clock.System,
-    private val trainer: suspend (TrainingSnapshot) -> ModelState? = BayesianModelTrainer::train,
+    private val trainer: suspend (TrainingSnapshot) -> ModelState? = ComfortModelTrainer::train,
 ) {
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
     private val trainingMutex = Mutex()
@@ -71,7 +71,7 @@ class RecommendationTrainingCoordinator(
         appScope.launch(ioDispatcher) {
             val state = outfitDao.getModelState()
             val newestSurvey = outfitDao.getNewestSurveyEpochMs()
-            val usableCount = outfitDao.getTrainingEntries().count(BayesianModelTrainer::isUsableTrainingEntry)
+            val usableCount = outfitDao.getTrainingEntries().count(ComfortModelTrainer::isUsableTrainingEntry)
             val decoded = DecodedModel.decode(state)
             val needsUpdate =
                 when {

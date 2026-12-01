@@ -21,10 +21,12 @@ class CandidateGeneratorTest {
     private val now = 1_800_000_000_000L
 
     private val teeType = ClothingType(id = 10, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
+    private val sweaterType = ClothingType(id = 14, name = "Sweaters", supertype = ClothingSupertype.UPPER_BODY)
     private val jacketType = ClothingType(id = 11, name = "Jackets", supertype = ClothingSupertype.UPPER_BODY)
     private val jeansType = ClothingType(id = 12, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
+    private val shortsType = ClothingType(id = 15, name = "Shorts", supertype = ClothingSupertype.LOWER_BODY)
     private val dressType = ClothingType(id = 13, name = "Dresses", supertype = ClothingSupertype.FULL_BODY)
-    private val types = listOf(teeType, jacketType, jeansType, dressType)
+    private val types = listOf(teeType, sweaterType, jacketType, jeansType, shortsType, dressType)
     private val typeById = types.associateBy { it.id }
 
     private fun piece(
@@ -92,21 +94,27 @@ class CandidateGeneratorTest {
     )
 
     @Test
-    fun `constructs base plus outer layer combinations below 14C and omits outer layers at 18C`() {
+    fun `constructs 3-role upper stacks below 8C and omits outer layers at 18C dry`() {
         val tee = piece(1, teeType.id, Material.COTTON)
+        val sweater = piece(5, sweaterType.id, Material.WOOL)
         val jacket = piece(2, jacketType.id, Material.WOOL)
         val jeans = piece(3, jeansType.id, Material.COTTON)
         val dress = piece(4, dressType.id, Material.COTTON)
+        val wardrobe = listOf(tee, sweater, jacket, jeans, dress)
 
-        val coldContext =
+        val freezingContext =
             RecommendationScoringContext(
-                input = input(pieces = listOf(tee, jacket, jeans, dress), tempC = 8.0),
-                pool = listOf(tee, jacket, jeans, dress),
+                input = input(pieces = wardrobe, tempC = 5.0),
+                pool = wardrobe,
                 typeById = typeById,
                 mode = RecommendationMode.HEURISTIC,
                 decodedModel = null,
+                idealWarmth = DefaultComfortPrior.idealWarmth(5.0, isRainy = false),
             )
-        val coldCandidates = CandidateGenerator.generate(coldContext)
+        val coldCandidates = CandidateGenerator.generate(freezingContext)
+        // Base + mid + outer + lower stack is generated below 8C.
+        assertTrue(coldCandidates.any { it.pieces.map { p -> p.id }.toSet() == setOf(1L, 5L, 2L, 3L) })
+        // Base + outer + lower and dress + jacket are also generated.
         assertTrue(coldCandidates.any { it.pieces.map { p -> p.id }.toSet() == setOf(1L, 2L, 3L) })
         assertTrue(coldCandidates.any { it.pieces.map { p -> p.id }.toSet() == setOf(4L, 2L) })
         // Full-body never mixes with upper base or lower.
@@ -114,14 +122,68 @@ class CandidateGeneratorTest {
 
         val warmContext =
             RecommendationScoringContext(
-                input = input(pieces = listOf(tee, jacket, jeans, dress), tempC = 18.0),
-                pool = listOf(tee, jacket, jeans, dress),
+                input = input(pieces = wardrobe, tempC = 18.0, isRainy = false),
+                pool = wardrobe,
                 typeById = typeById,
                 mode = RecommendationMode.HEURISTIC,
                 decodedModel = null,
+                idealWarmth = DefaultComfortPrior.idealWarmth(18.0, isRainy = false),
             )
         val warmCandidates = CandidateGenerator.generate(warmContext)
-        assertFalse(warmCandidates.any { candidate -> candidate.pieces.any { it.id == 2L } })
+        assertFalse(warmCandidates.any { candidate -> candidate.pieces.any { it.id == 2L || it.id == 5L } })
+    }
+
+    @Test
+    fun `offers mid and outer layers in mild rain below 22C`() {
+        val tee = piece(1, teeType.id, Material.COTTON)
+        val sweater = piece(2, sweaterType.id, Material.COTTON)
+        val jacket = piece(3, jacketType.id, Material.POLYESTER)
+        val jeans = piece(4, jeansType.id, Material.COTTON)
+        val wardrobe = listOf(tee, sweater, jacket, jeans)
+
+        val rainyMildContext =
+            RecommendationScoringContext(
+                input = input(pieces = wardrobe, tempC = 19.0, isRainy = true),
+                pool = wardrobe,
+                typeById = typeById,
+                mode = RecommendationMode.HEURISTIC,
+                decodedModel = null,
+                idealWarmth = DefaultComfortPrior.idealWarmth(19.0, isRainy = true),
+            )
+        val candidates = CandidateGenerator.generate(rainyMildContext)
+        assertTrue(candidates.any { it.pieces.map { p -> p.id }.toSet() == setOf(1L, 3L, 4L) })
+        assertTrue(candidates.any { it.pieces.map { p -> p.id }.toSet() == setOf(1L, 2L, 4L) })
+    }
+
+    @Test
+    fun `shorts use lower warmth weight than trousers`() {
+        val cottonShorts = piece(1, shortsType.id, Material.COTTON)
+        val cottonJeans = piece(2, jeansType.id, Material.COTTON)
+        assertEquals(0.12, WarmthEncoding.warmth(cottonShorts, shortsType), 1e-9)
+        assertTrue(WarmthEncoding.warmth(cottonShorts, shortsType) < WarmthEncoding.warmth(cottonJeans, jeansType))
+    }
+
+    @Test
+    fun `augmentPool hook injects extra candidates into constructed pool without affecting logged entries`() {
+        val virtualTee = piece(-1L, teeType.id, Material.COTTON)
+        val virtualShorts = piece(-2L, shortsType.id, Material.COTTON)
+        val emptyContext =
+            RecommendationScoringContext(
+                input = input(pieces = emptyList(), tempC = 24.0),
+                pool = emptyList(),
+                typeById = typeById,
+                mode = RecommendationMode.HEURISTIC,
+                decodedModel = null,
+                idealWarmth = DefaultComfortPrior.idealWarmth(24.0, isRainy = false),
+            )
+
+        assertTrue(CandidateGenerator.generate(emptyContext).isEmpty())
+
+        val augmented =
+            CandidateGenerator.generate(emptyContext) { _, existingTypes ->
+                listOf(virtualTee, virtualShorts) to existingTypes
+            }
+        assertTrue(augmented.any { it.pieces.map { p -> p.id }.toSet() == setOf(-1L, -2L) })
     }
 
     @Test
@@ -168,7 +230,6 @@ class CandidateGeneratorTest {
 
         val pieceCandidates = ranked.filter { it.pieces.isNotEmpty() }
         assertEquals(1, pieceCandidates.size)
-        // Higher-scored duplicate (id=1, score=5) survives deduplication.
         val survivingId =
             pieceCandidates
                 .single()
@@ -189,18 +250,20 @@ class CandidateGeneratorTest {
         val jeans = piece(4, jeansType.id, Material.COTTON)
         val logged = OutfitEntryWithPieces(entry(1, tempC = 15.0, score = 5), listOf(dirtyCottonTee, jeans))
         val scaler = FeatureScaler(15.0, 5.0, 0.2, 0.1, 0.36, 0.2, 0.0, 1.0, 1.0, 0.5, 0.56, 0.2)
-        val weights =
+        val ratingWeights =
             DoubleArray(FeatureExtractor.CORE_FEATURE_COUNT) { idx ->
                 when (idx) {
-                    0 -> -2.0
+                    0 -> 3.0
                     3 -> -1.0
                     else -> 0.0
                 }
             }.toList()
+        val thermalWeights = List(FeatureExtractor.CORE_FEATURE_COUNT) { 0.0 }
         val artifact =
             RecommendationModelArtifact(
                 scaler = scaler,
-                ratingMean = weights,
+                ratingWeights = ratingWeights,
+                thermalWeights = thermalWeights,
             )
         val modelState =
             ModelState(

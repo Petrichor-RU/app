@@ -76,6 +76,7 @@ object WarmthEncoding {
             "Sweaters" to 0.75,
             "Jeans" to 0.60,
             "Pants" to 0.55,
+            "Shorts" to 0.20,
             "Shirts" to 0.40,
             "T-Shirts" to 0.30,
             "Dresses" to 0.90,

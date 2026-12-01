@@ -11,58 +11,59 @@ import kotlin.math.abs
 
 /**
  * Candidate construction: logged outfits (with score-driven same-zone laundry replacements)
- * plus constructed per-zone combinations with multi-layer upper support.
- * Split outfits and full-body outfits remain mutually exclusive; outer layers are offered below
- * [OUTER_MAX_TEMP_C]. Logged and constructed candidates keep separate budgets before ranking.
+ * plus constructed per-zone combinations with 3-role upper layering (`BASE`, `MID`, `OUTER`).
+ * Split outfits and full-body outfits remain mutually exclusive; logged and constructed
+ * candidates keep separate budgets before ranking.
  */
 internal object CandidateGenerator {
-    private const val OUTER_MAX_TEMP_C = 14.0
+    private const val LAYERED_MAX_TEMP_C = 14.0
+    private const val RAIN_LAYERED_MAX_TEMP_C = 22.0
+    private const val LAYERED_MIN_IDEAL_WARMTH = 1.10
+    private const val THREE_LAYER_MAX_TEMP_C = 8.0
+    private const val THREE_LAYER_MIN_IDEAL_WARMTH = 1.55
+
     private const val LAUNDRY_REPLACEMENT_TOP_K = 5
     private const val TOP_K_UPPER_BASE = 2
+    private const val TOP_K_UPPER_MID = 2
     private const val TOP_K_UPPER_OUTER = 2
     private const val TOP_K_LOWER = 3
     private const val TOP_K_FULL_BODY = 2
     private const val TOP_K_HEAD = 2
     private const val TOP_K_FEET = 1
     private const val TOP_K_ACCESSORIES = 1
-    private const val BASE_WITH_OUTER_SHARE = 0.45
 
-    private val OUTER_TYPE_NAMES = setOf("Jackets", "Hoodies", "Sweaters")
+    private const val BASE_LAYERED_SHARE = 0.35
+    private const val MID_LAYERED_SHARE = 0.45
+    private const val OUTER_LAYERED_SHARE = 0.55
 
     // Per-zone share of the ideal total warmth, used to pick top-K options per zone.
     private val ZONE_SHARE =
         mapOf(
             CoverageZone.HEAD to 0.08,
-            CoverageZone.UPPER to 0.45,
+            CoverageZone.UPPER to 0.55,
             CoverageZone.LOWER to 0.35,
             CoverageZone.FULL_BODY to 1.0,
             CoverageZone.FEET to 0.07,
             CoverageZone.ACCESSORIES to 0.0,
         )
 
-    private data class LayerOptions(
-        val upperBases: List<ClothingPiece>,
-        val upperOuters: List<ClothingPiece>,
-        val lowers: List<ClothingPiece>,
-        val fullBodies: List<ClothingPiece>,
-        val heads: List<ClothingPiece>,
-        val feet: List<ClothingPiece>,
-        val accessories: List<ClothingPiece>,
-        val offerOuter: Boolean,
-    )
-
-    fun generate(context: RecommendationScoringContext): List<OutfitCandidate> {
+    fun generate(
+        context: RecommendationScoringContext,
+        augmentPool: (List<ClothingPiece>, Map<Long, ClothingType>) -> Pair<List<ClothingPiece>, Map<Long, ClothingType>> =
+            { pool, types -> pool to types },
+    ): List<OutfitCandidate> {
         val source = RecommendationSource.valueOf(context.mode.name)
         val logged = loggedCandidates(context, source)
+        val (constructedPool, constructedTypes) = augmentPool(context.pool, context.typeById)
         val constructed =
             if (context.mode == RecommendationMode.FALLBACK) {
-                fallbackConstructed(context.input, context.pool, context.typeById, source)
+                fallbackConstructed(context.input, constructedPool, constructedTypes, source)
             } else {
                 // Far outside the surveyed temperature range, constructed candidates carry the
                 // textual band suggestion so the page leads with text (e.g. "T-shirt or shirt").
                 val withBandText =
                     context.mode == RecommendationMode.HEURISTIC && isOutsideSurveyedRange(context.input)
-                constructedCandidates(context.input, context.pool, context.typeById, source).map { candidate ->
+                constructedCandidates(context, constructedPool, constructedTypes, source).map { candidate ->
                     if (withBandText && candidate.generalSuggestion == null) {
                         candidate.copy(generalSuggestion = RecommendationEngine.bandSuggestion(context.input.tempC))
                     } else {
@@ -178,14 +179,15 @@ internal object CandidateGenerator {
     }
 
     private fun constructedCandidates(
-        input: RecommendationInput,
+        context: RecommendationScoringContext,
         pool: List<ClothingPiece>,
         typeById: Map<Long, ClothingType>,
         source: RecommendationSource,
     ): List<OutfitCandidate> {
-        val tempC = input.tempC ?: return emptyList()
-        val options = buildLayerOptions(pool, typeById, tempC, Scoring.idealWarmth(input, typeById))
-        return combinationsOf(options)
+        val tempC = context.input.tempC ?: return emptyList()
+        val ideal = context.idealWarmth
+        val options = buildLayerOptions(pool, typeById, tempC, context.input.isRainy, ideal)
+        return combinationsOf(options, typeById, ideal)
             .take(RecommendationEngine.MAX_CONSTRUCTED_CANDIDATES)
             .map { pieces ->
                 OutfitCandidate(loggedEntry = null, pieces = pieces, selfiePath = null, generalSuggestion = null, source = source)
@@ -196,98 +198,77 @@ internal object CandidateGenerator {
         pool: List<ClothingPiece>,
         typeById: Map<Long, ClothingType>,
         tempC: Double,
+        isRainy: Boolean,
         ideal: Double,
     ): LayerOptions {
         val byZone = pool.groupBy { groupZoneFor(typeById[it.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES) }
-        val (selectedBases, selectedOuters, offerOuter) =
-            selectUpperLayers(byZone[CoverageZone.UPPER].orEmpty(), typeById, tempC, ideal)
-
-        return LayerOptions(
-            upperBases = selectedBases,
-            upperOuters = selectedOuters,
-            lowers =
-                rankByTarget(
-                    byZone[CoverageZone.LOWER].orEmpty(),
-                    typeById,
-                    ideal * ZONE_SHARE.getValue(CoverageZone.LOWER),
-                    TOP_K_LOWER,
-                ),
-            fullBodies =
-                rankByTarget(
-                    byZone[CoverageZone.FULL_BODY].orEmpty(),
-                    typeById,
-                    ideal * ZONE_SHARE.getValue(CoverageZone.FULL_BODY),
-                    TOP_K_FULL_BODY,
-                ),
-            heads =
-                rankByTarget(
-                    byZone[CoverageZone.HEAD].orEmpty(),
-                    typeById,
-                    ideal * ZONE_SHARE.getValue(CoverageZone.HEAD),
-                    TOP_K_HEAD,
-                ),
-            feet =
-                rankByTarget(
-                    byZone[CoverageZone.FEET].orEmpty(),
-                    typeById,
-                    ideal * ZONE_SHARE.getValue(CoverageZone.FEET),
-                    TOP_K_FEET,
-                ),
-            accessories = rankByTarget(byZone[CoverageZone.ACCESSORIES].orEmpty(), typeById, 0.0, TOP_K_ACCESSORIES),
-            offerOuter = offerOuter,
-        )
-    }
-
-    private fun selectUpperLayers(
-        upperPool: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
-        tempC: Double,
-        ideal: Double,
-    ): Triple<List<ClothingPiece>, List<ClothingPiece>, Boolean> {
-        val (outerUpperPool, baseUpperPool) = upperPool.partition { typeById[it.typeId]?.name in OUTER_TYPE_NAMES }
-        val offerOuter = tempC < OUTER_MAX_TEMP_C
+        val upperPool = byZone[CoverageZone.UPPER].orEmpty()
+        val offerLayered =
+            tempC < LAYERED_MAX_TEMP_C ||
+                (isRainy && tempC < RAIN_LAYERED_MAX_TEMP_C) ||
+                ideal > LAYERED_MIN_IDEAL_WARMTH
+        val offerThreeLayer = tempC < THREE_LAYER_MAX_TEMP_C || ideal > THREE_LAYER_MIN_IDEAL_WARMTH
 
         val upperTarget = ideal * ZONE_SHARE.getValue(CoverageZone.UPPER)
-        val baseTarget = if (offerOuter && outerUpperPool.isNotEmpty()) upperTarget * BASE_WITH_OUTER_SHARE else upperTarget
-        val selectedBases = rankByTarget(baseUpperPool, typeById, baseTarget, TOP_K_UPPER_BASE)
-        val outerTarget = if (selectedBases.isNotEmpty()) upperTarget * (1.0 - BASE_WITH_OUTER_SHARE) else upperTarget
-        val selectedOuters =
-            if (offerOuter || baseUpperPool.isEmpty()) {
-                rankByTarget(outerUpperPool, typeById, outerTarget, TOP_K_UPPER_OUTER)
+        val basesPool = upperPool.filter { upperRole(it, typeById) == UpperRole.BASE }
+        val midsPool = upperPool.filter { upperRole(it, typeById) == UpperRole.MID }
+        val outersPool = upperPool.filter { upperRole(it, typeById) == UpperRole.OUTER }
+
+        val baseTarget =
+            if (offerLayered && (midsPool.isNotEmpty() || outersPool.isNotEmpty())) {
+                upperTarget * BASE_LAYERED_SHARE
+            } else {
+                upperTarget
+            }
+        val selectedBases = rankByTarget(basesPool, typeById, baseTarget, TOP_K_UPPER_BASE)
+        val selectedMids =
+            if (offerLayered || basesPool.isEmpty()) {
+                rankByTarget(midsPool, typeById, upperTarget * MID_LAYERED_SHARE, TOP_K_UPPER_MID)
             } else {
                 emptyList()
             }
-        return Triple(selectedBases, selectedOuters, offerOuter)
+        val selectedOuters =
+            if (offerLayered || (basesPool.isEmpty() && midsPool.isEmpty())) {
+                rankByTarget(outersPool, typeById, upperTarget * OUTER_LAYERED_SHARE, TOP_K_UPPER_OUTER)
+            } else {
+                emptyList()
+            }
+
+        return LayerOptions(
+            upperBases = selectedBases,
+            upperMids = selectedMids,
+            upperOuters = selectedOuters,
+            lowers = rankZone(byZone, CoverageZone.LOWER, typeById, ideal, TOP_K_LOWER),
+            fullBodies = rankZone(byZone, CoverageZone.FULL_BODY, typeById, ideal, TOP_K_FULL_BODY),
+            heads = rankZone(byZone, CoverageZone.HEAD, typeById, ideal, TOP_K_HEAD),
+            feet = rankZone(byZone, CoverageZone.FEET, typeById, ideal, TOP_K_FEET),
+            accessories = rankByTarget(byZone[CoverageZone.ACCESSORIES].orEmpty(), typeById, 0.0, TOP_K_ACCESSORIES),
+            offerLayered = offerLayered,
+            offerThreeLayer = offerThreeLayer,
+        )
     }
 
-    private fun combinationsOf(options: LayerOptions): List<List<ClothingPiece>> {
-        val upperStacks =
-            if (options.upperBases.isNotEmpty()) {
-                val baseOnly = options.upperBases.map { listOf(it) }
-                val layered =
-                    if (options.offerOuter) {
-                        options.upperBases.flatMap { base -> options.upperOuters.map { outer -> listOf(base, outer) } }
-                    } else {
-                        emptyList()
-                    }
-                baseOnly + layered
-            } else {
-                options.upperOuters.map { listOf(it) }
-            }
+    private fun combinationsOf(
+        options: LayerOptions,
+        typeById: Map<Long, ClothingType>,
+        ideal: Double,
+    ): List<List<ClothingPiece>> {
+        val upperStacks = buildUpperLayerStacks(options)
         val splitBody =
             if (options.lowers.isEmpty()) {
                 emptyList()
             } else {
                 upperStacks.flatMap { upper -> options.lowers.map { lower -> upper + lower } }
             }
+        val extraLayers = options.upperMids + options.upperOuters
         val fullBody =
             options.fullBodies.map { listOf(it) } +
-                if (options.offerOuter) {
-                    options.fullBodies.flatMap { full -> options.upperOuters.map { outer -> listOf(full, outer) } }
+                if (options.offerLayered) {
+                    options.fullBodies.flatMap { full -> extraLayers.map { layer -> listOf(full, layer) } }
                 } else {
                     emptyList()
                 }
-        val bodyOptions = splitBody + fullBody
+        val bodyOptions = (splitBody + fullBody).sortedBy { body -> abs(outfitWarmth(body, typeById) - ideal) }
         if (bodyOptions.isEmpty()) return emptyList()
 
         val headOptions = listOf(emptyList<ClothingPiece>()) + options.heads.map { listOf(it) }
@@ -329,7 +310,81 @@ internal object CandidateGenerator {
             ),
         )
     }
+
+    private fun rankZone(
+        byZone: Map<CoverageZone, List<ClothingPiece>>,
+        zone: CoverageZone,
+        typeById: Map<Long, ClothingType>,
+        ideal: Double,
+        limit: Int,
+    ): List<ClothingPiece> =
+        rankByTarget(
+            pieces = byZone[zone].orEmpty(),
+            typeById = typeById,
+            target = ideal * ZONE_SHARE.getValue(zone),
+            limit = limit,
+        )
 }
+
+private data class LayerOptions(
+    val upperBases: List<ClothingPiece>,
+    val upperMids: List<ClothingPiece>,
+    val upperOuters: List<ClothingPiece>,
+    val lowers: List<ClothingPiece>,
+    val fullBodies: List<ClothingPiece>,
+    val heads: List<ClothingPiece>,
+    val feet: List<ClothingPiece>,
+    val accessories: List<ClothingPiece>,
+    val offerLayered: Boolean,
+    val offerThreeLayer: Boolean,
+)
+
+private enum class UpperRole {
+    BASE,
+    MID,
+    OUTER,
+}
+
+private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies")
+private val OUTER_TYPE_NAMES = setOf("Jackets")
+
+private fun upperRole(
+    piece: ClothingPiece,
+    typeById: Map<Long, ClothingType>,
+): UpperRole =
+    when (typeById[piece.typeId]?.name) {
+        in OUTER_TYPE_NAMES -> UpperRole.OUTER
+        in MID_TYPE_NAMES -> UpperRole.MID
+        else -> UpperRole.BASE
+    }
+
+private fun buildUpperLayerStacks(options: LayerOptions): List<List<ClothingPiece>> {
+    val singleLayers =
+        options.upperBases.map { listOf(it) } +
+            (if (options.offerLayered || options.upperBases.isEmpty()) options.upperMids.map { listOf(it) } else emptyList()) +
+            (if (options.upperBases.isEmpty() && options.upperMids.isEmpty()) options.upperOuters.map { listOf(it) } else emptyList())
+    val twoLayers =
+        if (options.offerLayered) {
+            pairStacks(options.upperBases, options.upperMids) +
+                pairStacks(options.upperBases, options.upperOuters) +
+                pairStacks(options.upperMids, options.upperOuters)
+        } else {
+            emptyList()
+        }
+    val threeLayers =
+        if (options.offerThreeLayer) {
+            pairStacks(options.upperBases, options.upperMids)
+                .flatMap { baseMid -> options.upperOuters.map { outer -> baseMid + outer } }
+        } else {
+            emptyList()
+        }
+    return singleLayers + twoLayers + threeLayers
+}
+
+private fun pairStacks(
+    first: List<ClothingPiece>,
+    second: List<ClothingPiece>,
+): List<List<ClothingPiece>> = first.flatMap { a -> second.map { b -> listOf(a, b) } }
 
 private fun isEssentialZone(
     piece: ClothingPiece,

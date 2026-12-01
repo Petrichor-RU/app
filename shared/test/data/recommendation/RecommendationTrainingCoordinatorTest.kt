@@ -1,6 +1,7 @@
 package nl.petrichor.app.data.recommendation
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -19,7 +20,9 @@ import nl.petrichor.app.data.wardrobe.Material
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecommendationTrainingCoordinatorTest {
@@ -84,7 +87,7 @@ class RecommendationTrainingCoordinatorTest {
                     appScope = this,
                     trainer = { snapshot ->
                         trainedRevisions += snapshot.dataRevision
-                        BayesianModelTrainer.train(snapshot)
+                        ComfortModelTrainer.train(snapshot)
                     },
                 )
 
@@ -122,7 +125,7 @@ class RecommendationTrainingCoordinatorTest {
                             // Mutate during training so revision advances while run 1 is in flight.
                             coordinator.notifyDataChanged()
                         }
-                        BayesianModelTrainer.train(snapshot)
+                        ComfortModelTrainer.train(snapshot)
                     },
                 )
 
@@ -165,5 +168,50 @@ class RecommendationTrainingCoordinatorTest {
             advanceUntilIdle()
             assertNull(DecodedModel.decode(outfitDao.getModelState()))
             assertEquals(0, outfitDao.getModelState()?.sampleCount)
+        }
+
+    @Test
+    fun `injected fake-DAO repositories use isolated coordinators`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val repoA = OutfitLogRepository(FakeOutfitDao(), FakeClothingDao(), dispatcher, imageDeleter = {}, appScope = this)
+            val repoB = OutfitLogRepository(FakeOutfitDao(), FakeClothingDao(), dispatcher, imageDeleter = {}, appScope = this)
+            assertNotSame(repoA.trainingCoordinator, repoB.trainingCoordinator)
+        }
+
+    @Test
+    fun `shared coordinator coalesces concurrent triggers across repository instances`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val outfitDao = FakeOutfitDao()
+            val clothingDao = FakeClothingDao()
+            clothingDao.types.value = listOf(teeType, jacketType)
+            val piece = samplePiece(id = 9L)
+            val entry1 = surveyedEntry(id = 1L, pieces = listOf(piece), score = 4)
+            val entry2 = surveyedEntry(id = 2L, pieces = listOf(piece), score = 5)
+            outfitDao.entries.value = listOf(entry1, entry2)
+
+            var trainCalls = 0
+            val shared =
+                RecommendationTrainingCoordinator(
+                    outfitDao = outfitDao,
+                    clothingDao = clothingDao,
+                    ioDispatcher = dispatcher,
+                    appScope = this,
+                    trainer = { snapshot ->
+                        trainCalls++
+                        ComfortModelTrainer.train(snapshot)
+                    },
+                )
+            val repoA = OutfitLogRepository(outfitDao, clothingDao, dispatcher, imageDeleter = {}, appScope = this, shared)
+            val repoB = OutfitLogRepository(outfitDao, clothingDao, dispatcher, imageDeleter = {}, appScope = this, shared)
+            assertSame(repoA.trainingCoordinator, repoB.trainingCoordinator)
+
+            launch { repoA.saveSurvey(entry1.entry.id, score = 5, verdict = WarmthVerdict.PERFECT) }
+            launch { repoB.saveSurvey(entry2.entry.id, score = 4, verdict = WarmthVerdict.PERFECT) }
+            advanceUntilIdle()
+
+            assertEquals(1, trainCalls)
+            assertNotNull(DecodedModel.decode(outfitDao.getModelState()))
         }
 }

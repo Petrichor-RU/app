@@ -5,6 +5,7 @@ import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Unscaled raw garment and weather signals for one outfit observation or candidate.
@@ -28,9 +29,9 @@ internal data class ExtractedModelFeatures(
 )
 
 /**
- * Means and standard deviations estimated via `kstats` [org.oremif.kstats.descriptive.OnlineStatistics]
- * for continuous inputs in schema v2. Persisted inside [RecommendationModelArtifact] so inference
- * applies the exact same standardisation used during training.
+ * Means and standard deviations for continuous inputs in schema v3. Persisted inside
+ * [RecommendationModelArtifact] so inference applies the exact same standardisation used
+ * during training.
  */
 @Serializable
 data class FeatureScaler(
@@ -66,13 +67,15 @@ data class FeatureScaler(
             ).all { it.isFinite() && it > 0.0 }
 
     companion object {
+        private const val MIN_STD = 1e-3
+
         internal fun fit(samples: List<RawOutfitSignals>): FeatureScaler {
-            val (tempMean, tempStd) = StatsFacade.meanAndStd(DoubleArray(samples.size) { samples[it].tempC })
-            val (upperMean, upperStd) = StatsFacade.meanAndStd(DoubleArray(samples.size) { samples[it].warmthUpper })
-            val (lowerMean, lowerStd) = StatsFacade.meanAndStd(DoubleArray(samples.size) { samples[it].warmthLower })
-            val (extMean, extStd) = StatsFacade.meanAndStd(DoubleArray(samples.size) { samples[it].warmthHeadAndFeet })
-            val (layersMean, layersStd) = StatsFacade.meanAndStd(DoubleArray(samples.size) { samples[it].layerCountUpper })
-            val (totalMean, totalStd) = StatsFacade.meanAndStd(DoubleArray(samples.size) { samples[it].totalWarmth })
+            val (tempMean, tempStd) = meanAndStd(DoubleArray(samples.size) { samples[it].tempC })
+            val (upperMean, upperStd) = meanAndStd(DoubleArray(samples.size) { samples[it].warmthUpper })
+            val (lowerMean, lowerStd) = meanAndStd(DoubleArray(samples.size) { samples[it].warmthLower })
+            val (extMean, extStd) = meanAndStd(DoubleArray(samples.size) { samples[it].warmthHeadAndFeet })
+            val (layersMean, layersStd) = meanAndStd(DoubleArray(samples.size) { samples[it].layerCountUpper })
+            val (totalMean, totalStd) = meanAndStd(DoubleArray(samples.size) { samples[it].totalWarmth })
             return FeatureScaler(
                 tempCMean = tempMean,
                 tempCStd = tempStd,
@@ -88,13 +91,34 @@ data class FeatureScaler(
                 totalWarmthStd = totalStd,
             )
         }
+
+        private fun meanAndStd(
+            values: DoubleArray,
+            minStd: Double = MIN_STD,
+        ): Pair<Double, Double> {
+            if (values.isEmpty()) return 0.0 to 1.0
+            val mean = values.sum() / values.size
+            val std =
+                if (values.size < 2) {
+                    1.0
+                } else {
+                    var sumSq = 0.0
+                    for (value in values) {
+                        val diff = value - mean
+                        sumSq += diff * diff
+                    }
+                    val rawStd = sqrt(sumSq / (values.size - 1))
+                    if (rawStd.isFinite() && rawStd >= minStd) rawStd else 1.0
+                }
+            return mean to std
+        }
     }
 }
 
 /**
- * Schema v2 feature extraction (`CORE_FEATURE_COUNT = 10` core features + up to `MAX_ACTIVE_PIECES = 24`
- * per-garment dry-warmth residuals):
- *  0. `1.0` (unpenalised / wide-prior personal intercept)
+ * Schema v3 feature extraction (`CORE_FEATURE_COUNT = 10` core features + up to `MAX_ACTIVE_PIECES = 24`
+ * per-garment adjustments):
+ *  0. `1.0` (lightly regularised personal intercept)
  *  1. `temp_std`
  *  2. `isRainy` (`1.0` / `0.0`)
  *  3. `upper_std`
@@ -107,7 +131,7 @@ data class FeatureScaler(
  * 10..(10+M-1). Active garment indicators (`1.0` if present, else `0.0`)
  */
 internal object FeatureExtractor {
-    const val FEATURE_SCHEMA_VERSION = 2
+    const val FEATURE_SCHEMA_VERSION = 3
     const val CORE_FEATURE_COUNT = 10
     const val MIN_PIECE_OBSERVATIONS = 2
     const val MAX_ACTIVE_PIECES = 24
@@ -195,14 +219,21 @@ internal object FeatureExtractor {
     }
 
     /**
-     * Selects up to [MAX_ACTIVE_PIECES] garment IDs observed at least [MIN_PIECE_OBSERVATIONS]
-     * times across usable training history so covariance stays bounded (`d <= 34`) and rarely worn
-     * pieces retain zero residual mean with full prior uncertainty.
+     * Selects up to [MAX_ACTIVE_PIECES] real garment IDs (`piece.id >= 0L`) observed at least
+     * [MIN_PIECE_OBSERVATIONS] times across usable training history so dimensionality stays
+     * bounded (`d <= 34`), virtual pieces never leak into training, and rarely worn pieces
+     * retain a `0.0` personal adjustment.
      */
     fun selectActivePieceIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> {
         val counts = HashMap<Long, Int>()
         for (item in usableEntries) {
-            for (pieceId in item.pieces.map { it.id }.distinct()) {
+            val realPieceIds =
+                item.pieces
+                    .asSequence()
+                    .map { it.id }
+                    .filter { it >= 0L }
+                    .distinct()
+            for (pieceId in realPieceIds) {
                 counts[pieceId] = (counts[pieceId] ?: 0) + 1
             }
         }

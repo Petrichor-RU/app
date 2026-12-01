@@ -1,9 +1,25 @@
 # Improving the outfit recommender
 
-Research date: 17 November 2026. Based on the current working tree and the
-[implementation plan](2026-11-12-IMPLEMENTATION_PLAN.md). This is a research
-proposal, not an implemented or benchmarked model change. It assumes learning
-remains local to the user and works across Android, iOS, desktop and Web.
+Research date: 17 November 2026. Based on the pre-branch working tree and the
+[implementation plan](2026-11-12-IMPLEMENTATION_PLAN.md). This document is the
+original research proposal, preserved for context and citations. It assumes
+learning remains local to the user and works across Android, iOS, desktop and
+Web.
+
+> **Revision & status note (1 December 2026):** Since this research was written,
+> `dev` added the adaptive park background (`AppBackgroundController` and
+> shell-shared `AppWeatherState` in `App.kt`), `WeatherConditions` as the single
+> rain/condition mapper, Flipkart affiliate cards, Location Guides, and early
+> out-of-laundry clearing. Branch `PET-49-Suggestion-algo-improvement` initially
+> implemented the full Bayesian/Kalman/ADF/Thompson stack inside
+> `shared/src/data/recommendation/` and `OutfitLogRepository.kt` (keeping Room
+> at `version = 2` and leaving Weather, Wardrobe, Journal, and Recommendation UI
+> untouched). After auditing that code against Petrichor's personal data scale,
+> [2026-11-19-RECOMMENDATION-IMPLEMENTATION-PLAN.md](2026-11-19-RECOMMENDATION-IMPLEMENTATION-PLAN.md)
+> was revised to a simpler **Option A** design (**Prior-Centred Weighted Ridge
+> Regression** for both rating and thermal sensation, with strongly regularised
+> per-garment adjustments and a clean `ComfortPrior` plug-in seam for `PET-45`),
+> pending approval before code changes.
 
 The recommended direction is a small Bayesian comfort model with nonlinear
 weather–outfit behaviour, incremental updates and uncertainty estimates. Keep
@@ -17,22 +33,23 @@ Feature representation, the feedback target, candidate generation and weather
 alignment all matter. The recommendations below are engineering judgements for
 this app; the cited studies do not establish their accuracy on its users.
 
-## Current functionality
+## Baseline functionality (pre-`PET-49`, 17 November 2026)
 
-| Stage | Current implementation |
+| Stage | Baseline implementation (17 November 2026) |
 | --- | --- |
 | Clothing features | `WarmthEncoding.kt` multiplies fixed material and type weights, sums warmth by body zone, counts upper layers and produces eight features including bias, temperature and rain. |
 | Feedback | Each survey stores an overall 1–5 feeling score and a cold/perfect/warm verdict. |
 | Training | `OutfitLogRepository.retrain()` fits the feeling score on surveyed entries with usable temperature. It prefers the snapshot min/max mean, then current temperature. |
-| Model | `LinearRegression.kt` solves ridge regression with an unpenalised intercept. Other coefficients receive a penalty of `lambda * sampleCount`. |
-| Updating | Survey submission/edit and entry deletion schedule an asynchronous full refit. App startup checks for a missing model or a newer survey. |
-| Prediction | `Scoring.modelScore()` calculates a dot product and clamps the result to 1–5. |
+| Model | `LinearRegression.kt` *(removed on `PET-49`; replaced by `BayesianRatingModel.kt` / `BayesianComfortModel.kt`, with a batch ridge baseline retained in `shared/test/data/recommendation/RidgeRatingBaseline.kt`)* solved ridge regression with an unpenalised intercept and a penalty of `lambda * sampleCount`. |
+| Updating | Survey submission/edit and entry deletion scheduled an asynchronous full refit. App startup checks for a missing model or a newer survey. |
+| Prediction | `Scoring.modelScore()` calculated a dot product and clamped the result to 1–5. |
 | Modes | With temperature available: zero surveys uses fallback; at least one uses heuristics; ten or more plus a stored model enables model mode. Missing temperature uses fallback. |
 | Candidates | Logged outfits plus bounded wardrobe combinations, subject to archive/laundry rules; the engine returns up to three results. |
 
 Relevant sources: [feature encoding](../shared/src/data/recommendation/WarmthEncoding.kt),
 [training](../shared/src/data/outfit/OutfitLogRepository.kt),
-[regression](../shared/src/data/recommendation/LinearRegression.kt),
+[Bayesian rating model](../shared/src/data/recommendation/BayesianRatingModel.kt),
+[Bayesian comfort model](../shared/src/data/recommendation/BayesianComfortModel.kt),
 [scoring](../shared/src/data/recommendation/Scoring.kt),
 [engine](../shared/src/data/recommendation/RecommendationEngine.kt).
 
@@ -62,18 +79,18 @@ still adds the same quantity to every candidate and does not fix ranking.
 
 Other issues found by source inspection:
 
-| Finding | Consequence and proposed correction |
-| --- | --- |
-| Candidates are computed using `today`, while `selectedDate` lives inside `RecommendationContent`. | Selecting a calendar day changes the weather note but not the candidate input. Feed the selected date into the engine calculation. See [RecommendationScreen.kt](../shared/src/ui/recommendation/RecommendationScreen.kt). |
-| Forecast parsing takes every eighth three-hour record and copies that record's `temp_min`/`temp_max`. | These are not daily extrema. Group all relevant forecast intervals by local date, or by the user's intended wearing period. See [WeatherRepository.kt](../shared/src/data/weather/WeatherRepository.kt). |
-| Model activation counts all surveyed entries, rather than usable training samples. | Ten surveys can activate a model trained on fewer weather-labelled examples. Initially correct the count; ultimately use coverage and uncertainty as well. See [OutfitDao.kt](../shared/src/data/outfit/OutfitDao.kt). |
-| `(logged + constructed).take(60)` happens before scoring. | Sixty eligible logged outfits exclude every constructed outfit, regardless of its potential score. Budget the sources separately and retain candidates by suitability rather than input order. |
-| Constructed combinations contain one upper plus one lower, or one full-body item. | They cannot construct a base layer plus an additional outer layer, despite the plan. A better scorer cannot recover an outfit never generated. |
-| Laundry replacement minimises distance from the original fixed warmth. | A replacement is not selected using the new outfit's predicted comfort. Re-score a small set of structurally valid replacements. |
-| Deduplication includes the logged entry ID alongside the piece set. | Identical clothing combinations from different entries can occupy multiple top-three positions. Deduplicate piece-based results by their actual pieces; preserve a suitable identity for selfie-only results. |
-| Outfit edits do not schedule retraining, and several retrains can run concurrently. | Changes to training inputs can leave stale coefficients; older computations can publish after newer ones. Introduce one application-level training coordinator and a data revision. |
-| Historical piece relations resolve to current clothing metadata. | Editing material/type changes historical training features. Decide whether that edit corrects history, and rebuild accordingly; version or snapshot relevant inputs for reproducibility. |
-| A selfie-only entry is encoded as zero clothing warmth and layers. | Unknown clothing is treated as observed absence. Use a missing-clothing indicator or a separate history-only path; exclude it from garment-attribution updates. |
+| Finding | Consequence and proposed correction | Status (`PET-49`) |
+| --- | --- | --- |
+| Candidates are computed using `today`, while `selectedDate` lives inside `RecommendationContent`. | Selecting a calendar day changes the weather note but not the candidate input. Feed the selected date into the engine calculation. See [RecommendationScreen.kt](../shared/src/ui/recommendation/RecommendationScreen.kt). | **Deferred** (minimal-interference scope: `RecommendationScreen.kt` kept untouched). |
+| Forecast parsing takes every eighth three-hour record and copies that record's `temp_min`/`temp_max`. | These are not daily extrema. Group all relevant forecast intervals by local date, or by the user's intended wearing period. See [WeatherRepository.kt](../shared/src/data/weather/WeatherRepository.kt). | **Deferred** (minimal-interference scope: `WeatherRepository.kt` kept untouched). |
+| Model activation counts all surveyed entries, rather than usable training samples. | Ten surveys can activate a model trained on fewer weather-labelled examples. Initially correct the count; ultimately use coverage and uncertainty as well. See [OutfitDao.kt](../shared/src/data/outfit/OutfitDao.kt). | **Mitigated** (`OutfitDao` kept untouched; `RecommendationEngine` clamps `effectiveSurveyed` to `modelState.sampleCount`). |
+| `(logged + constructed).take(60)` happens before scoring. | Sixty eligible logged outfits exclude every constructed outfit, regardless of its potential score. Budget the sources separately and retain candidates by suitability rather than input order. | **Fixed** (separate `120` + `120` budgets in `CandidateGenerator.kt`). |
+| Constructed combinations contain one upper plus one lower, or one full-body item. | They cannot construct a base layer plus an additional outer layer, despite the plan. A better scorer cannot recover an outfit never generated. | **Fixed** (base + outer upper layering below `14 °C` in `CandidateGenerator.kt`). |
+| Laundry replacement minimises distance from the original fixed warmth. | A replacement is not selected using the new outfit's predicted comfort. Re-score a small set of structurally valid replacements. | **Fixed** (top-5 score-driven replacement in `CandidateGenerator.kt`). |
+| Deduplication includes the logged entry ID alongside the piece set. | Identical clothing combinations from different entries can occupy multiple top-three positions. Deduplicate piece-based results by their actual pieces; preserve a suitable identity for selfie-only results. | **Fixed** (`PieceSet` vs `SelfieOnly` deduplication in `ExplorationPolicy.kt`). |
+| Outfit edits do not schedule retraining, and several retrains can run concurrently. | Changes to training inputs can leave stale coefficients; older computations can publish after newer ones. Introduce one application-level training coordinator and a data revision. | **Partially fixed** (surveyed `updateOutfit` retrains via `RecommendationTrainingCoordinator`, though the coordinator still needs singleton sharing across `OutfitLogRepository` instances). |
+| Historical piece relations resolve to current clothing metadata. | Editing material/type changes historical training features. Decide whether that edit corrects history, and rebuild accordingly; version or snapshot relevant inputs for reproducibility. | **Deferred** (minimal-interference scope: `WardrobeRepository.kt` kept untouched; schema versioned via `RecommendationModelArtifact`). |
+| A selfie-only entry is encoded as zero clothing warmth and layers. | Unknown clothing is treated as observed absence. Use a missing-clothing indicator or a separate history-only path; exclude it from garment-attribution updates. | **Fixed** (`hasKnownPieces` excludes selfie-only entries from training while preserving history-only scoring). |
 
 Candidate findings are in
 [CandidateGenerator.kt](../shared/src/data/recommendation/CandidateGenerator.kt)
@@ -349,6 +366,8 @@ the weakest supported phone and in the browser.
 | 3 | Evaluate a compact Bayesian model and the ordinal thermal output; retain priors when evidence is weak. | Calibration, cold/warm errors, feeling-score error, update/ranking latency and reliable state persistence. |
 | 4 | Add pooled condition effects and strongly regularised garment corrections. | Improvement on held-out garments/combinations and rainy/windy contexts, with uncertainty retained for unidentifiable items. |
 | 5 | Trial targeted questions and constrained exploration. | Better actual wearer outcomes or fewer required questions, with correctly attributed feedback. |
+
+> **Plan revision summary (1 December 2026):** Steps 1–3 were initially implemented inside `shared/src/data/recommendation/` and `OutfitLogRepository.kt` (leaving `RecommendationScreen.kt`, `WeatherRepository.kt`, and `WardrobeRepository.kt` untouched for minimal interference), along with Step 4's shrunk per-garment residuals and Step 5's constrained Slot 3 Thompson sampling. Following a complexity review, [2026-11-19-RECOMMENDATION-IMPLEMENTATION-PLAN.md](2026-11-19-RECOMMENDATION-IMPLEMENTATION-PLAN.md) now specifies an **Option A simplification** replacing the Kalman/ADF covariance filters and Thompson sampling with prior-centred weighted ridge regression (retaining per-garment adjustments, adding 3-role layering and core-body diversity, and exposing a `ComfortPrior` seam for `PET-45`), pending approval before code changes.
 
 Use a chronological replay: predict each available outfit observation using only
 information available before its feedback, then update. Keep all revisions of an
