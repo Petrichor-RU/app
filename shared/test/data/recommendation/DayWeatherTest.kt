@@ -23,6 +23,7 @@ class DayWeatherTest {
         hour: Int,
         temp: Double,
         pop: Double = 0.0,
+        conditionId: Int = 800,
     ) = HourlySlot(
         epochSeconds = 0,
         localDateTime = LocalDateTime(date, LocalTime(hour, 0)),
@@ -31,9 +32,18 @@ class DayWeatherTest {
         precipitationChance = pop,
         precipitationMm = 0.0,
         windSpeedMs = 3.0,
-        conditionId = 800,
-        icon = "01d",
+        conditionId = conditionId,
+        icon = "",
     )
+
+    @Test
+    fun `a likely snowfall does not count as rain, a likely shower under clouds does`() {
+        val snow = listOf(slot(tomorrow, 11, -1.0, pop = 0.9, conditionId = 601))
+        val showerUnderClouds = listOf(slot(tomorrow, 11, 8.0, pop = 0.7, conditionId = 804))
+
+        assertFalse(snapshot(snow).dayWeatherFor(tomorrow, today).isRainy)
+        assertTrue(snapshot(showerUnderClouds).dayWeatherFor(tomorrow, today).isRainy)
+    }
 
     private fun snapshot(
         hourly: List<HourlySlot>,

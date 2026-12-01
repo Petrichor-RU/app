@@ -7,13 +7,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.todayIn
 import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
@@ -21,6 +27,7 @@ import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.recommendation.RecommendationInput
+import nl.petrichor.app.data.recommendation.WEARING_HOURS
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.tempC
 import nl.petrichor.app.data.wardrobe.ClothingPiece
@@ -29,9 +36,14 @@ import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.data.weather.WeatherSnapshot
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** How often the controller re-reads today's date, so the screen moves on after midnight. */
 private val TODAY_REFRESH_INTERVAL = 1.minutes
+
+/** How long the ranking keeps running after the Suggestions tab is left, so a quick return is instant. */
+private val STATE_KEEP_ALIVE = 5.seconds
 
 /**
  * Everything the Suggestions tab reads, bundled so tests can pass fakes. [today] should emit
@@ -102,11 +114,14 @@ internal data class RecommendationState(
  * overnight moves on to the new day by itself.
  *
  * @param recommend the engine call, injectable for tests.
+ * @param timeZone and [clock] decide when laundry counts as finished for a later day.
  */
 internal class RecommendationController(
     private val sources: RecommendationSources = RecommendationSources.fromRepositories(),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val recommend: (RecommendationInput) -> List<OutfitCandidate> = RecommendationEngine::recommendOutfits,
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    private val clock: () -> Instant = { Clock.System.now() },
 ) : ViewModel() {
     private val weather = MutableStateFlow<WeatherSnapshot?>(null)
     private val explicitDate = MutableStateFlow<LocalDate?>(null)
@@ -132,6 +147,14 @@ internal class RecommendationController(
                 laundryVersion = laundry,
             )
         }.flowOn(computeDispatcher)
+
+    /**
+     * [state] shared for the screen: the last ranking survives a tab switch (no spinner, no
+     * re-ranking) and the work stops [STATE_KEEP_ALIVE] after the tab is gone. Null until the
+     * first ranking is ready.
+     */
+    val uiState: StateFlow<RecommendationState?> =
+        state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE.inWholeMilliseconds), null)
 
     /** Hands the app-shell's shared weather to the controller. */
     fun setWeather(snapshot: WeatherSnapshot?) {
@@ -170,6 +193,22 @@ internal class RecommendationController(
             entries = data.entries,
             surveyedCount = data.surveyedCount,
             modelState = data.modelState,
+            nowEpochMs = laundryCheckTime(date, today),
         )
+    }
+
+    /**
+     * The moment laundry is checked against: now for today, but for a later day the start of
+     * that day's wearing hours, so a piece that will be back from the laundry by then can be
+     * suggested for it.
+     */
+    private fun laundryCheckTime(
+        date: LocalDate,
+        today: LocalDate,
+    ): Long {
+        val now = clock().toEpochMilliseconds()
+        if (date <= today) return now
+        val dressing = LocalDateTime(date, LocalTime(WEARING_HOURS.first, 0)).toInstant(timeZone)
+        return maxOf(now, dressing.toEpochMilliseconds())
     }
 }

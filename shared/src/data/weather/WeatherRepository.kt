@@ -1,6 +1,7 @@
 package nl.petrichor.app.data.weather
 
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -44,33 +45,52 @@ class WeatherRepository(
         runCatching {
             if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
             val query = "lat=${place.coordinates.latitude}&lon=${place.coordinates.longitude}&units=metric&appid=$apiKey"
-            val current = fetch("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/weather?$query")
-            val forecast = fetch("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/forecast?$query")
+            val current = client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/weather?$query")
+            val forecast = client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/forecast?$query")
             buildWeatherSnapshot(
                 place = place,
                 current = decode<CurrentWeatherDto>(current),
                 forecast = decode<ForecastDto>(forecast),
             )
         }.onFailure { if (it is CancellationException) throw it }
+}
 
-    /** GETs [url] and returns its body; any transport or HTTP failure becomes a [WeatherLoadException]. */
-    private suspend fun fetch(url: String): String {
-        val response = getOrNetworkFailure(url)
-        failureFor(response)?.let { throw WeatherLoadException(it) }
-        return response.bodyAsText()
+/**
+ * GETs an OpenWeather [url] and returns its body. Every transport or HTTP failure becomes a
+ * [WeatherLoadException] naming the [WeatherFailure], so the weather and place-search screens
+ * report the same readable reasons. Shared by [WeatherRepository] and LocationSearchRepository.
+ */
+internal suspend fun HttpClient.getOpenWeather(
+    url: String,
+    block: HttpRequestBuilder.() -> Unit = {},
+): String {
+    val response = getOrNetworkFailure(url, block)
+    failureFor(response)?.let { throw WeatherLoadException(it) }
+    return response.bodyAsText()
+}
+
+/** The raw GET; a transport failure becomes NETWORK, cancellation passes through. */
+@Suppress("TooGenericExceptionCaught") // every engine reports offline differently; all of them mean NETWORK
+private suspend fun HttpClient.getOrNetworkFailure(
+    url: String,
+    block: HttpRequestBuilder.() -> Unit,
+): HttpResponse =
+    try {
+        get(url, block)
+    } catch (exception: CancellationException) {
+        throw exception
+    } catch (exception: Exception) {
+        throw WeatherLoadException(WeatherFailure.NETWORK, exception)
     }
 
-    /** The raw GET; a transport failure becomes NETWORK, cancellation passes through. */
-    @Suppress("TooGenericExceptionCaught") // every engine reports offline differently; all of them mean NETWORK
-    private suspend fun getOrNetworkFailure(url: String): HttpResponse =
-        try {
-            client.get(url)
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            throw WeatherLoadException(WeatherFailure.NETWORK, exception)
-        }
-}
+/** Runs [parse] on an OpenWeather reply; a malformed or incomplete body is UNEXPECTED_RESPONSE. */
+internal inline fun <T> parseOpenWeather(parse: () -> T): T =
+    try {
+        parse()
+    } catch (exception: IllegalArgumentException) {
+        // SerializationException is a subclass
+        throw WeatherLoadException(WeatherFailure.UNEXPECTED_RESPONSE, exception)
+    }
 
 /** Maps a non-success HTTP status to its [WeatherFailure]; null for a successful response. */
 internal fun failureFor(response: HttpResponse): WeatherFailure? =
@@ -82,10 +102,4 @@ internal fun failureFor(response: HttpResponse): WeatherFailure? =
     }
 
 /** Decodes an OpenWeather payload; a malformed or incomplete body is UNEXPECTED_RESPONSE. */
-private inline fun <reified T> decode(body: String): T =
-    try {
-        weatherJson.decodeFromString<T>(body)
-    } catch (exception: IllegalArgumentException) {
-        // SerializationException is a subclass
-        throw WeatherLoadException(WeatherFailure.UNEXPECTED_RESPONSE, exception)
-    }
+private inline fun <reified T> decode(body: String): T = parseOpenWeather { weatherJson.decodeFromString<T>(body) }

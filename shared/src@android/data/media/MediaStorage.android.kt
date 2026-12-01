@@ -72,6 +72,8 @@ internal actual suspend fun deleteStoredImage(path: String) {
 internal actual fun imageUriForLoading(path: String): String = path
 
 // Caching lives in the shared loader (rememberStoredImagePainter), keyed on path and size.
+internal actual val decodesAtRequestedSize: Boolean = true
+
 internal actual fun loadImagePainter(
     path: String,
     maxDimension: Int,

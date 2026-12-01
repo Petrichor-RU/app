@@ -1,13 +1,20 @@
 package nl.petrichor.app.ui.recommendation
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import nl.petrichor.app.data.recommendation.RecommendationInput
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.ForecastDay
@@ -15,6 +22,9 @@ import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class) // UnconfinedTestDispatcher
 class RecommendationControllerTest {
@@ -60,7 +70,50 @@ class RecommendationControllerTest {
                 inputs += input
                 emptyList()
             },
+            timeZone = TimeZone.UTC,
+            clock = { now },
         ).also { it.setWeather(weather) }
+
+    // Midday today, UTC.
+    private val now = Instant.parse("2026-12-01T12:00:00Z")
+
+    @Test
+    fun `laundry is checked now for today and at tomorrow's dressing time for tomorrow`() =
+        runTest {
+            val controller = controller(UnconfinedTestDispatcher(testScheduler))
+            controller.state.first()
+            assertEquals(now.toEpochMilliseconds(), inputs.last().nowEpochMs)
+
+            controller.selectDate(tomorrow, today)
+            controller.state.first()
+
+            // A piece back from the laundry by 08:00 tomorrow can be suggested for tomorrow.
+            assertEquals(Instant.parse("2026-12-02T08:00:00Z").toEpochMilliseconds(), inputs.last().nowEpochMs)
+        }
+
+    @Test
+    fun `the shared state keeps its ranking through a short gap between collectors`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            try {
+                val controller = controller(UnconfinedTestDispatcher(testScheduler))
+                val first = backgroundScope.launch { controller.uiState.collect {} }
+                runCurrent()
+                val ranked = assertNotNull(controller.uiState.value)
+                val rankings = inputs.size
+
+                // As when the Suggestions tab is left and opened again within a few seconds.
+                first.cancel()
+                advanceTimeBy(2.seconds)
+                backgroundScope.launch { controller.uiState.collect {} }
+                runCurrent()
+
+                assertEquals(ranked, controller.uiState.value)
+                assertEquals(rankings, inputs.size)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
 
     @Test
     fun `opens on today with today's weather`() =

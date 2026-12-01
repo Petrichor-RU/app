@@ -35,6 +35,8 @@ internal actual suspend fun deleteStoredImage(path: String) {
 
 internal actual fun imageUriForLoading(path: String): String = File(path).toURI().toString()
 
+internal actual val decodesAtRequestedSize: Boolean = true
+
 internal actual fun loadImagePainter(
     path: String,
     maxDimension: Int,

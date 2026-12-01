@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 
 class LruByteCacheTest {
     // Each value weighs its length, so "aaa" is 3 bytes.
-    private fun cache(maxBytes: Long) = LruByteCache<String>(maxBytes) { it.length.toLong() }
+    private fun cache(maxBytes: Long) = LruByteCache<String, String>(maxBytes) { it.length.toLong() }
 
     @Test
     fun `the least recently used entries are evicted once the byte budget is exceeded`() {

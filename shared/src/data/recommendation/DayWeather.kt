@@ -2,6 +2,7 @@ package nl.petrichor.app.data.recommendation
 
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.weather.HourlySlot
+import nl.petrichor.app.data.weather.WeatherCondition
 import nl.petrichor.app.data.weather.WeatherConditions
 import nl.petrichor.app.data.weather.WeatherSnapshot
 
@@ -63,7 +64,7 @@ internal fun WeatherSnapshot?.dayWeatherFor(
     val rainingNow = isToday && WeatherConditions.isRainy(description, conditionId, icon)
     val isRainy =
         if (wearingSlots.isNotEmpty()) {
-            rainingNow || wearingSlots.any { it.precipitationChance >= RAIN_CHANCE_THRESHOLD }
+            rainingNow || wearingSlots.any { it.isLikelyRain() }
         } else {
             WeatherConditions.isRainy(
                 description = description.takeIf { isToday },
@@ -79,6 +80,15 @@ internal fun WeatherSnapshot?.dayWeatherFor(
         wearingHoursTempC = temperatures.average().takeIf { wearingSlots.isNotEmpty() },
     )
 }
+
+/**
+ * A slot likely to bring rain: [RAIN_CHANCE_THRESHOLD] or more chance of precipitation, unless
+ * that precipitation is snow. OpenWeather's chance covers rain and snow alike, while the app's
+ * rainy flag ([nl.petrichor.app.data.weather.WeatherCondition.isRainy]) excludes snow; a cloudy
+ * slot with a high chance still counts, since showers often fall under a cloud icon.
+ */
+private fun HourlySlot.isLikelyRain(): Boolean =
+    precipitationChance >= RAIN_CHANCE_THRESHOLD && WeatherConditions.from(conditionId, icon) != WeatherCondition.SNOW
 
 /** Hourly slots on [date] that start within the [WEARING_HOURS]. */
 private fun WeatherSnapshot.wearingHourSlots(date: LocalDate): List<HourlySlot> =

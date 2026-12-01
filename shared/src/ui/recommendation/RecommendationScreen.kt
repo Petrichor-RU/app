@@ -59,7 +59,7 @@ fun RecommendationScreen(
     val controller = viewModel { RecommendationController() }
     val weather = weatherState.weather
     LaunchedEffect(controller, weather) { controller.setWeather(weather) }
-    val state by controller.state.collectAsStateWithLifecycle(initialValue = null)
+    val state by controller.uiState.collectAsStateWithLifecycle()
 
     val current = state
     if (current == null) {
