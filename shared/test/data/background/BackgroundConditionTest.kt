@@ -26,7 +26,7 @@ internal fun snapshot(
     icon = icon,
     conditionId = conditionId,
     humidity = 50,
-    windSpeed = 5,
+    windSpeedMs = 5.0,
     forecast = emptyList(),
     utcOffsetSeconds = offset,
     utcOffsetKnown = known,

@@ -18,6 +18,26 @@ data class EntryWeatherSnapshot(
     val isRainy: Boolean,
 )
 
+/** True when the snapshot carries any temperature, i.e. the entry can be used for training. */
+val EntryWeatherSnapshot.hasTemperature: Boolean
+    get() = temperatureC != null || minTempC != null
+
+/** True when this entry was saved with any temperature (see [EntryWeatherSnapshot.hasTemperature]). */
+val OutfitEntry.hasWeather: Boolean
+    get() = temperatureC != null || minTempC != null
+
+/** This entry with every weather field taken from [snapshot]. */
+fun OutfitEntry.withWeather(snapshot: EntryWeatherSnapshot): OutfitEntry =
+    copy(
+        temperatureC = snapshot.temperatureC,
+        feelsLikeC = snapshot.feelsLikeC,
+        minTempC = snapshot.minTempC,
+        maxTempC = snapshot.maxTempC,
+        weatherDescription = snapshot.weatherDescription,
+        weatherIcon = snapshot.weatherIcon,
+        isRainy = snapshot.isRainy,
+    )
+
 /**
  * Computes the snapshot for an outfit logged on [date] given the current [weather] of the
  * shared selected place:

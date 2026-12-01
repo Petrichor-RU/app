@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.WeatherFailure
+import nl.petrichor.app.data.weather.WeatherLoadException
 import nl.petrichor.app.data.weather.weatherHttpClient
 
 @Serializable
@@ -27,9 +29,7 @@ class LocationSearchRepository(
 ) {
     suspend fun search(query: String): Result<List<LocationResult>> =
         runCatching {
-            require(apiKey.isNotBlank()) {
-                "Add your OpenWeather API key to AppConfig.OPENWEATHER_API_KEY (see README)."
-            }
+            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
             val response =
                 client.get("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/direct") {
                     parameter("q", query)
@@ -47,9 +47,7 @@ class LocationSearchRepository(
      */
     suspend fun countryCodeFor(coordinates: Coordinates): Result<String?> =
         runCatching {
-            require(apiKey.isNotBlank()) {
-                "Add your OpenWeather API key to AppConfig.OPENWEATHER_API_KEY (see README)."
-            }
+            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
             val response =
                 client.get("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/reverse") {
                     parameter("lat", coordinates.latitude)

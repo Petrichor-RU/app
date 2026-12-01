@@ -1,19 +1,39 @@
 package nl.petrichor.app.data.recommendation
 
 import kotlinx.datetime.LocalDate
+import nl.petrichor.app.data.weather.HourlySlot
 import nl.petrichor.app.data.weather.WeatherConditions
 import nl.petrichor.app.data.weather.WeatherSnapshot
 
+/** Local hours (inclusive) when people are typically out in the clothes being suggested. */
+internal val WEARING_HOURS = 8..20
+
+/** Chance of precipitation from which a wearing-hours slot makes the day count as rainy. */
+internal const val RAIN_CHANCE_THRESHOLD = 0.5
+
+/**
+ * Weather of one day as the Suggestions tab and the engine see it.
+ *
+ * @param minTemperature/maxTemperature the day's range, shown in the location note.
+ * @param wearingHoursTempC mean air temperature over [WEARING_HOURS], when hourly data covers
+ *   them; preferred over the min/max midpoint by [tempC].
+ */
 internal data class DayWeather(
     val isRainy: Boolean = false,
     val minTemperature: Int? = null,
     val maxTemperature: Int? = null,
+    val wearingHoursTempC: Double? = null,
 )
 
-/** Mean temperature of a forecast day ((min + max) / 2); null without data. */
+/**
+ * The temperature fed to the recommendation engine: the mean over the wearing hours when hourly
+ * data exists, otherwise the min/max midpoint; null without data. Air temperature, not
+ * feels-like, because logged outfits are trained on air temperature.
+ */
 internal val DayWeather.tempC: Double?
     get() =
         when {
+            wearingHoursTempC != null -> wearingHoursTempC
             minTemperature != null && maxTemperature != null -> (minTemperature + maxTemperature) / 2.0
             minTemperature != null -> minTemperature.toDouble()
             maxTemperature != null -> maxTemperature.toDouble()
@@ -23,6 +43,13 @@ internal val DayWeather.tempC: Double?
 internal fun WeatherSnapshot.forecastDates(today: LocalDate): Set<LocalDate> =
     forecast.mapNotNull { runCatching { LocalDate.parse(it.label) }.getOrNull() }.toSet() + today
 
+/**
+ * The [DayWeather] for [date]. With hourly slots inside the wearing hours, the temperature is
+ * their mean (today also counts the current reading, since past slots are no longer in the
+ * forecast) and the day is rainy when any of them reaches [RAIN_CHANCE_THRESHOLD] (or, today,
+ * when it is raining now). Without such slots — late evening today, or a snapshot without
+ * hourly data — it falls back to the day's min/max and condition.
+ */
 @Suppress("ReturnCount") // early returns keep the date branches readable
 internal fun WeatherSnapshot?.dayWeatherFor(
     date: LocalDate,
@@ -31,15 +58,28 @@ internal fun WeatherSnapshot?.dayWeatherFor(
     if (this == null) return DayWeather()
     val forecastDay = forecast.firstOrNull { it.label == date.toString() }
     if (date != today && forecastDay == null) return DayWeather()
+    val isToday = date == today
+    val wearingSlots = wearingHourSlots(date)
+    val rainingNow = isToday && WeatherConditions.isRainy(description, conditionId, icon)
     val isRainy =
-        WeatherConditions.isRainy(
-            description = description.takeIf { date == today },
-            conditionId = forecastDay?.conditionId,
-            iconCode = forecastDay?.icon,
-        )
+        if (wearingSlots.isNotEmpty()) {
+            rainingNow || wearingSlots.any { it.precipitationChance >= RAIN_CHANCE_THRESHOLD }
+        } else {
+            WeatherConditions.isRainy(
+                description = description.takeIf { isToday },
+                conditionId = forecastDay?.conditionId,
+                iconCode = forecastDay?.icon,
+            )
+        }
+    val temperatures = wearingSlots.map { it.temperatureC } + listOfNotNull(temperature.toDouble().takeIf { isToday })
     return DayWeather(
         isRainy = isRainy,
-        minTemperature = if (date == today) minOf(forecastDay?.min ?: temperature, temperature) else forecastDay?.min,
-        maxTemperature = if (date == today) maxOf(forecastDay?.max ?: temperature, temperature) else forecastDay?.max,
+        minTemperature = if (isToday) minOf(forecastDay?.min ?: temperature, temperature) else forecastDay?.min,
+        maxTemperature = if (isToday) maxOf(forecastDay?.max ?: temperature, temperature) else forecastDay?.max,
+        wearingHoursTempC = temperatures.average().takeIf { wearingSlots.isNotEmpty() },
     )
 }
+
+/** Hourly slots on [date] that start within the [WEARING_HOURS]. */
+private fun WeatherSnapshot.wearingHourSlots(date: LocalDate): List<HourlySlot> =
+    hourly.filter { it.localDateTime.date == date && it.localDateTime.hour in WEARING_HOURS }

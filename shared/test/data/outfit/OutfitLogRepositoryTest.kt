@@ -16,6 +16,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 class OutfitLogRepositoryTest {
     @Test
@@ -80,12 +81,16 @@ class OutfitLogRepositoryTest {
             val dao = FakeOutfitDao()
             val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
 
+            // Bracket the call with clock reads: the repository reads the clock itself, so an
+            // exact equality against a second read flakes whenever a millisecond ticks between them.
+            val twoDaysMs = 2L * 24 * 60 * 60 * 1000
+            val before = Clock.System.now().toEpochMilliseconds()
             repository.markOutfitLaundry(3L, 2)
+            val after = Clock.System.now().toEpochMilliseconds()
 
             val (id, until) = dao.laundryMarks.single()
             assertEquals(3L, id)
-            val delta = until - OutfitLogRepository.laundryUntilEpochMs(0)
-            assertEquals(2L * 24 * 60 * 60 * 1000, delta)
+            assertTrue(until in (before + twoDaysMs)..(after + twoDaysMs))
             assertEquals(1, repository.laundryVersion.value)
         }
 
@@ -251,7 +256,7 @@ class OutfitLogRepositoryTest {
             icon = "10d",
             conditionId = 500,
             humidity = 80,
-            windSpeed = 15,
+            windSpeedMs = 15.0,
             forecast =
                 listOf(
                     ForecastDay("2026-11-12", min = 8, max = 18, icon = "10d", conditionId = 500),

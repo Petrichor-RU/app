@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,9 +47,13 @@ import nl.petrichor.app.data.guide.ClimateProfile
 import nl.petrichor.app.data.location.SelectedLocationStore
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherSnapshot
+import nl.petrichor.app.data.weather.windSpeedKmh
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
+import nl.petrichor.app.ui.centredWithMaxWidth
+import kotlin.time.Clock
 
 private val forecastCardWidth = 108.dp
 private val forecastSpacing = 10.dp
@@ -65,6 +70,7 @@ fun WeatherScreen(
     weatherState: AppWeatherState,
     guideViewModel: GuideViewModel? = null,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
 ) {
     val locationController = viewModel { LocationPickerController() }
     val locationStore = remember { SelectedLocationStore() }
@@ -85,7 +91,7 @@ fun WeatherScreen(
 
     BackHandler(enabled = pickerOpen, onBack = ::closePicker)
 
-    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = ScreenHorizontalMargin, vertical = 18.dp).centredWithMaxWidth(forecastWidth)) {
         Spacer(Modifier.height(16.dp))
         LocationHeader(
             locationName = weatherState.place?.name ?: "Finding your location...",
@@ -102,6 +108,7 @@ fun WeatherScreen(
             locationController = locationController,
             onLocationSelected = ::select,
             onCurrentLocationSelected = { select(null) },
+            onRetry = onRetry,
         )
     }
 }
@@ -115,6 +122,7 @@ private fun WeatherScreenBody(
     locationController: LocationPickerController,
     onLocationSelected: (Place) -> Unit,
     onCurrentLocationSelected: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         AnimatedVisibility(
@@ -122,7 +130,7 @@ private fun WeatherScreenBody(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            ForecastBody(state, guideViewModel)
+            ForecastBody(state, guideViewModel, onRetry)
         }
         AnimatedVisibility(
             visible = pickerOpen,
@@ -150,6 +158,7 @@ private fun WeatherScreenBody(
 internal fun ForecastBody(
     state: AppWeatherState,
     guideViewModel: GuideViewModel?,
+    onRetry: () -> Unit = {},
 ) {
     // Guide state lives in the app-shell [GuideViewModel] (like the forecast in
     // AppBackgroundController), so the profile, the in-flight fetch and the expansion flag survive
@@ -162,8 +171,17 @@ internal fun ForecastBody(
         if (weather != null) guideViewModel?.ensureClimateLoaded(weather.place, weather.humidity)
     }
     Column(Modifier.widthIn(max = forecastWidth).verticalScroll(rememberScrollState())) {
-        AnimatedContent(targetState = state, contentKey = { it.loading to it.error }) { current ->
+        // Keyed on what is shown, not on every status change: cached weather stays put while a
+        // refresh runs or fails, and only the status line below it changes.
+        AnimatedContent(targetState = state, contentKey = { it.forecastSlot() }) { current ->
             when {
+                current.weather != null -> {
+                    Column {
+                        WeatherContent(current.weather)
+                        WeatherStatusLine(current, onRetry)
+                    }
+                }
+
                 current.loading -> {
                     Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
@@ -173,11 +191,11 @@ internal fun ForecastBody(
                 }
 
                 current.error != null -> {
-                    BoxMessage(current.error, Modifier.fillMaxWidth().padding(top = 28.dp))
-                }
-
-                current.weather != null -> {
-                    WeatherContent(current.weather)
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BoxMessage(current.error, Modifier.fillMaxWidth().padding(top = 28.dp))
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = onRetry) { Text("Retry") }
+                    }
                 }
             }
         }
@@ -188,6 +206,43 @@ internal fun ForecastBody(
             expanded = guide.expanded,
             onToggleExpanded = guide.onToggleExpanded,
         )
+    }
+}
+
+/** Which of the three forecast-area layouts [ForecastBody] shows for this state. */
+private fun AppWeatherState.forecastSlot(): Int =
+    when {
+        weather != null -> 0
+        loading -> 1
+        else -> 2
+    }
+
+/**
+ * Status under weather that is not fresh from this session: its age while a refresh runs, and
+ * after a failed refresh the error with a Retry button. Shows nothing for fresh weather.
+ */
+@Composable
+private fun WeatherStatusLine(
+    state: AppWeatherState,
+    onRetry: () -> Unit,
+) {
+    val loadedAt = state.loadedAt
+    if (!state.stale || loadedAt == null) return
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val age = updatedAgoText(loadedAt, Clock.System.now())
+        Text(
+            text = if (state.loading) "$age · refreshing…" else age,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        state.error?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text("Retry") }
+        }
     }
 }
 
@@ -213,7 +268,10 @@ internal fun WeatherContent(
                     Spacer(Modifier.width(12.dp))
                     Text("Feels like ${weather.feelsLike}°", modifier = Modifier.padding(bottom = 10.dp))
                 }
-                Text("Humidity ${weather.humidity}%  |  Wind ${weather.windSpeed} km/h", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Humidity ${weather.humidity}%  |  Wind ${weather.windSpeedKmh} km/h",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         Spacer(Modifier.height(24.dp))

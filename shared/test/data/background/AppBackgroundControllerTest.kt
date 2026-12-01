@@ -8,11 +8,13 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.FakeWeatherCache
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.ui.background.AppBackgroundController
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -39,6 +41,7 @@ class AppBackgroundControllerTest {
                         Result.success(snapshot().copy(place = it))
                     },
                     now = { now },
+                    cache = FakeWeatherCache(),
                 )
             val job = backgroundScope.launch { controller.run() }
             runCurrent()
@@ -77,6 +80,7 @@ class AppBackgroundControllerTest {
                         Result.success(snapshot(icon = "13d", conditionId = 600).copy(place = it))
                     },
                     now = { start },
+                    cache = FakeWeatherCache(),
                 )
             backgroundScope.launch { controller.run() }
             runCurrent()
@@ -106,11 +110,12 @@ class AppBackgroundControllerTest {
                         Result.failure(IllegalStateException("Offline"))
                     },
                     now = { start },
+                    cache = FakeWeatherCache(),
                 )
             val job = backgroundScope.launch { controller.run() }
             runCurrent()
             assertFalse(controller.weather.value.loading)
-            assertEquals("Offline", controller.weather.value.error)
+            assertNotNull(controller.weather.value.error)
             assertNull(controller.weather.value.weather)
             assertEquals(WeatherMood.PARTLY_CLOUDY, controller.condition.value?.mood)
             job.cancel()

@@ -1,0 +1,127 @@
+package nl.petrichor.app.data.recommendation
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.ForecastDay
+import nl.petrichor.app.data.weather.HourlySlot
+import nl.petrichor.app.data.weather.Place
+import nl.petrichor.app.data.weather.WeatherSnapshot
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class DayWeatherTest {
+    private val today = LocalDate(2026, 12, 1)
+    private val tomorrow = LocalDate(2026, 12, 2)
+
+    private fun slot(
+        date: LocalDate,
+        hour: Int,
+        temp: Double,
+        pop: Double = 0.0,
+    ) = HourlySlot(
+        epochSeconds = 0,
+        localDateTime = LocalDateTime(date, LocalTime(hour, 0)),
+        temperatureC = temp,
+        feelsLikeC = temp - 2,
+        precipitationChance = pop,
+        precipitationMm = 0.0,
+        windSpeedMs = 3.0,
+        conditionId = 800,
+        icon = "01d",
+    )
+
+    private fun snapshot(
+        hourly: List<HourlySlot>,
+        current: Int = 5,
+        description: String = "Clear sky",
+        forecast: List<ForecastDay> =
+            listOf(
+                ForecastDay(today.toString(), min = 2, max = 8, icon = "01d", conditionId = 800),
+                ForecastDay(tomorrow.toString(), min = 1, max = 11, icon = "01d", conditionId = 800),
+            ),
+    ) = WeatherSnapshot(
+        place = Place("Amsterdam", Coordinates(52.37, 4.89)),
+        temperature = current,
+        feelsLike = current - 2,
+        description = description,
+        icon = "01d",
+        conditionId = 800,
+        humidity = 70,
+        windSpeedMs = 3.0,
+        forecast = forecast,
+        hourly = hourly,
+    )
+
+    private val coldMorningMildAfternoon =
+        listOf(
+            slot(tomorrow, 5, 1.0),
+            slot(tomorrow, 8, 3.0),
+            slot(tomorrow, 11, 9.0),
+            slot(tomorrow, 14, 11.0),
+            slot(tomorrow, 17, 9.0),
+            slot(tomorrow, 20, 6.0),
+            slot(tomorrow, 23, 4.0),
+        )
+
+    @Test
+    fun `engine temperature is the mean over the wearing hours, not the min-max midpoint`() {
+        val day = snapshot(coldMorningMildAfternoon).dayWeatherFor(tomorrow, today)
+
+        // Night slots (05:00 and 23:00) are left out: (3 + 9 + 11 + 9 + 6) / 5.
+        assertEquals(7.6, assertNotNull(day.tempC), 1e-9)
+        // The displayed range is still the whole day's.
+        assertEquals(1, day.minTemperature)
+        assertEquals(11, day.maxTemperature)
+    }
+
+    @Test
+    fun `rain only counts when likely during the wearing hours`() {
+        val earlyShower = listOf(slot(tomorrow, 5, 4.0, pop = 0.9), slot(tomorrow, 11, 8.0, pop = 0.2))
+        val afternoonRain = listOf(slot(tomorrow, 11, 8.0), slot(tomorrow, 14, 8.0, pop = 0.6))
+        val slightChance = listOf(slot(tomorrow, 14, 8.0, pop = 0.3))
+
+        assertFalse(snapshot(earlyShower).dayWeatherFor(tomorrow, today).isRainy)
+        assertTrue(snapshot(afternoonRain).dayWeatherFor(tomorrow, today).isRainy)
+        assertFalse(snapshot(slightChance).dayWeatherFor(tomorrow, today).isRainy)
+    }
+
+    @Test
+    fun `today blends the current reading with the remaining wearing-hour slots`() {
+        val laterToday = listOf(slot(today, 14, 9.0), slot(today, 17, 7.0))
+
+        val day = snapshot(laterToday, current = 5).dayWeatherFor(today, today)
+
+        assertEquals(7.0, assertNotNull(day.tempC), 1e-9)
+    }
+
+    @Test
+    fun `current rain makes today rainy even when the coming slots are dry`() {
+        val day = snapshot(listOf(slot(today, 17, 7.0)), description = "Light rain").dayWeatherFor(today, today)
+
+        assertTrue(day.isRainy)
+    }
+
+    @Test
+    fun `without wearing-hour slots the old min-max midpoint is used`() {
+        // Late evening: only a night slot is left for today.
+        val day = snapshot(listOf(slot(today, 23, 3.0)), current = 4).dayWeatherFor(today, today)
+
+        assertEquals(5.0, assertNotNull(day.tempC), 1e-9) // (2 + 8) / 2
+    }
+
+    @Test
+    fun `a snapshot without hourly data keeps the forecast day's values`() {
+        val rainyForecast =
+            listOf(ForecastDay(tomorrow.toString(), min = 4, max = 10, icon = "10d", conditionId = 500))
+
+        val day = snapshot(emptyList(), forecast = rainyForecast).dayWeatherFor(tomorrow, today)
+
+        assertEquals(7.0, assertNotNull(day.tempC), 1e-9)
+        assertTrue(day.isRainy)
+    }
+}

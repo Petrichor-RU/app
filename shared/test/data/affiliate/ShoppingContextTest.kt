@@ -24,7 +24,7 @@ class ShoppingContextTest {
         icon = icon,
         conditionId = conditionId,
         humidity = 50,
-        windSpeed = 10,
+        windSpeedMs = 10.0,
         forecast = forecast,
     )
 
