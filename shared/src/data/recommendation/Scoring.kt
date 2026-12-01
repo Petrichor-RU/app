@@ -1,6 +1,7 @@
 package nl.petrichor.app.data.recommendation
 
 import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * Unified candidate scoring:
@@ -18,8 +19,8 @@ import kotlin.math.abs
 internal object Scoring {
     private const val DEFAULT_IDEAL_WARMTH = 1.05
     private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
+    private const val VIRTUAL_PIECE_PENALTY = 0.02
     private const val IDEAL_SCAN_POINTS = 25
-    private const val UPPER_WARMTH_SCAN_SHARE = 2.0 / 3.0
 
     fun evaluateCandidate(
         context: RecommendationScoringContext,
@@ -38,9 +39,11 @@ internal object Scoring {
 
             candidate.pieces.isNotEmpty() -> {
                 val comfort = ComfortModel.predict(context.model, tempC, input.isRainy, candidate.pieces, context.typeById)
+                val virtualPenalty =
+                    if (context.pool.isEmpty()) 0.0 else VIRTUAL_PIECE_PENALTY * candidate.pieces.count { it.isDefaultPiece }
                 EvaluatedCandidate(
                     candidate = candidate,
-                    score = comfort.combinedScore,
+                    score = comfort.combinedScore - virtualPenalty,
                     comfort = comfort,
                 )
             }
@@ -113,43 +116,40 @@ internal object Scoring {
         var bestAbsSensation = Double.POSITIVE_INFINITY
         var prevWarmth = minW
         var prevSensation = Double.NaN
-        var zeroCrossing: Double? = null
 
         for (i in 0 until IDEAL_SCAN_POINTS) {
             val w = minW + i * step
-            val upper = w * UPPER_WARMTH_SCAN_SHARE
+            // Adjust upper layers first while keeping a representative lower garment.
+            val lower = min(model.scaler.warmthLowerMean, w / 2.0)
             val raw =
                 RawOutfitSignals(
                     tempC = tempC,
                     isRainy = isRainy,
-                    warmthUpper = upper,
-                    warmthLower = w - upper,
+                    warmthUpper = w - lower,
+                    warmthLower = lower,
                     warmthHeadAndFeet = model.scaler.warmthHeadAndFeetMean,
                     layerCountUpper = model.scaler.layerCountUpperMean,
                 )
             val coreFeatures = FeatureExtractor.buildCoreFeatures(raw, model.scaler)
             val sensation = LinearAlgebra.dot(coreFeatures, coreThermalWeights)
+            if (i == 0 && sensation >= 0.0) return minW
             if (abs(sensation) < bestAbsSensation) {
                 bestAbsSensation = abs(sensation)
                 bestWarmth = w
             }
-            if (zeroCrossing == null && i > 0 && crossesZero(prevSensation, sensation)) {
+            if (prevSensation <= 0.0 && sensation >= 0.0) {
                 val denom = sensation - prevSensation
-                zeroCrossing =
+                bestWarmth =
                     if (denom != 0.0) {
                         prevWarmth + (-prevSensation / denom) * (w - prevWarmth)
                     } else {
                         w
                     }
+                break
             }
             prevWarmth = w
             prevSensation = sensation
         }
-        return (zeroCrossing ?: bestWarmth).coerceIn(minW, maxW)
+        return bestWarmth.coerceIn(minW, maxW)
     }
 }
-
-private fun crossesZero(
-    previous: Double,
-    current: Double,
-): Boolean = (previous <= 0.0 && current >= 0.0) || (previous >= 0.0 && current <= 0.0)

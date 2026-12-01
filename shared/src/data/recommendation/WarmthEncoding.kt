@@ -55,16 +55,13 @@ internal enum class UpperRole {
     OUTER,
 }
 
-private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies")
-private val OUTER_TYPE_NAMES = setOf("Jackets")
-
 internal fun upperRole(
     piece: ClothingPiece,
     typeById: Map<Long, ClothingType>,
 ): UpperRole =
-    when (typeById[piece.typeId]?.name) {
-        in OUTER_TYPE_NAMES -> UpperRole.OUTER
-        in MID_TYPE_NAMES -> UpperRole.MID
+    when ((typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId])?.name) {
+        in DefaultWardrobeCatalogue.OUTER_TYPE_NAMES -> UpperRole.OUTER
+        in DefaultWardrobeCatalogue.MID_TYPE_NAMES -> UpperRole.MID
         else -> UpperRole.BASE
     }
 

@@ -77,7 +77,7 @@ class RecommendationEngineTest {
     // --- Day-0 prior scoring ---
 
     @Test
-    fun `day-0 recommendations use ComfortPrior directly without textual fallback when wardrobe is complete`() {
+    fun `day-0 recommendations use ComfortPrior directly with a forecast summary when wardrobe is complete`() {
         val linenTee = SurveyHistoryFixtures.piece(1, teeType.id, Material.LINEN)
         val woolSweater = SurveyHistoryFixtures.piece(2, sweaterType.id, Material.WOOL)
         val woolJacket = SurveyHistoryFixtures.piece(3, jacketType.id, Material.WOOL)
@@ -90,8 +90,8 @@ class RecommendationEngineTest {
 
         assertTrue(coldResult.isNotEmpty())
         assertTrue(hotResult.isNotEmpty())
-        assertTrue(coldResult.all { it.generalSuggestion == null })
-        assertTrue(hotResult.all { it.generalSuggestion == null })
+        assertTrue(coldResult.first().generalSuggestion != null && coldResult.drop(1).all { it.generalSuggestion == null })
+        assertTrue(hotResult.first().generalSuggestion != null && hotResult.drop(1).all { it.generalSuggestion == null })
         assertTrue(
             outfitWarmth(coldResult.first().pieces, typeById) > outfitWarmth(hotResult.first().pieces, typeById),
             "Day-0 cold top pick should be warmer than hot top pick",
@@ -228,7 +228,8 @@ class RecommendationEngineTest {
         assertEquals(Scoring.fallbackRank(partialFallback), evaluatedFallback.score, 1e-12)
         assertNull(evaluatedFallback.comfort)
 
-        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee), entries = listOf(logged), tempC = 20.0))
+        val evaluatedLogged = Scoring.evaluateCandidate(ctx, OutfitCandidate(logged, listOf(tee), null, null))
+        val result = SlateSelector.select(ctx, listOf(evaluatedFallback, evaluatedLogged))
         assertEquals(2, result.size)
         assertEquals(1L, result[0].loggedEntry?.entry?.id)
         assertEquals(RecommendationEngine.bandSuggestion(20.0), result[1].generalSuggestion)

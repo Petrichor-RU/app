@@ -3,12 +3,16 @@ package nl.petrichor.app.ui.recommendation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -95,6 +99,44 @@ class RecommendationContentTest {
             onNodeWithText("Tee").assertIsDisplayed()
             // The laundry badge sits on the card itself in the recommendation screen.
             onNodeWithContentDescription("Mark Tee in laundry").assertIsDisplayed()
+        }
+
+    @Test
+    fun `only the real card in a mixed outfit exposes a laundry action`() =
+        runDesktopComposeUiTest(width = 800, height = 600) {
+            val virtualTee = piece(-1, "T-Shirt", -101).copy(imagePath = "default:t_shirt")
+            val realJeans = piece(1, "My Jeans", jeansType.id)
+            val candidate = OutfitCandidate(null, listOf(virtualTee, realJeans), null, null)
+            val laundryMarks = mutableListOf<Pair<Long, Int>>()
+            setContent {
+                MaterialSymbolsRenderingScope {
+                    MaterialTheme {
+                        RecommendationContent(
+                            uiState =
+                                RecommendationUiState(
+                                    locationName = "Amsterdam",
+                                    weather = null,
+                                    today = today,
+                                    candidates = listOf(candidate),
+                                    clothingTypes = types,
+                                    laundryVersion = 0,
+                                ),
+                            onDateSelected = {},
+                            onMarkPieceLaundry = { id, days -> laundryMarks += id to days },
+                        )
+                    }
+                }
+            }
+
+            onNodeWithText(virtualTee.name!!).assertIsDisplayed()
+            onNodeWithText(realJeans.name!!).assertIsDisplayed()
+            onAllNodesWithContentDescription("Mark ${virtualTee.name} in laundry", useUnmergedTree = true).assertCountEquals(0)
+            onNodeWithContentDescription("Mark ${realJeans.name} in laundry")
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .performClick()
+            onNodeWithText("For 1 day").performClick()
+            runOnIdle { assertEquals(listOf(realJeans.id to 1), laundryMarks) }
         }
 
     @Test

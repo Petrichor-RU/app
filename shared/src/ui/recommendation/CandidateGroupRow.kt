@@ -32,6 +32,7 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.recommendation.OutfitGroup
+import nl.petrichor.app.data.recommendation.isDefaultPiece
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.ui.wardrobe.ClothingCard
 
@@ -108,7 +109,7 @@ private fun GroupCard(
         ClothingCard(
             clothing = piece,
             onClick = onClick,
-            onLaundryClick = onMarkLaundry,
+            onLaundryClick = if (piece.isDefaultPiece) null else onMarkLaundry,
             modifier = Modifier.width(GROUP_CARD_WIDTH),
         )
     }

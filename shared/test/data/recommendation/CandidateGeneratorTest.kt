@@ -195,17 +195,19 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    fun `textual generalSuggestion appears only when weather is missing pool is empty or core zone is missing`() {
+    fun `unaugmented generator supplies advice when the forecast or core garments are missing`() {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id, Material.COTTON)
 
+        fun generate(input: RecommendationInput) = CandidateGenerator.generate(RecommendationEngine.prepareContext(input))
+
         // 1. Complete wardrobe + forecast -> no textual generalSuggestion.
-        val complete = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), tempC = 20.0, isRainy = false))
+        val complete = generate(input(pieces = listOf(tee, jeans), tempC = 20.0, isRainy = false))
         assertTrue(complete.isNotEmpty())
         assertTrue(complete.all { it.generalSuggestion == null })
 
         // 2. Missing forecast -> textual suggestion.
-        val noWeather = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), tempC = null))
+        val noWeather = generate(input(pieces = listOf(tee, jeans), tempC = null))
         assertEquals(RecommendationEngine.bandSuggestion(null), noWeather.single().generalSuggestion)
 
         // 3. All pieces in laundry (empty clean pool) -> textual suggestion with rain note when rainy.
@@ -214,12 +216,12 @@ class CandidateGeneratorTest {
                 SurveyHistoryFixtures.piece(1, teeType.id, laundryUntil = now + 10_000),
                 SurveyHistoryFixtures.piece(2, jeansType.id, laundryUntil = now + 10_000),
             )
-        val emptyClean = RecommendationEngine.recommendOutfits(input(pieces = allDirty, tempC = 15.0, isRainy = true))
+        val emptyClean = generate(input(pieces = allDirty, tempC = 15.0, isRainy = true))
         assertEquals(RecommendationEngine.bandSuggestion(15.0, isRainy = true), emptyClean.single().generalSuggestion)
         assertTrue(emptyClean.single().pieces.isEmpty())
 
         // 4. Partial wardrobe (upper only, missing lower and no full-body) -> includes best partial piece + textual advice.
-        val upperOnly = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee), tempC = 20.0, isRainy = false))
+        val upperOnly = generate(input(pieces = listOf(tee), tempC = 20.0, isRainy = false))
         assertEquals(1, upperOnly.size)
         assertEquals(listOf(tee.id), upperOnly.single().pieces.map { it.id })
         assertEquals(RecommendationEngine.bandSuggestion(20.0, isRainy = false), upperOnly.single().generalSuggestion)

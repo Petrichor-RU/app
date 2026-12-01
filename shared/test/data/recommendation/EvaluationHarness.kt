@@ -55,6 +55,7 @@ internal data class EvaluationReport(
 internal enum class EvaluationPolicy {
     ADDITIVE_LINEAR_V1,
     PRIOR_WEIGHTED_RIDGE,
+    PRIOR_COLD_START,
 }
 
 /**
@@ -80,6 +81,7 @@ internal object EvaluationHarness {
     fun evaluate(
         dataset: SyntheticDataset,
         policy: EvaluationPolicy,
+        initialHistory: List<OutfitEntryWithPieces> = emptyList(),
     ): EvaluationReport {
         val sorted =
             dataset.entries
@@ -96,7 +98,7 @@ internal object EvaluationHarness {
             val current = sorted[t]
             val targetScore = current.entry.surveyFeelingScore!!.toDouble()
             val tempC = entryTemperature(current.entry)!!
-            val history = sorted.subList(0, t)
+            val history = initialHistory + sorted.subList(0, t)
 
             val (modelRef, trainDuration) = fitPolicyTimed(policy, history, dataset.types, typeById)
             if (history.isNotEmpty()) trainLatenciesMs += durationMs(trainDuration)
@@ -232,6 +234,7 @@ internal object EvaluationHarness {
         val mark = TimeSource.Monotonic.markNow()
         val fitted: Any? =
             when {
+                policy == EvaluationPolicy.PRIOR_COLD_START -> FittedComfortModel.fromPrior(PopulationPrior.prior)
                 history.isEmpty() -> null
                 policy == EvaluationPolicy.ADDITIVE_LINEAR_V1 -> LegacyAdditiveModel.fit(history, typeById)
                 else -> ComfortModel.fit(history, clothingTypes)
@@ -261,7 +264,7 @@ internal object EvaluationHarness {
                 StepPrediction(score = rating, ratingEstimate = rating, predictedVerdict = sensationToVerdict(diff))
             }
 
-            EvaluationPolicy.PRIOR_WEIGHTED_RIDGE -> {
+            EvaluationPolicy.PRIOR_WEIGHTED_RIDGE, EvaluationPolicy.PRIOR_COLD_START -> {
                 val model = (modelRef as? FittedComfortModel) ?: FittedComfortModel.fromPrior()
                 val pred = ComfortModel.predict(model, tempC, isRainy, pieces, typeById)
                 StepPrediction(
@@ -560,3 +563,19 @@ private object LegacyAdditiveModel {
             if (isRainy) 1.0 else 0.0,
         )
 }
+
+internal fun coldStartInput(
+    tempC: Double,
+    wardrobe: List<ClothingPiece> = emptyList(),
+    types: List<ClothingType> = emptyList(),
+    isRainy: Boolean = false,
+) = RecommendationInput(
+    date = SurveyHistoryFixtures.baseDate,
+    today = SurveyHistoryFixtures.baseDate,
+    tempC = tempC,
+    isRainy = isRainy,
+    wardrobePieces = wardrobe,
+    clothingTypes = types,
+    entries = emptyList(),
+    nowEpochMs = 1L,
+)
