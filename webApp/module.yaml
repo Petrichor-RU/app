@@ -1,8 +1,11 @@
-product: wasm-js/app
+product:
+  type: wasm-js/app
 
 dependencies:
   - //shared
+  - $compose.runtime
   - $compose.ui
 
 settings:
-  compose: enabled
+  compose:
+    enabled: true

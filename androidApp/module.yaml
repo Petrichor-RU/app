@@ -3,6 +3,7 @@ product: android/app
 dependencies:
   - //shared
   - $libs.androidx.activity.compose
+  - $libs.androidx.core.ktx
   - $compose.preview
   - $compose.uiTooling
 
@@ -11,3 +12,4 @@ settings:
   android:
     namespace: nl.petrichor.app
     applicationId: nl.petrichor.app
+    minSdk: 26

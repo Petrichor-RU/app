@@ -17,9 +17,9 @@
 set -e -u
 
 # The version of the Kotlin Toolchain (and CLI) distribution to provision and use
-kotlin_cli_version=0.12.0
+kotlin_cli_version=0.13.0
 # Establish chain of trust from here by specifying exact checksum of Kotlin Toolchain (and CLI) distribution to be run
-kotlin_cli_sha256=626b2d6e8753ad75b4b02144e597d2f441dd940794be5103352af2e800e4e13e
+kotlin_cli_sha256=fa82b9872dcfa04d26c8f800f33d597c99fbffd747a0e9bbce3a9e4424b3a588
 
 KOTLIN_CLI_DOWNLOAD_ROOT="${KOTLIN_CLI_DOWNLOAD_ROOT:-https://packages.jetbrains.team/maven/p/amper/amper}"
 
@@ -78,6 +78,7 @@ download_and_extract() {
   short_sha=$(echo "$file_sha" | cut -c1-32) # cannot use the ${short_sha:0:32} syntax in regular /bin/sh
   download_lock_file="$cache_dir/download-${short_sha}.lock"
   process_lock_file="$cache_dir/download-${short_sha}.$$.lock"
+  temp_file="$cache_dir/download-${short_sha}.$$.bin"
   echo $$ >"$process_lock_file"
   while ! ln "$process_lock_file" "$download_lock_file" 2>/dev/null; do
     lock_owner=$(cat "$download_lock_file" 2>/dev/null || true)
@@ -95,8 +96,14 @@ download_and_extract() {
     fi
   done
 
-  # shellcheck disable=SC2064
-  trap "rm -f \"$download_lock_file\"" EXIT
+
+  # An extraction left half-done must never keep the .flag file, which marks $extract_dir as complete: subsequent runs
+  # would skip the extraction and use the broken directory.
+  cleanup_incomplete_provisioning() {
+    rm -f "$download_lock_file" "$temp_file"
+    rm -rf "$extract_dir"
+  }
+  trap cleanup_incomplete_provisioning EXIT
   rm -f "$process_lock_file"
 
   unlock_and_cleanup() {
@@ -136,7 +143,6 @@ EOF
 
   echo "Downloading $moniker..."
 
-  temp_file="$cache_dir/download-file-$$.bin"
   rm -f "$temp_file"
   if command -v curl >/dev/null 2>&1; then
     if [ -t 1 ]; then CURL_PROGRESS="--progress-bar"; else CURL_PROGRESS="--silent --show-error"; fi
@@ -277,6 +283,30 @@ kotlin_cli_cache_dir="${KOTLIN_CLI_BOOTSTRAP_CACHE_DIR:-$default_kotlin_cli_cach
 kotlin_cli_url="$KOTLIN_CLI_DOWNLOAD_ROOT/org/jetbrains/kotlin/kotlin-cli/$kotlin_cli_version/kotlin-cli-$kotlin_cli_version-dist.tgz"
 kotlin_cli_target_dir="$kotlin_cli_cache_dir/kotlin-cli-$kotlin_cli_version"
 download_and_extract "Kotlin Toolchain distribution v$kotlin_cli_version" "$kotlin_cli_url" "$kotlin_cli_sha256" 256 "$kotlin_cli_cache_dir" "$kotlin_cli_target_dir" "true"
+
+# ********** Petrichor quality gate (ktlint + detekt) **********
+# `build`, `test` and `check` first run the lint module, so style/analysis violations
+# fail the command. Set PETRICHOR_LINT_SKIP=1 to bypass (used internally to avoid recursion).
+petrichor_command=""
+for petrichor_arg in "$@"; do
+  case "$petrichor_arg" in
+    -*) ;; # skip options, the first positional argument is the command
+    *) petrichor_command="$petrichor_arg"; break ;;
+  esac
+done
+case "$petrichor_command" in
+  build|test|check)
+    if [ -z "${PETRICHOR_LINT_SKIP:-}" ]; then
+      petrichor_root="$(dirname "$(realpath "${wrapper_script:-$0}")")"
+      if [ -f "$petrichor_root/project.yaml" ] && [ -f "$petrichor_root/tools/lint.sh" ]; then
+        if ! PETRICHOR_LINT_SKIP=1 /bin/sh "$petrichor_root/tools/lint.sh" "$petrichor_root"; then
+          echo "Quality gate failed: ktlint/detekt reported violations (see above)." >&2
+          exit 1
+        fi
+      fi
+    fi
+    ;;
+esac
 
 # ********** Launch the Kotlin CLI **********
 
