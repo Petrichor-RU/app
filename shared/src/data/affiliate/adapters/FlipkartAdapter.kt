@@ -90,8 +90,9 @@ internal class FlipkartAdapter(
                     "https://www.flipkart.com/search?q=${term.encodeURLParameter()}&marketplace=FLIPKART",
                     acceptLanguage = "en-IN,en;q=0.9",
                 )
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (_: Exception) {
-                currentCoroutineContext().ensureActive()
                 return emptyList() // blocked or unreachable: stay silent
             }
         return parseSearchPage(html, type)

@@ -189,7 +189,10 @@ class StaticAffiliateAdapterTest {
                     adapters =
                         listOf(
                             StoreAdapter(AffiliateStore.HM, StaticAffiliateAdapter(types = { TestClothingTypes.types })),
-                            StoreAdapter(AffiliateStore.FLIPKART, { _, _ -> listOf(scrapedItem("Scraped", "https://www.flipkart.com/s1")) }),
+                            StoreAdapter(
+                                AffiliateStore.FLIPKART,
+                                { _, _ -> listOf(scrapedItem("Scraped", "https://www.flipkart.com/s1")) },
+                            ),
                         ),
                     countryCode = "IN",
                     maxItems = 1,
