@@ -109,10 +109,16 @@ private fun GroupCard(
             clothing = piece,
             onClick = onClick,
             onLaundryClick = onMarkLaundry,
-            modifier = Modifier.width(140.dp),
+            modifier = Modifier.width(GROUP_CARD_WIDTH),
         )
     }
 }
+
+/** Width of one piece card in a group row. */
+private val GROUP_CARD_WIDTH = 140.dp
+
+/** The arrows sit just outside the card on either side, not at the screen edges. */
+private val GROUP_CONTROLS_WIDTH = GROUP_CARD_WIDTH + 64.dp
 
 @Composable
 private fun GroupPagerControls(
@@ -122,7 +128,7 @@ private fun GroupPagerControls(
     onStep: (Int) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(32.dp),
+        modifier = Modifier.width(GROUP_CONTROLS_WIDTH).height(32.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

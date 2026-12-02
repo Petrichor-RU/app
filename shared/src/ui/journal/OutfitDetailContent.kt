@@ -25,13 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.isLaundryActive
+import nl.petrichor.app.ui.rememberStoredImagePainter
 import nl.petrichor.app.ui.shortLabel
 
 /**
@@ -118,12 +119,7 @@ private fun SelfieCard(
         shape = MaterialTheme.shapes.medium,
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val painter =
-                if (photoPath?.isNotEmpty() == true) {
-                    loadImagePainter(photoPath)
-                } else {
-                    null
-                }
+            val painter = rememberStoredImagePainter(photoPath, ImageSize.FULL)
             if (painter != null) {
                 Image(
                     painter = painter,

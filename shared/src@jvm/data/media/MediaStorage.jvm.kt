@@ -35,11 +35,19 @@ internal actual suspend fun deleteStoredImage(path: String) {
 
 internal actual fun imageUriForLoading(path: String): String = File(path).toURI().toString()
 
-internal actual fun loadImagePainter(path: String): Painter? = loadExifOrientedPainter(imageUriForLoading(path))
+internal actual val decodesAtRequestedSize: Boolean = true
 
-internal actual suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter? = loadExifOrientedPainter(photo.uri)
+internal actual fun loadImagePainter(
+    path: String,
+    maxDimension: Int,
+): Painter? = loadExifOrientedPainter(imageUriForLoading(path), maxDimension)
 
-private fun loadExifOrientedPainter(uri: String): Painter? = readSourceBytes(uri)?.let { decodeExifOrientedImagePainter(it) }
+internal actual suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter? = loadExifOrientedPainter(photo.uri, MAX_IMAGE_DIMENSION)
+
+private fun loadExifOrientedPainter(
+    uri: String,
+    maxDimension: Int,
+): Painter? = readSourceBytes(uri)?.let { decodeExifOrientedImagePainter(it, maxDimension) }
 
 private fun readSourceBytes(uri: String): ByteArray? =
     try {

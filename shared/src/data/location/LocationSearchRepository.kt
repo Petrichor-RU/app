@@ -1,13 +1,15 @@
 package nl.petrichor.app.data.location
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.WeatherFailure
+import nl.petrichor.app.data.weather.WeatherLoadException
+import nl.petrichor.app.data.weather.getOpenWeather
+import nl.petrichor.app.data.weather.parseOpenWeather
 import nl.petrichor.app.data.weather.weatherHttpClient
 
 @Serializable
@@ -27,17 +29,15 @@ class LocationSearchRepository(
 ) {
     suspend fun search(query: String): Result<List<LocationResult>> =
         runCatching {
-            require(apiKey.isNotBlank()) {
-                "Add your OpenWeather API key to AppConfig.OPENWEATHER_API_KEY (see README)."
-            }
-            val response =
-                client.get("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/direct") {
+            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
+            // Offline, bad key, rate limit and malformed replies get the same readable reasons as the weather.
+            val body =
+                client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/direct") {
                     parameter("q", query)
                     parameter("limit", 5)
                     parameter("appid", apiKey)
                 }
-            val body = response.bodyAsText()
-            parseGeoResults(body)
+            parseOpenWeather { parseGeoResults(body) }
         }
 
     /**
@@ -47,18 +47,15 @@ class LocationSearchRepository(
      */
     suspend fun countryCodeFor(coordinates: Coordinates): Result<String?> =
         runCatching {
-            require(apiKey.isNotBlank()) {
-                "Add your OpenWeather API key to AppConfig.OPENWEATHER_API_KEY (see README)."
-            }
-            val response =
-                client.get("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/reverse") {
+            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
+            val body =
+                client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/reverse") {
                     parameter("lat", coordinates.latitude)
                     parameter("lon", coordinates.longitude)
                     parameter("limit", 1)
                     parameter("appid", apiKey)
                 }
-            val body = response.bodyAsText()
-            parseReverseCountryCode(body)
+            parseOpenWeather { parseReverseCountryCode(body) }
         }
 }
 

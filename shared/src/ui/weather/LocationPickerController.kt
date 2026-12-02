@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import nl.petrichor.app.data.location.LocationResult
 import nl.petrichor.app.data.location.LocationSearchRepository
 import nl.petrichor.app.data.location.SavedLocationsRepository
+import nl.petrichor.app.ui.failureMessage
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE = 350.milliseconds
@@ -70,7 +71,7 @@ class LocationPickerController(
                         search =
                             result.fold(
                                 onSuccess = { results -> LocationSearchState.Ready(results) },
-                                onFailure = { error -> LocationSearchState.Error(error.message ?: "Unable to search locations.") },
+                                onFailure = { error -> LocationSearchState.Error(failureMessage("search for places", error)) },
                             ),
                     )
                 }

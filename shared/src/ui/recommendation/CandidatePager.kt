@@ -29,13 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.longLabel
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
  * Horizontal pager over the top-3 outfit candidates. Each page shows the
@@ -154,7 +155,7 @@ private fun SelfieCard(photoPath: String) {
         modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f),
         shape = MaterialTheme.shapes.medium,
     ) {
-        val painter = loadImagePainter(photoPath)
+        val painter = rememberStoredImagePainter(photoPath, ImageSize.FULL)
         if (painter != null) {
             Image(
                 painter = painter,

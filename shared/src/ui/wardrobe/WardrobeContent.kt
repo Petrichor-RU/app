@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.ui.GridMaxWidth
+import nl.petrichor.app.ui.centredWithMaxWidth
 import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 
 /**
@@ -52,7 +54,7 @@ internal fun WardrobeContent(
         },
     ) { paddingValues ->
         WardrobeGrid(
-            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            modifier = Modifier.fillMaxSize().padding(paddingValues).centredWithMaxWidth(GridMaxWidth),
             clothingTypes = clothingTypes,
             gridEntries = gridEntries,
             emptyMessage = emptyMessage,

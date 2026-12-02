@@ -273,7 +273,7 @@ class AffiliateFeedTest {
                     icon = "01d",
                     conditionId = 800,
                     humidity = 60,
-                    windSpeed = 5,
+                    windSpeedMs = 5.0,
                     forecast = listOf(ForecastDay("2026-11-25", min = 1, max = 6, icon = "10d", conditionId = 500)),
                 )
             feed.fetchLast(mumbai, weather)

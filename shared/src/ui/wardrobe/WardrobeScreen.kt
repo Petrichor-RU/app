@@ -31,6 +31,7 @@ import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.platform.PlatformBrowser
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.background.AppWeatherState
+import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateDetailOverlay
 import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateViewModel
 import nl.petrichor.app.ui.wardrobe.affiliate.filterSponsoredByType
@@ -65,7 +66,7 @@ class WardrobeViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not add clothing item: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("add the item", exception))
             false
         }
 
@@ -79,7 +80,7 @@ class WardrobeViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not mark laundry: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("mark it as in the laundry", exception))
         }
     }
 
@@ -91,7 +92,7 @@ class WardrobeViewModel(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                showSnackbar("Could not take out of laundry: ${exception.message ?: "Unknown error"}")
+                showSnackbar(failureMessage("take it out of the laundry", exception))
             }
         }
 
@@ -105,7 +106,7 @@ class WardrobeViewModel(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                showSnackbar("Could not delete clothing item: ${exception.message ?: "Unknown error"}")
+                showSnackbar(failureMessage("delete the item", exception))
             }
         }
 
@@ -123,7 +124,7 @@ class WardrobeViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not update clothing item: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("update the item", exception))
             false
         }
 }

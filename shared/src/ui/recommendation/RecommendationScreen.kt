@@ -1,6 +1,7 @@
 package nl.petrichor.app.ui.recommendation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,50 +30,21 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.kizitonwose.calendar.core.now
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import nl.petrichor.app.data.outfit.OutfitLogRepository
-import nl.petrichor.app.data.recommendation.RecommendationEngine
-import nl.petrichor.app.data.recommendation.RecommendationInput
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.forecastDates
-import nl.petrichor.app.data.recommendation.tempC
-import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
-import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
-
-private class RecommendationController : ViewModel() {
-    private val wardrobeRepository = WardrobeRepository()
-    private val outfitRepository = OutfitLogRepository()
-
-    val allClothing = wardrobeRepository.getAllClothing()
-    val typeCatalog = wardrobeRepository.getClothingTypeCatalog()
-    val entries = outfitRepository.entries
-    val surveyedCount = outfitRepository.surveyedCount
-    val modelState = outfitRepository.modelState
-    val laundryVersion =
-        combine(outfitRepository.laundryVersion, wardrobeRepository.laundryVersion) { outfit, piece -> outfit + piece }
-
-    fun markPieceLaundry(
-        pieceId: Long,
-        days: Int,
-    ) {
-        viewModelScope.launch { wardrobeRepository.markLaundry(pieceId, days) }
-    }
-}
 
 /**
  * Suggestions tab: the calendar stays on top and the screen opens scrolled
- * below it to the top-3 outfit candidates in a horizontal pager. Weather and location name come
- * from the app-shell-shared [AppWeatherState] (loaded once per place in App.kt) rather than a
- * private request, so this tab never issues its own weather load.
+ * below it to the top-3 outfit candidates for the selected day in a horizontal pager. Weather
+ * and location name come from the app-shell-shared [AppWeatherState] (loaded once per place in
+ * App.kt) rather than a private request, so this tab never issues its own weather load. The
+ * ranking itself runs off the UI thread in [RecommendationController].
  */
 @Composable
 fun RecommendationScreen(
@@ -84,44 +57,29 @@ fun RecommendationScreen(
     }
 
     val controller = viewModel { RecommendationController() }
-    val locationName = weatherState.place?.name ?: "Finding your location..."
     val weather = weatherState.weather
-    val allClothing by controller.allClothing.collectAsStateWithLifecycle(emptyList())
-    val typeCatalog by controller.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)
-    val entries by controller.entries.collectAsStateWithLifecycle(emptyList())
-    val surveyedCount by controller.surveyedCount.collectAsStateWithLifecycle(0)
-    val modelState by controller.modelState.collectAsStateWithLifecycle(null)
-    val laundryVersion by controller.laundryVersion.collectAsStateWithLifecycle(0)
-    val today = remember { LocalDate.now() }
-    val candidates =
-        remember(allClothing, typeCatalog, entries, surveyedCount, modelState, weather, laundryVersion, today) {
-            val dayWeather = weather.dayWeatherFor(today, today)
-            RecommendationEngine.recommendOutfits(
-                RecommendationInput(
-                    date = today,
-                    today = today,
-                    tempC = dayWeather.tempC,
-                    isRainy = dayWeather.isRainy,
-                    wardrobePieces = allClothing,
-                    typeById = typeCatalog.byId,
-                    entries = entries,
-                    surveyedCount = surveyedCount,
-                    modelState = modelState,
-                ),
-            )
-        }
+    LaunchedEffect(controller, weather) { controller.setWeather(weather) }
+    val state by controller.uiState.collectAsStateWithLifecycle()
 
+    val current = state
+    if (current == null) {
+        // First ranking still running in the background: a brief spinner, never a false "no suggestions".
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
     RecommendationContent(
         modifier = modifier,
         uiState =
             RecommendationUiState(
-                locationName = locationName,
+                locationName = weatherState.place?.name ?: "Finding your location...",
                 weather = weather,
-                today = today,
-                candidates = candidates,
-                typeById = typeCatalog.byId,
-                laundryVersion = laundryVersion,
+                today = current.today,
+                candidates = current.candidates,
+                typeById = current.typeById,
+                laundryVersion = current.laundryVersion,
+                selectedDate = current.selectedDate,
             ),
+        onDateSelected = { date -> controller.selectDate(date, current.today) },
         onMarkPieceLaundry = { pieceId, days -> controller.markPieceLaundry(pieceId, days) },
     )
 }
@@ -178,17 +136,18 @@ private fun rememberCalendarHeaderPull(listState: LazyListState): CalendarHeader
 }
 
 /**
- * Testable content of the suggestions tab: calendar on top (item 0), candidates below (item 1);
- * opens scrolled below the calendar.
+ * Testable content of the suggestions tab: calendar on top (item 0), candidates for
+ * [RecommendationUiState.selectedDate] below (item 1); opens scrolled below the calendar.
+ * Picking a day reports it through [onDateSelected]; the owner recomputes the candidates.
  */
 @Composable
 internal fun RecommendationContent(
     modifier: Modifier = Modifier,
     uiState: RecommendationUiState,
+    onDateSelected: (LocalDate) -> Unit,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
-    var selectedDateIso by rememberSaveable { mutableStateOf(uiState.today.toString()) }
-    val selectedDate = LocalDate.parse(selectedDateIso)
+    val selectedDate = uiState.selectedDate
     val dayWeather = uiState.weather.dayWeatherFor(selectedDate, uiState.today)
 
     // Opens scrolled below the calendar (item 1); the lazy-list state saver keeps the position.
@@ -199,7 +158,7 @@ internal fun RecommendationContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = ScreenHorizontalMargin)
                 .nestedScroll(headerPull.connection)
                 .testTag("recommendation_list"),
         state = listState,
@@ -210,7 +169,7 @@ internal fun RecommendationContent(
             RecommendationCalendar(
                 selectedDate = selectedDate,
                 today = uiState.today,
-                onDateSelected = { date -> selectedDateIso = date.toString() },
+                onDateSelected = onDateSelected,
                 forecastDates = uiState.weather?.forecastDates(uiState.today).orEmpty(),
                 headerVisible = headerPull.headerVisible,
             )

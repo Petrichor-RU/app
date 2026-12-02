@@ -16,7 +16,7 @@ object AppConfig {
     object AffiliateCodes {
         // Flipkart: affiliate tracking id (used as ?affid= on links and Fk-Affiliate-Id header)
         // plus the Affiliate API token (Fk-Affiliate-Token header for affiliate-api.flipkart.net).
-        val flipkartCode: String? = null
-        val flipkartAffiliateToken: String? = null
+        val FLIPKART_CODE: String? = null
+        val FLIPKART_AFFILIATE_TOKEN: String? = null
     }
 }

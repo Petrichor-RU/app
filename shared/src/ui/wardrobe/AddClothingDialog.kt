@@ -44,13 +44,15 @@ import io.github.ismoy.imagepickerkmp.picker.rememberImagePickerKMP
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.platform.isCameraAvailable
+import nl.petrichor.app.ui.ImageSize
+import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.RadioIcon
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
  * Dialog for adding/editing clothing items
@@ -144,10 +146,7 @@ fun AddClothingDialog(
                         }
 
                         currentImagePath?.isNotEmpty() == true -> {
-                            val painter =
-                                currentImagePath.let {
-                                    loadImagePainter(it)
-                                }
+                            val painter = rememberStoredImagePainter(currentImagePath, ImageSize.FULL)
                             if (painter != null) {
                                 Image(
                                     painter = painter,
@@ -213,7 +212,7 @@ fun AddClothingDialog(
                 when (val result = imagePicker.result) {
                     is ImagePickerResult.Error -> {
                         Text(
-                            text = "Could not select image: ${result.exception.message ?: "Unknown error"}",
+                            text = failureMessage("use that photo", result.exception),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -383,7 +382,7 @@ fun AddClothingDialog(
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
-                            saveError = "Could not save clothing image: ${exception.message ?: "Unknown error"}"
+                            saveError = failureMessage("save the item photo", exception)
                             isSaving = false
                         }
                     }

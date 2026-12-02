@@ -8,11 +8,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.petrichor.app.data.location.SelectedLocationStore
-import nl.petrichor.app.data.location.currentPlace
 import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
@@ -21,8 +18,7 @@ import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
-import nl.petrichor.app.data.weather.WeatherRepository
-import nl.petrichor.app.data.weather.WeatherSnapshot
+import nl.petrichor.app.ui.failureMessage
 
 /**
  * Lightweight view model for the Journal tab, created with `viewModel` at the call site
@@ -33,8 +29,6 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
 class JournalViewModel(
     private val repository: OutfitLogRepository = OutfitLogRepository(),
     wardrobeRepository: WardrobeRepository = WardrobeRepository(),
-    private val weatherRepository: WeatherRepository = WeatherRepository(),
-    private val locationStore: SelectedLocationStore = SelectedLocationStore(),
 ) : ViewModel() {
     val entries: Flow<List<OutfitEntryWithPieces>> = repository.entries
     val wardrobePieces: Flow<List<ClothingPiece>> = wardrobeRepository.getAllClothing()
@@ -65,7 +59,7 @@ class JournalViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not log outfit: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("log the outfit", exception))
             null
         }
 
@@ -84,7 +78,7 @@ class JournalViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not update outfit: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("update the outfit", exception))
             false
         }
 
@@ -100,7 +94,7 @@ class JournalViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not save survey: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("save the survey", exception))
             false
         }
 
@@ -112,7 +106,7 @@ class JournalViewModel(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                showSnackbar("Could not delete entry: ${exception.message ?: "Unknown error"}")
+                showSnackbar(failureMessage("delete the entry", exception))
             }
         }
 
@@ -126,7 +120,7 @@ class JournalViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            showSnackbar("Could not mark laundry: ${exception.message ?: "Unknown error"}")
+            showSnackbar(failureMessage("mark it as in the laundry", exception))
         }
     }
 
@@ -138,7 +132,7 @@ class JournalViewModel(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                showSnackbar("Could not take out of laundry: ${exception.message ?: "Unknown error"}")
+                showSnackbar(failureMessage("take it out of the laundry", exception))
             }
         }
 
@@ -146,10 +140,4 @@ class JournalViewModel(
         withContext(kotlinx.coroutines.Dispatchers.Default) { repository.mostRecentUnsurveyedToday() }
 
     suspend fun entryById(id: Long): OutfitEntryWithPieces? = repository.getEntry(id)
-
-    /** Current weather for the shared selected place (null selection = current location). */
-    suspend fun weatherForSelectedPlace(): WeatherSnapshot? {
-        val place = locationStore.selectedPlace.first() ?: currentPlace()
-        return weatherRepository.load(place).getOrNull()
-    }
 }

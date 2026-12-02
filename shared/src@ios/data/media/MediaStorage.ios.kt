@@ -53,7 +53,15 @@ internal actual suspend fun deleteStoredImage(path: String) {
 internal actual fun imageUriForLoading(path: String): String =
     requireNotNull(NSURL.fileURLWithPath("${documentDirectory()}/$path").absoluteString)
 
-internal actual fun loadImagePainter(path: String): Painter? = PhotoResult(uri = imageUriForLoading(path)).loadPainter()
+// The image picker library decodes on iOS and offers no target size.
+internal actual val decodesAtRequestedSize: Boolean = false
+
+// [maxDimension] is therefore not applied; the shared loader still moves the decode off the UI
+// thread and caches it.
+internal actual fun loadImagePainter(
+    path: String,
+    maxDimension: Int,
+): Painter? = PhotoResult(uri = imageUriForLoading(path)).loadPainter()
 
 internal actual suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter? = photo.loadPainter()
 

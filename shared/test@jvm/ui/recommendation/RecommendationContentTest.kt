@@ -81,6 +81,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -118,6 +119,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -155,6 +157,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
