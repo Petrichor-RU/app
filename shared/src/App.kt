@@ -188,6 +188,7 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
                                     weatherState = weatherState,
                                     guideViewModel = guideViewModel,
                                     affiliateFeed = affiliateFeed,
+                                    wardrobeRepository = wardrobeRepository,
                                     pendingJournalAction = pendingJournalAction,
                                     onActionConsumed = { JournalActionBus.consume() },
                                 ),
@@ -204,6 +205,7 @@ private data class TabDependencies(
     val weatherState: AppWeatherState,
     val guideViewModel: GuideViewModel?,
     val affiliateFeed: AffiliateFeed,
+    val wardrobeRepository: WardrobeRepository,
     val pendingJournalAction: JournalPendingAction?,
     val onActionConsumed: () -> Unit,
 )
@@ -216,7 +218,11 @@ private fun AppTabContent(
 ) {
     when (page) {
         0 -> {
-            WardrobeScreen(weatherState = dependencies.weatherState, affiliateFeed = dependencies.affiliateFeed)
+            WardrobeScreen(
+                weatherState = dependencies.weatherState,
+                affiliateFeed = dependencies.affiliateFeed,
+                wardrobeRepository = dependencies.wardrobeRepository,
+            )
         }
 
         1 -> {

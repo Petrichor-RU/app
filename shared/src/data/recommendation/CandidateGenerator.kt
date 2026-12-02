@@ -10,7 +10,7 @@ import nl.petrichor.app.data.wardrobe.CoverageZone
 /**
  * Candidate construction: logged outfits (with same-zone laundry
  * replacements) plus constructed per-zone combinations. Split outfits and full-body outfits
- * are mutually exclusive; outer layers are only offered below 14 °C.
+ * are mutually exclusive; outer layers are only offered below their type's max offer temperature.
  */
 internal object CandidateGenerator {
     // Top-K options per display zone.

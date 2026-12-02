@@ -40,8 +40,9 @@ import nl.petrichor.app.ui.wardrobe.affiliate.mergeSponsoredIntoGrid
  * The main wardrobe screen showing clothing items in an adaptive grid
  */
 @Suppress("TooGenericExceptionCaught") // repository failures are surfaced as snackbars, so any exception is handled
-class WardrobeViewModel : ViewModel() {
-    private val repository = WardrobeRepository()
+class WardrobeViewModel(
+    private val repository: WardrobeRepository,
+) : ViewModel() {
     val allClothing = repository.getAllClothing()
     val typeCatalog = repository.getClothingTypeCatalog()
 
@@ -137,6 +138,7 @@ class WardrobeViewModel : ViewModel() {
 fun WardrobeScreen(
     weatherState: AppWeatherState = AppWeatherState(),
     affiliateFeed: AffiliateFeed,
+    wardrobeRepository: WardrobeRepository,
     modifier: Modifier = Modifier,
 ) {
     if (LocalInspectionMode.current) {
@@ -147,7 +149,7 @@ fun WardrobeScreen(
         return
     }
 
-    val viewModel = viewModel { WardrobeViewModel() }
+    val viewModel = viewModel { WardrobeViewModel(wardrobeRepository) }
     // The feed is shared with the app shell, which pre-warms its cache on app load.
     val affiliateViewModel = viewModel { AffiliateViewModel(feed = affiliateFeed) }
     val allClothing by viewModel.allClothing.collectAsStateWithLifecycle(emptyList())

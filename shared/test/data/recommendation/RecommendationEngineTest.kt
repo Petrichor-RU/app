@@ -125,7 +125,7 @@ class RecommendationEngineTest {
 
     @Test
     fun `ideal warmth interpolates between perfect verdicts`() {
-        // wool jacket warmth = 1.0; two jackets at 10C (warmth 2), four at 20C (warmth 4) -> 3 at 15C
+        // wool jacket warmth = 1.0; two jackets (warmth 2), four jackets (warmth 4) -> interpolated 3
         val e1 =
             withPieces(
                 entry(1, WarmthVerdict.PERFECT, tempC = 10.0, score = 5),
@@ -184,7 +184,7 @@ class RecommendationEngineTest {
 
     @Test
     fun `heuristic score is 5 at the ideal warmth and floors at 1`() {
-        // ideal at 15C with no verdicts is 3.0; build candidates with warmth 3.0 and 7.0
+        // ideal with no verdicts is 3.0; build candidates with warmth 3.0 and 7.0
         val exact =
             listOf(piece(1, jacketTypeId, Material.WOOL), piece(2, jacketTypeId, Material.WOOL), piece(3, jacketTypeId, Material.WOOL))
         val far = (1..7).map { piece(it.toLong(), jacketTypeId, Material.WOOL) }
@@ -278,19 +278,19 @@ class RecommendationEngineTest {
 
     @Test
     fun `types are only offered within their min and max offer temperatures`() {
-        val jacket = piece(1, jacketTypeId, Material.WOOL) // max 19C
-        val tee = piece(2, teeTypeId, Material.COTTON) // min 18C
-        val shorts = piece(3, shortsTypeId, Material.COTTON) // min 24C
+        val jacket = piece(1, jacketTypeId, Material.WOOL)
+        val tee = piece(2, teeTypeId, Material.COTTON)
+        val shorts = piece(3, shortsTypeId, Material.COTTON)
         val jeans = piece(4, jeansTypeId, Material.COTTON) // unbounded
         val pool = listOf(jacket, tee, shorts, jeans)
 
-        // Warm day (20C): the jacket (max 19C) and the shorts (min 24C) are not offered.
+        // Warm day: the jacket and the shorts are not offered.
         val warm = RecommendationEngine.recommendOutfits(input(pieces = pool, surveyedCount = 1, tempC = 20.0))
         val warmConstructed = warm.filter { it.loggedEntry == null }
         assertTrue(warmConstructed.isNotEmpty())
         assertTrue(warmConstructed.all { c -> c.pieces.none { it.id == 1L || it.id == 3L } })
 
-        // Cold day (10C): the tee (min 18C) and the shorts (min 24C) are not offered; the jacket is.
+        // Cold day: the tee and the shorts are not offered; the jacket is.
         val cold = RecommendationEngine.recommendOutfits(input(pieces = pool, surveyedCount = 1, tempC = 10.0))
         val coldConstructed = cold.filter { it.loggedEntry == null }
         assertTrue(coldConstructed.isNotEmpty())
@@ -329,7 +329,7 @@ class RecommendationEngineTest {
         val jacket2 = piece(2, jacketTypeId, Material.WOOL)
         val tee = piece(3, teeTypeId, Material.COTTON)
         val jeans = piece(4, jeansTypeId, Material.COTTON)
-        // Surveyed PERFECT at 10C with a heavy outfit; target day is 22C (e.g. Sevilla).
+        // Surveyed PERFECT with a heavy outfit on a cold day; target day is warm (e.g. Sevilla).
         val logged = withPieces(entry(1, WarmthVerdict.PERFECT, tempC = 10.0, score = 5), listOf(jacket1, jacket2, jeans))
         val result =
             RecommendationEngine.recommendOutfits(
@@ -343,7 +343,7 @@ class RecommendationEngineTest {
         // The top candidate is constructed and leads with the textual band, not the logged outfit.
         assertEquals(null, result.first().loggedEntry)
         assertEquals("T-shirt or shirt", result.first().generalSuggestion)
-        // The logged 10C outfit is still offered, but ranked below.
+        // The logged cold-day outfit is still offered, but ranked below.
         assertTrue(result.indexOfFirst { it.loggedEntry?.entry?.id == 1L } > 0)
     }
 
@@ -404,8 +404,8 @@ class RecommendationEngineTest {
 
     @Test
     fun `ideal warmth clamps at the perfect range ends when inside the surveyed range`() {
-        // PERFECT verdicts at 10C (warmth 2) and 12C (warmth 3); a TOO_WARM at 5C widens the
-        // surveyed range so 8C and 16C are inside it but outside the PERFECT range.
+        // PERFECT verdicts with warmth 2 and warmth 3; a TOO_WARM widens the
+        // surveyed range so the intermediate temperatures are inside it but outside the PERFECT range.
         val perfectAt10 =
             withPieces(
                 entry(1, WarmthVerdict.PERFECT, tempC = 10.0, score = 5),

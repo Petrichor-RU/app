@@ -67,7 +67,7 @@ class ShoppingContextTest {
 
     @Test
     fun `coldest forecast minimum wins over the current temperature band`() {
-        // Warm now (WARM), but a cold snap three days out (min 2°C → COLD) must win.
+        // Warm now (WARM), but a cold snap three days out must win and become COLD.
         val context =
             deriveShoppingContext(
                 snapshot(temperature = 26, forecast = listOf(day(20), day(15), day(2), day(18))),
@@ -102,7 +102,7 @@ class ShoppingContextTest {
 
     @Test
     fun `type amounts follow the weather and the type rows' offer bounds and wet flag`() {
-        // Warm and dry (25C): tees (min 18C) and shorts (min 24C) are in, jackets (max 14C) are out.
+        // Warm and dry: tees and shorts are in, jackets are out.
         val warm =
             ShoppingContext(
                 rainExpected = false,
@@ -115,7 +115,7 @@ class ShoppingContextTest {
         assertEquals(2, warmAmounts[TestClothingTypes.type("Shorts")])
         assertNull(warmAmounts[TestClothingTypes.type("Jackets")])
 
-        // Cold and dry (2C): outer layers are in, tees and shorts are out.
+        // Cold and dry: outer layers are in, tees and shorts are out.
         val cold =
             ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.COLD, temperatureC = 2, types = TestClothingTypes.types)
         val coldAmounts = cold.typeAmounts().toMap()
