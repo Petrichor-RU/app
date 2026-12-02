@@ -124,10 +124,12 @@ class ShoppingContextTest {
         assertNull(coldAmounts[TestClothingTypes.type("T-Shirts")])
         assertNull(coldAmounts[TestClothingTypes.type("Shorts")])
 
-        // Wet: only wet-suitable types are recommended — jackets even in warm weather.
+        // Wet: only wet-suitable types are recommended — rain gear even in warm weather.
         val wetWarm =
             ShoppingContext(rainExpected = true, temperatureBand = TemperatureBand.WARM, temperatureC = 25, types = TestClothingTypes.types)
-        assertEquals(listOf(TestClothingTypes.type("Jackets") to 2), wetWarm.typeAmounts())
+        val wetSuitable = TestClothingTypes.types.filter { it.suitableWhenWet }
+        assertTrue(wetSuitable.size > 1) // jackets, coats, rain boots, umbrellas
+        assertEquals(wetSuitable.map { it to it.recommendedCount }, wetWarm.typeAmounts())
 
         // No temperature known: the bounds do not apply, every type gets its base count.
         val unknown =

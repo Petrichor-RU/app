@@ -56,9 +56,10 @@ class WardrobeRepository(
 
     // The built-in seed is inserted on the first type-flow collection (idempotent via IGNORE,
     // supertypes first): the six supertype rows are the fixed built-in set, the type rows are
-    // the built-in types (further types may be inserted into the database later). On existing
-    // installs MIGRATION_2_3 already populated the same rows, so the seed is a no-op there and
-    // the row ids — and the clothing rows referencing them — stay valid.
+    // the built-in types (further types may be inserted into the database later). Rows that
+    // already exist (MIGRATION_2_3 on upgraded installs, or an earlier launch of this seed) are
+    // skipped, so their ids — and the clothing rows referencing them — stay valid, while
+    // built-in types added to the seed later are inserted on existing installs too.
     private var typesSeeded = false
 
     private val typeEntries: Flow<List<ClothingTypeWithSupertype>> =

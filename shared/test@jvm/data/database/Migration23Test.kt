@@ -72,6 +72,8 @@ class Migration23Test {
             val ties = types.single { it.name == "Ties" }
             assertEquals("ACCESSORIES", ties.supertype.name)
             assertTrue(ties.supertype.coveredZones.isEmpty())
+            // The mapped values mirror the seed rows, including Dresses' zero recommended count.
+            assertEquals(0, types.single { it.name == "Dresses" }.recommendedCount)
             // The clothing row survived with its typeId intact.
             val pieces = db.clothingDao().getAll().first()
             assertEquals(1, pieces.size)

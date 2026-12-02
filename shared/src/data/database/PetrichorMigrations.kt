@@ -14,7 +14,9 @@ import androidx.sqlite.SQLiteConnection
  * columns: warmth, the offer-temperature bounds, wet suitability and the recommended count.
  * Row ids are kept, so the `clothing.typeId` foreign key stays valid. The built-in types get
  * their values mapped by name (the only rows that can exist at version 2 apart from custom
- * ones); any other row gets neutral defaults.
+ * ones); any other row gets neutral defaults. Built-in types added to the seed later cannot be
+ * present in a version-2 database — the repository seed inserts them on first type-flow
+ * collection after the migration, so migrated and fresh installs end up with the same rows.
  */
 val MIGRATION_2_3 =
     object : Migration(2, 3) {
@@ -29,8 +31,10 @@ val MIGRATION_2_3 =
             connection.execSql(SEED_SUPERTYPES)
             connection.execSql(CREATE_TYPES_NEW)
             connection.execSql(INDEX_TYPES_SUPERTYPE_NAME)
-            // Values mirror BuiltInClothingTypes.types; CASE without ELSE yields NULL for the
-            // unbounded offer limits, and unknown (custom) rows fall back to neutral defaults.
+            // The CASE maps the twelve version-2 built-ins by name, with the same values the
+            // seed carries for those rows in BuiltInClothingTypes.types; CASE without ELSE
+            // yields NULL for the unbounded offer limits, and unknown (custom) rows fall back
+            // to neutral defaults.
             connection.execSql(COPY_TYPES_WITH_VALUES)
             connection.execSql("DROP TABLE `clothing_types`")
             connection.execSql("ALTER TABLE `clothing_types_new` RENAME TO `clothing_types`")
@@ -92,7 +96,8 @@ val MIGRATION_2_3 =
                 CASE `t`.`name` WHEN 'T-Shirts' THEN 18.0 WHEN 'Shorts' THEN 24.0 END,
                 CASE `t`.`name` WHEN 'Hoodies' THEN 19.0 WHEN 'Sweaters' THEN 19.0 WHEN 'Jackets' THEN 19.0 END,
                 CASE `t`.`name` WHEN 'Jackets' THEN 1 ELSE 0 END,
-                CASE `t`.`name` WHEN 'Sneakers' THEN 1 WHEN 'Caps' THEN 1 WHEN 'Ties' THEN 1 ELSE 2 END
+                CASE `t`.`name` WHEN 'Sneakers' THEN 1 WHEN 'Caps' THEN 1 WHEN 'Ties' THEN 1
+                    WHEN 'Dresses' THEN 0 ELSE 2 END
             FROM `clothing_types` `t`
             JOIN `clothing_supertypes` `s` ON `s`.`name` = `t`.`supertype`
             """.trimIndent()

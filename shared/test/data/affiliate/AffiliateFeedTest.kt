@@ -170,8 +170,8 @@ class AffiliateFeedTest {
                     forecast = listOf(ForecastDay("2026-11-25", min = 1, max = 6, icon = "10d", conditionId = 500)),
                 )
             feed.fetch(mumbai, weather)
-            // COLD (effective 1C) + rain: only wet-suitable types are shopped for — jackets.
-            assertEquals(listOf("Jackets"), seenTypes)
+            // COLD (effective 1C) + rain: only wet-suitable types are shopped for — the rain gear.
+            assertEquals(TestClothingTypes.types.filter { it.suitableWhenWet }.map { it.name }, seenTypes)
         }
 
     @Test
