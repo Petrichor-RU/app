@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.affiliate
 
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.test.runTest
 import nl.petrichor.app.data.affiliate.adapters.STATIC_ENTRIES
 import nl.petrichor.app.data.affiliate.adapters.StaticAffiliateAdapter
@@ -60,6 +61,9 @@ class StaticAffiliateAdapterTest {
     )
 
     private val amsterdam = Place("Amsterdam", Coordinates(52.3, 4.9), countryCode = "NL")
+
+    /** Collects the feed's streamed emissions and returns the final, complete one. */
+    private suspend fun AffiliateFeed.fetchAll(place: Place?) = fetch(place, null).last()
 
     // --- the shipped hand-picked entry ---
 
@@ -176,7 +180,7 @@ class StaticAffiliateAdapterTest {
                     maxItems = 2,
                 )
             // Pool = the static pick + the two scraped items; the shuffled pick is any 2 of them.
-            val urls = feed.fetch(amsterdam, null).map { it.url }
+            val urls = feed.fetchAll(amsterdam).map { it.url }
             assertEquals(2, urls.size)
             assertTrue(urls.all { it in listOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1", "https://www.flipkart.com/s2") })
         }
@@ -197,7 +201,7 @@ class StaticAffiliateAdapterTest {
                     countryCode = "IN",
                     maxItems = 1,
                 )
-            val urls = feed.fetch(amsterdam, null).map { it.url }
+            val urls = feed.fetchAll(amsterdam).map { it.url }
             assertEquals(1, urls.size)
             assertTrue(urls.single() in listOf("https://sovrn.co/6d09ikj", "https://www.flipkart.com/s1"))
         }
@@ -214,7 +218,7 @@ class StaticAffiliateAdapterTest {
                         ),
                     countryCode = "IN",
                 )
-            assertEquals(listOf("https://sovrn.co/6d09ikj"), feed.fetch(amsterdam, null).map { it.url })
+            assertEquals(listOf("https://sovrn.co/6d09ikj"), feed.fetchAll(amsterdam).map { it.url })
         }
 
     @Test
@@ -234,7 +238,7 @@ class StaticAffiliateAdapterTest {
                             ),
                         countryCode = country,
                     )
-                val items = feed.fetch(amsterdam, null)
+                val items = feed.fetchAll(amsterdam)
                 // Flipkart only runs for IN; the shown items are a random pick from the pool.
                 val expected =
                     if (country == "IN") {
@@ -263,7 +267,7 @@ class StaticAffiliateAdapterTest {
                         ),
                     countryCode = null,
                 )
-            assertEquals(listOf("https://sovrn.co/6d09ikj"), feed.fetch(amsterdam, null).map { it.url })
+            assertEquals(listOf("https://sovrn.co/6d09ikj"), feed.fetchAll(amsterdam).map { it.url })
             assertFalse(scrapedCalled)
         }
 
@@ -279,7 +283,7 @@ class StaticAffiliateAdapterTest {
                         ),
                     countryCode = "IN",
                 )
-            val items = feed.fetch(amsterdam, null)
+            val items = feed.fetchAll(amsterdam)
             assertEquals(1, items.size)
             assertEquals(AffiliateStore.HM, items.single().store)
         }
@@ -319,7 +323,7 @@ class StaticAffiliateAdapterTest {
                 )
             for ((country, expected) in expectedByCountry) {
                 val feed = feed(staticAdapters(entries, types = { TestClothingTypes.types }), country)
-                assertEquals(expected, feed.fetch(amsterdam, null).map { it.url }.toSet(), "country=$country")
+                assertEquals(expected, feed.fetchAll(amsterdam).map { it.url }.toSet(), "country=$country")
             }
         }
 }

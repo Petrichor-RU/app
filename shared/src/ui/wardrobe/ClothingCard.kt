@@ -49,7 +49,10 @@ fun ClothingCard(
                 .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
             val painter =
                 if (clothing.imagePath.isNotEmpty()) {
                     loadImagePainter(clothing.imagePath)

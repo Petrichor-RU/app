@@ -132,7 +132,9 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     LaunchedEffect(affiliateFeed, weatherState.place, weatherState.weather) {
         val weather = weatherState.weather
         if (!inspection && weather != null) {
-            affiliateFeed.fetch(weatherState.place, weather)
+            // Collect the whole stream so every store finishes and the final merged adverts
+            // land in the feed cache; the wardrobe's own refresh then hits the cache.
+            affiliateFeed.fetch(weatherState.place, weather).collect { /* pre-warm only; emissions discarded */ }
         }
     }
 

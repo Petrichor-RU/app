@@ -241,12 +241,5 @@ object BuiltInClothingTypes {
                 minOfferTempC = 18.0,
                 recommendedCount = 1,
             ),
-            ClothingType(
-                name = "Umbrellas",
-                supertypeId = supertypeId("ACCESSORIES"),
-                warmth = 0.0,
-                suitableWhenWet = true,
-                recommendedCount = 2,
-            ),
         )
 }

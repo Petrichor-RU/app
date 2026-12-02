@@ -1,6 +1,8 @@
 package nl.petrichor.app.ui.icons
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -9,7 +11,9 @@ import dev.catbit.material_symbols.MaterialSymbols
 
 /**
  * The placeholder shown where a photo would be: an image glyph standing in for a
- * missing clothing photo, outfit selfie, and so on. [size] scales the glyph itself;
+ * missing clothing photo, outfit selfie, and so on. The glyph is always centred within
+ * the space [modifier] gives it — [MaterialSymbol] is a Text, which would otherwise draw
+ * the glyph at the top-left corner of its layout box. [size] scales the glyph itself;
  * use [modifier] for layout sizing (for example fillMaxSize). Like every
  * [MaterialSymbol], call inside the app-wide MaterialSymbolsRenderingScope.
  */
@@ -19,10 +23,14 @@ fun PhotoPlaceholderIcon(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
 ) {
-    MaterialSymbol(
-        iconName = MaterialSymbols.IMAGE,
-        contentDescription = contentDescription,
+    Box(
         modifier = modifier,
-        size = size,
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        MaterialSymbol(
+            iconName = MaterialSymbols.IMAGE,
+            contentDescription = contentDescription,
+            size = size,
+        )
+    }
 }

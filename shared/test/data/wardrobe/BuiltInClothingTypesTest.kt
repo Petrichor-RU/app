@@ -73,7 +73,6 @@ class BuiltInClothingTypesTest {
         assertTrue(type("Jackets").suitableWhenWet)
         assertTrue(type("Coats").suitableWhenWet)
         assertTrue(type("Rain Boots").suitableWhenWet)
-        assertTrue(type("Umbrellas").suitableWhenWet)
         // Rain gear is the only wet-suitable kind: summer-only types are never offered in the rain.
         assertTrue(BuiltInClothingTypes.types.filter { it.minOfferTempC != null }.none { it.suitableWhenWet })
     }

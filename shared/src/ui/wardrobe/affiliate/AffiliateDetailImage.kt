@@ -12,9 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.affiliate.AffiliateItem
+import nl.petrichor.app.ui.icons.ProductPlaceholderIcon
 
 /** Photo card for the product, or a placeholder icon when it has no (loadable) image. */
 @Composable
@@ -39,8 +38,7 @@ internal fun AffiliateDetailImage(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.SHOPPING_BAG,
+                ProductPlaceholderIcon(
                     contentDescription = "Product image",
                     modifier = Modifier.size(64.dp),
                 )

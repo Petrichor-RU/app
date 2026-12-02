@@ -128,7 +128,7 @@ class ShoppingContextTest {
         val wetWarm =
             ShoppingContext(rainExpected = true, temperatureBand = TemperatureBand.WARM, temperatureC = 25, types = TestClothingTypes.types)
         val wetSuitable = TestClothingTypes.types.filter { it.suitableWhenWet }
-        assertTrue(wetSuitable.size > 1) // jackets, coats, rain boots, umbrellas
+        assertTrue(wetSuitable.size > 1) // jackets, coats, rain boots
         assertEquals(wetSuitable.map { it to it.recommendedCount }, wetWarm.typeAmounts())
 
         // No temperature known: the bounds do not apply, every type gets its base count.

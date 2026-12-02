@@ -30,8 +30,10 @@ class AffiliateViewModel(
      * Refresh for [place]/[weather]; cancels any in-flight refresh. Never throws to the UI.
      * [place] is the selected location (drives store selection via the user's real country,
      * falling back to [place]); [weather] is that location's snapshot (drives the queries).
-     * The feed caches adverts per place+country for about an hour; on a cache miss the stale
-     * items are cleared immediately and shown again only once the fresh fetch completes.
+     * The feed streams per store: the static picks arrive first and each network store's items
+     * are appended as they load, so [items] grows dynamically. The feed caches adverts per
+     * place+country for about an hour; on a cache miss the stale items are cleared immediately
+     * and the fresh ones stream in as the stores finish.
      */
     fun refresh(
         place: Place?,
@@ -40,7 +42,9 @@ class AffiliateViewModel(
         refreshJob?.cancel()
         refreshJob =
             viewModelScope.launch {
-                _items.value = feed.fetch(place, weather) { _items.value = emptyList() }
+                feed.fetch(place, weather) { _items.value = emptyList() }.collect { items ->
+                    _items.value = items
+                }
             }
     }
 }
