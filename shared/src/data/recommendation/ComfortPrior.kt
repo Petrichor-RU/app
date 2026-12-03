@@ -1,7 +1,7 @@
 package nl.petrichor.app.data.recommendation
 
 /**
- * Prior distribution centre for [ComfortModelTrainer] and [DecodedModel.fromPrior].
+ * Prior distribution centre for [ComfortModel.fit] and [FittedComfortModel.fromPrior].
  *
  * Bundles the reference [scaler] with the 10-element core weight vectors for both the 1–5
  * feeling rating target and the `-1 / 0 / +1` thermal sensation target so both targets
@@ -43,8 +43,9 @@ internal data class ComfortPrior(
 
 /**
  * Analytical, scale-calibrated baseline prior aligned with [WarmthEncoding]'s warmth range
- * (`0.16..2.60`). Both [ratingWeights] and [thermalWeights] agree on the same ideal warmth
- * line `W_ideal(T, rain) = 1.95 - 0.06 * T + 0.20 * isRainy`.
+ * (`0.04..2.60`, e.g. a linen T-shirt and linen shorts total `0.10`). Both [ratingWeights] and
+ * [thermalWeights] agree on the same ideal warmth line
+ * `W_ideal(T, rain) = 1.95 - 0.06 * T + 0.20 * isRainy`.
  */
 internal object DefaultComfortPrior {
     private const val IDEAL_INTERCEPT = 1.95

@@ -69,7 +69,7 @@ internal fun upperRole(
     }
 
 /**
- * Warmth encoding for pieces, zones and outfit feature vectors.
+ * Warmth encoding for pieces and coverage zones.
  *
  * All warmth weights below are tunable constants; they live in this one file on purpose.
  */
@@ -157,25 +157,4 @@ object WarmthEncoding {
             val type = typeById[piece.typeId]
             type != null && zone in zonesFor(type.supertype)
         }
-
-    /**
-     * Outfit feature vector used for training, prediction and the heuristic:
-     * x = [1.0, tempC, warmthUpper, warmthLower, warmthHead, warmthFeet, layerCountUpper, isRainy]
-     */
-    fun featureVector(
-        tempC: Double,
-        isRainy: Boolean,
-        pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
-    ): DoubleArray =
-        doubleArrayOf(
-            1.0,
-            tempC,
-            zoneWarmth(pieces, typeById, CoverageZone.UPPER),
-            zoneWarmth(pieces, typeById, CoverageZone.LOWER),
-            zoneWarmth(pieces, typeById, CoverageZone.HEAD),
-            zoneWarmth(pieces, typeById, CoverageZone.FEET),
-            layerCount(pieces, typeById, CoverageZone.UPPER).toDouble(),
-            if (isRainy) 1.0 else 0.0,
-        )
 }

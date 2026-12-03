@@ -86,18 +86,6 @@ class WarmthEncodingTest {
     }
 
     @Test
-    fun `feature vector has bias first and eight features`() {
-        val pieces = listOf(piece(1, teeTypeId, Material.COTTON), piece(3, jeansTypeId, Material.COTTON))
-        val features = WarmthEncoding.featureVector(15.0, true, pieces, typeById)
-        assertEquals(8, features.size)
-        assertEquals(1.0, features[0], 1e-9)
-        assertEquals(15.0, features[1], 1e-9)
-        assertEquals(0.18, features[2], 1e-9) // upper warmth
-        assertEquals(0.36, features[3], 1e-9) // lower warmth
-        assertEquals(1.0, features[7], 1e-9) // rainy
-    }
-
-    @Test
     fun `group zones and labels follow the fixed display order`() {
         assertEquals(CoverageZone.FULL_BODY, BuiltInClothingTypes.supertypes.single { it.name == "FULL_BODY" }.groupZone)
         assertEquals(CoverageZone.ACCESSORIES, BuiltInClothingTypes.supertypes.single { it.name == "ACCESSORIES" }.groupZone)

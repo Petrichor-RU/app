@@ -131,3 +131,11 @@ val MIGRATION_3_4 =
                 lower(replace(CASE WHEN `name` LIKE '%s' THEN substr(`name`, 1, length(`name`) - 1) ELSE `name` END, '-', ' '))
             """.trimIndent()
     }
+
+/** Version 4 → 5 removes the unused persisted recommendation model. */
+val MIGRATION_4_5 =
+    object : Migration(4, 5) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSql("DROP TABLE IF EXISTS model_state")
+        }
+    }

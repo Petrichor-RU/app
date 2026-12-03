@@ -2,11 +2,8 @@ package nl.petrichor.app.data.outfit
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.FakeClothingDao
-import nl.petrichor.app.data.wardrobe.Material
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -33,6 +30,9 @@ class WeatherBackfillTest {
         id: Long,
         date: LocalDate,
         temperatureC: Double? = null,
+        feelsLikeC: Double? = null,
+        minTempC: Double? = temperatureC,
+        maxTempC: Double? = temperatureC,
         surveyScore: Int? = null,
         pieces: List<ClothingPiece> = emptyList(),
     ) = OutfitEntryWithPieces(
@@ -42,9 +42,9 @@ class WeatherBackfillTest {
             photoPath = null,
             notes = null,
             temperatureC = temperatureC,
-            feelsLikeC = null,
-            minTempC = temperatureC,
-            maxTempC = temperatureC,
+            feelsLikeC = feelsLikeC,
+            minTempC = minTempC,
+            maxTempC = maxTempC,
             weatherDescription = null,
             weatherIcon = null,
             isRainy = false,
@@ -54,17 +54,6 @@ class WeatherBackfillTest {
         ),
         pieces,
     )
-
-    private fun piece(id: Long) =
-        ClothingPiece(
-            id = id,
-            name = "Piece $id",
-            typeId = 1L,
-            material = Material.UNKNOWN,
-            notes = null,
-            imagePath = "",
-            thumbnailPath = "",
-        )
 
     private fun FakeOutfitDao.entry(id: Long): OutfitEntry = entries.value.single { it.entry.id == id }.entry
 
@@ -77,17 +66,24 @@ class WeatherBackfillTest {
                     entry(id = 1, date = today),
                     entry(id = 2, date = today, temperatureC = 14.0),
                     entry(id = 3, date = yesterday),
+                    entry(id = 4, date = today, feelsLikeC = 11.0),
+                    entry(id = 5, date = today, maxTempC = 16.0),
                 )
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
             val filled = repository.backfillWeather(today, todaysWeather)
 
             assertEquals(1, filled)
             assertEquals(9.0, dao.entry(1).temperatureC)
+            assertEquals(6.0, dao.entry(1).feelsLikeC)
             assertTrue(dao.entry(1).isRainy)
-            // Existing weather is never overwritten, and other days are left alone.
+            // Existing weather (including feelsLike-only and maxTemp-only) is never overwritten, and other days are left alone.
             assertEquals(14.0, dao.entry(2).temperatureC)
             assertNull(dao.entry(3).temperatureC)
+            assertEquals(11.0, dao.entry(4).feelsLikeC)
+            assertNull(dao.entry(4).temperatureC)
+            assertEquals(16.0, dao.entry(5).maxTempC)
+            assertNull(dao.entry(5).temperatureC)
         }
 
     @Test
@@ -95,25 +91,9 @@ class WeatherBackfillTest {
         runTest {
             val dao = FakeOutfitDao()
             dao.entries.value = listOf(entry(id = 1, date = today))
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
             assertEquals(0, repository.backfillWeather(today, noWeather))
             assertTrue(dao.updatedEntries.isEmpty())
-        }
-
-    @Test
-    fun `filling in a surveyed entry retrains the model with it`() =
-        runTest {
-            val dao = FakeOutfitDao()
-            dao.entries.value = listOf(entry(id = 1, date = today, surveyScore = 4, pieces = listOf(piece(1L))))
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
-
-            repository.backfillWeather(today, todaysWeather)
-            // The retrain runs in the test scope; drain it until the model row appears.
-            while (dao.modelStates.isEmpty()) {
-                yield()
-            }
-
-            assertEquals(1, dao.modelStates.last().sampleCount)
         }
 }

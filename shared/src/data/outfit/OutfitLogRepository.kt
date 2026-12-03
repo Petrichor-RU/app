@@ -1,9 +1,7 @@
 package nl.petrichor.app.data.outfit
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,73 +11,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import nl.petrichor.app.data.database.defaultClothingDao
 import nl.petrichor.app.data.database.defaultOutfitDao
 import nl.petrichor.app.data.media.MediaStorage
-import nl.petrichor.app.data.recommendation.RecommendationTrainingCoordinator
-import nl.petrichor.app.data.wardrobe.ClothingDao
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import kotlin.time.Clock
-
-/**
- * Application-level scope for background model retraining, owned by the repository layer
- * (consistent with the project's no-DI style).
- */
-internal val outfitAppScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-/**
- * Application-level singleton coordinator shared by all production [OutfitLogRepository] instances
- * created via the no-arg constructor so concurrent retrains across screens coalesce cleanly.
- */
-internal object SharedTrainingCoordinator {
-    val instance: RecommendationTrainingCoordinator by lazy {
-        RecommendationTrainingCoordinator(
-            outfitDao = defaultOutfitDao(),
-            clothingDao = defaultClothingDao(),
-            ioDispatcher = Dispatchers.Default,
-            appScope = outfitAppScope,
-        )
-    }
-}
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /**
  * Repository for the outfit journal. Business boundary around [OutfitDao]:
- * stamps creation timestamps, computes laundry-until values, persists entries and piece links
- * in a transaction, and triggers background model retraining after survey changes.
+ * stamps creation timestamps, computes laundry-until values, and persists entries and piece links
+ * in a transaction.
  */
-@Suppress("TooManyFunctions") // repository business boundary around the DAOs
+@Suppress("TooManyFunctions") // repository business boundary around the DAO
 class OutfitLogRepository(
-    private val outfitDao: OutfitDao,
-    private val clothingDao: ClothingDao = defaultClothingDao(),
+    private val outfitDao: OutfitDao = defaultOutfitDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val imageDeleter: suspend (String) -> Unit = { path -> MediaStorage.deleteImage(path) },
-    appScope: CoroutineScope = outfitAppScope,
-    internal val trainingCoordinator: RecommendationTrainingCoordinator =
-        RecommendationTrainingCoordinator(
-            outfitDao = outfitDao,
-            clothingDao = clothingDao,
-            ioDispatcher = ioDispatcher,
-            appScope = appScope,
-        ),
 ) {
-    /** Production constructor sharing the application-level [SharedTrainingCoordinator.instance]. */
-    constructor() : this(
-        outfitDao = defaultOutfitDao(),
-        clothingDao = defaultClothingDao(),
-        ioDispatcher = Dispatchers.Default,
-        imageDeleter = { path -> MediaStorage.deleteImage(path) },
-        appScope = outfitAppScope,
-        trainingCoordinator = SharedTrainingCoordinator.instance,
-    )
-
     val entries: Flow<List<OutfitEntryWithPieces>> = outfitDao.getAll()
-
-    val surveyedCount: Flow<Int> = outfitDao.countSurveyed()
-
-    /** Trained warmth-model state (null until the first retrain); drives MODEL-mode recommendations. */
-    val modelState: Flow<ModelState?> = outfitDao.observeModelState()
 
     private val _laundryVersion = MutableStateFlow(0)
 
@@ -106,15 +56,11 @@ class OutfitLogRepository(
         entry: OutfitEntry,
         pieces: List<ClothingPiece>,
     ) = withContext(ioDispatcher) {
-        val previous = outfitDao.getById(entry.id)?.entry
         outfitDao.updateEntry(entry)
         outfitDao.clearEntryPieces(entry.id)
         outfitDao.insertEntryPieces(
             pieces.mapIndexed { index, piece -> OutfitEntryPiece(entryId = entry.id, pieceId = piece.id, orderIndex = index) },
         )
-        if (entry.surveyFeelingScore != null || previous?.surveyFeelingScore != null) {
-            trainingCoordinator.notifyDataChanged()
-        }
     }
 
     suspend fun saveSurvey(
@@ -123,7 +69,6 @@ class OutfitLogRepository(
         verdict: WarmthVerdict,
     ) = withContext(ioDispatcher) {
         outfitDao.setSurvey(entryId, score, verdict, Clock.System.now().toEpochMilliseconds())
-        trainingCoordinator.notifyDataChanged()
     }
 
     suspend fun markOutfitLaundry(
@@ -145,14 +90,12 @@ class OutfitLogRepository(
         withContext(ioDispatcher) {
             outfitDao.deleteEntry(entry)
             entry.photoPath?.let { imageDeleter(it) }
-            trainingCoordinator.notifyDataChanged() // deleting an entry shrinks the training data
         }
 
     /**
      * Fills in [snapshot] on [date]'s entries that were saved without weather (logged offline or
      * before the weather had loaded). Entries that already have weather are never touched, and an
-     * empty snapshot changes nothing. Retrains when a filled-in entry was already surveyed, since
-     * it has just become usable training data.
+     * empty snapshot changes nothing.
      *
      * @return the number of entries filled in.
      */
@@ -164,7 +107,6 @@ class OutfitLogRepository(
             if (!snapshot.hasTemperature) return@withContext 0
             val missing = outfitDao.getWithoutWeatherForDate(date)
             missing.forEach { outfitDao.updateEntry(it.withWeather(snapshot)) }
-            if (missing.any { it.surveyFeelingScore != null }) trainingCoordinator.notifyDataChanged()
             missing.size
         }
 
@@ -181,14 +123,6 @@ class OutfitLogRepository(
         withContext(ioDispatcher) {
             outfitDao.getById(id)
         }
-
-    /**
-     * Retrains lazily at app start when the stored model is older than the newest survey.
-     * Call once from the app shell.
-     */
-    fun ensureModelFresh() {
-        trainingCoordinator.ensureModelFresh()
-    }
 
     companion object {
         fun laundryUntilEpochMs(

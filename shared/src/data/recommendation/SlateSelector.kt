@@ -14,6 +14,11 @@ private sealed interface CandidateDedupKey {
         val sortedPieceIds: List<Long>,
     ) : CandidateDedupKey
 
+    data class PartialSuggestion(
+        val sortedPieceIds: List<Long>,
+        val text: String,
+    ) : CandidateDedupKey
+
     data class SelfieOnly(
         val entryId: Long,
     ) : CandidateDedupKey
@@ -109,7 +114,7 @@ internal object SlateSelector {
     ): EvaluatedCandidate {
         val distinctCorePool = remaining.filter { isDistinctCore(it, usedCores, context.typeById) }
         val safePool =
-            if (distinctCorePool.isEmpty() || context.mode == RecommendationMode.FALLBACK) {
+            if (distinctCorePool.isEmpty() || context.input.tempC == null) {
                 emptyList()
             } else {
                 distinctCorePool.filter { isThermallySafeForSlot3(it, slot1.score) }
@@ -159,12 +164,31 @@ internal object SlateSelector {
     private fun hasNovelPiece(
         candidate: OutfitCandidate,
         loggedPieceIds: Set<Long>,
-    ): Boolean = candidate.pieces.any { it.id !in loggedPieceIds }
+    ): Boolean = candidate.pieces.any { it.id >= 0L && it.id !in loggedPieceIds }
 
     private fun dedupKey(candidate: OutfitCandidate): CandidateDedupKey =
         when {
-            candidate.pieces.isNotEmpty() -> CandidateDedupKey.PieceSet(candidate.pieces.map { it.id }.sorted())
-            candidate.loggedEntry != null -> CandidateDedupKey.SelfieOnly(candidate.loggedEntry.entry.id)
-            else -> CandidateDedupKey.SuggestionOnly(candidate.generalSuggestion)
+            candidate.generalSuggestion != null && candidate.pieces.isNotEmpty() -> {
+                CandidateDedupKey.PartialSuggestion(
+                    sortedPieceIds = candidate.pieces.map { it.id }.sorted(),
+                    text = candidate.generalSuggestion,
+                )
+            }
+
+            candidate.generalSuggestion != null -> {
+                CandidateDedupKey.SuggestionOnly(candidate.generalSuggestion)
+            }
+
+            candidate.pieces.isNotEmpty() -> {
+                CandidateDedupKey.PieceSet(candidate.pieces.map { it.id }.sorted())
+            }
+
+            candidate.loggedEntry != null -> {
+                CandidateDedupKey.SelfieOnly(candidate.loggedEntry.entry.id)
+            }
+
+            else -> {
+                CandidateDedupKey.SuggestionOnly(null)
+            }
         }
 }

@@ -2,10 +2,8 @@ package nl.petrichor.app.data.outfit
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.FakeClothingDao
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
@@ -13,7 +11,6 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -23,7 +20,7 @@ class OutfitLogRepositoryTest {
     fun `logging an outfit stamps createdAt and links pieces in order`() =
         runTest {
             val dao = FakeOutfitDao()
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
             val pieces = listOf(piece(10L), piece(20L), piece(30L))
 
             val id = repository.logOutfit(entry(createdAtEpochMs = 0L), pieces)
@@ -43,7 +40,7 @@ class OutfitLogRepositoryTest {
     fun `logging an outfit preserves an existing createdAt timestamp`() =
         runTest {
             val dao = FakeOutfitDao()
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
             repository.logOutfit(entry(createdAtEpochMs = 42L), emptyList())
 
@@ -51,7 +48,7 @@ class OutfitLogRepositoryTest {
         }
 
     @Test
-    fun `saving a survey updates the entry and triggers a retrain`() =
+    fun `saving a survey updates the entry`() =
         runTest {
             val dao = FakeOutfitDao()
             val linkedPiece = piece(1L)
@@ -67,42 +64,22 @@ class OutfitLogRepositoryTest {
                     ),
                 )
             dao.links += OutfitEntryPiece(entryId = 5L, pieceId = 1L)
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
             repository.saveSurvey(5L, 4, WarmthVerdict.PERFECT)
-            // The retrain runs in the test scope; drain it until the model row appears.
-            while (dao.modelStates.isEmpty()) {
-                yield()
-            }
 
             val survey = dao.surveys.single()
             assertEquals(5L, survey.first)
             assertEquals(4, survey.second)
             assertEquals(WarmthVerdict.PERFECT, survey.third)
-            // retrain ran in the background scope and persisted a model state row
-            val model = dao.modelStates.lastOrNull()
-            assertNotNull(model)
-            assertEquals(1, model.sampleCount)
         }
 
     @Test
-    fun `selfie-only surveyed entry does not train garment model`() =
+    fun `updating an outfit replaces entry fields and piece links`() =
         runTest {
             val dao = FakeOutfitDao()
-            dao.entries.value = listOf(entryWithSurvey(id = 6L, score = null, minTempC = 10.0, maxTempC = 20.0, temperatureC = 15.0))
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
-
-            repository.saveSurvey(6L, 5, WarmthVerdict.PERFECT)
-            repeat(5) { yield() }
-
-            assertNull(dao.modelStates.lastOrNull())
-        }
-
-    @Test
-    fun `updating a surveyed entry triggers retraining`() =
-        runTest {
-            val dao = FakeOutfitDao()
-            val linkedPiece = piece(1L)
+            val firstPiece = piece(1L)
+            val secondPiece = piece(2L)
             val initial =
                 entryWithSurvey(
                     id = 7L,
@@ -110,30 +87,25 @@ class OutfitLogRepositoryTest {
                     minTempC = 10.0,
                     maxTempC = 20.0,
                     temperatureC = 15.0,
-                    pieces = listOf(linkedPiece),
+                    pieces = listOf(firstPiece),
                 )
             dao.entries.value = listOf(initial)
             dao.links += OutfitEntryPiece(entryId = 7L, pieceId = 1L)
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
-            repository.updateOutfit(initial.entry.copy(surveyFeelingScore = 5), listOf(linkedPiece))
-            while (dao.modelStates.isEmpty()) {
-                yield()
-            }
+            repository.updateOutfit(initial.entry.copy(surveyFeelingScore = 5), listOf(secondPiece))
 
-            val model = dao.modelStates.lastOrNull()
-            assertNotNull(model)
-            assertEquals(1, model.sampleCount)
+            assertEquals(5, dao.updatedEntries.single().surveyFeelingScore)
+            assertEquals(listOf(7L), dao.clearedPieceLinks)
+            assertEquals(listOf(2L), dao.links.filter { it.entryId == 7L }.map { it.pieceId })
         }
 
     @Test
     fun `marking laundry computes until as now plus days`() =
         runTest {
             val dao = FakeOutfitDao()
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
-            // Bracket the call with clock reads: the repository reads the clock itself, so an
-            // exact equality against a second read flakes whenever a millisecond ticks between them.
             val twoDaysMs = 2L * 24 * 60 * 60 * 1000
             val before = Clock.System.now().toEpochMilliseconds()
             repository.markOutfitLaundry(3L, 2)
@@ -149,7 +121,7 @@ class OutfitLogRepositoryTest {
     fun `clearing laundry resets the until time and bumps the laundry version`() =
         runTest {
             val dao = FakeOutfitDao()
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
             repository.clearOutfitLaundry(3L)
 
@@ -168,7 +140,7 @@ class OutfitLogRepositoryTest {
                 )
             dao.entries.value = listOf(withPhoto)
             val deletedImages = mutableListOf<String>()
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = { deletedImages += it })
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = { deletedImages += it })
 
             repository.deleteEntry(withPhoto.entry)
 
@@ -189,7 +161,7 @@ class OutfitLogRepositoryTest {
                     entryWithSurvey(id = 3L, score = null, createdAt = 300L, date = today),
                     entryWithSurvey(id = 4L, score = null, createdAt = 400L, date = LocalDate(2026, 11, 11)),
                 )
-            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
+            val repository = OutfitLogRepository(dao, Dispatchers.Unconfined, imageDeleter = {})
 
             val target = repository.mostRecentUnsurveyedForDate(today)
 
@@ -238,11 +210,41 @@ class OutfitLogRepositoryTest {
         val snapshot = buildEntryWeatherSnapshot(weather, past, today)
 
         assertNull(snapshot.temperatureC)
+        assertNull(snapshot.feelsLikeC)
         assertNull(snapshot.minTempC)
         assertNull(snapshot.maxTempC)
         assertNull(snapshot.weatherDescription)
         assertNull(snapshot.weatherIcon)
         assertFalse(snapshot.isRainy)
+    }
+
+    @Test
+    fun `feelsLikeC or maxTempC alone counts as temperature for EntryWeatherSnapshot and OutfitEntry`() {
+        val feelsOnlySnapshot =
+            EntryWeatherSnapshot(
+                temperatureC = null,
+                feelsLikeC = 11.5,
+                minTempC = null,
+                maxTempC = null,
+                weatherDescription = null,
+                weatherIcon = null,
+                isRainy = false,
+            )
+        val maxOnlySnapshot =
+            EntryWeatherSnapshot(
+                temperatureC = null,
+                feelsLikeC = null,
+                minTempC = null,
+                maxTempC = 19.0,
+                weatherDescription = null,
+                weatherIcon = null,
+                isRainy = false,
+            )
+        assertTrue(feelsOnlySnapshot.hasTemperature)
+        assertTrue(maxOnlySnapshot.hasTemperature)
+        assertTrue(entry(createdAtEpochMs = 1L).copy(feelsLikeC = 11.5).hasWeather)
+        assertTrue(entry(createdAtEpochMs = 1L).copy(maxTempC = 19.0).hasWeather)
+        assertFalse(entry(createdAtEpochMs = 1L).hasWeather)
     }
 
     private fun entry(createdAtEpochMs: Long) =
