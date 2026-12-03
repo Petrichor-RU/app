@@ -4,7 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
+import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.FakeClothingDao
+import nl.petrichor.app.data.wardrobe.Material
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -32,6 +34,7 @@ class WeatherBackfillTest {
         date: LocalDate,
         temperatureC: Double? = null,
         surveyScore: Int? = null,
+        pieces: List<ClothingPiece> = emptyList(),
     ) = OutfitEntryWithPieces(
         OutfitEntry(
             id = id,
@@ -49,8 +52,19 @@ class WeatherBackfillTest {
             surveyWarmthVerdict = surveyScore?.let { WarmthVerdict.PERFECT },
             surveyedAtEpochMs = surveyScore?.let { 1L },
         ),
-        emptyList(),
+        pieces,
     )
+
+    private fun piece(id: Long) =
+        ClothingPiece(
+            id = id,
+            name = "Piece $id",
+            typeId = 1L,
+            material = Material.UNKNOWN,
+            notes = null,
+            imagePath = "",
+            thumbnailPath = "",
+        )
 
     private fun FakeOutfitDao.entry(id: Long): OutfitEntry = entries.value.single { it.entry.id == id }.entry
 
@@ -91,7 +105,7 @@ class WeatherBackfillTest {
     fun `filling in a surveyed entry retrains the model with it`() =
         runTest {
             val dao = FakeOutfitDao()
-            dao.entries.value = listOf(entry(id = 1, date = today, surveyScore = 4))
+            dao.entries.value = listOf(entry(id = 1, date = today, surveyScore = 4, pieces = listOf(piece(1L))))
             val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
 
             repository.backfillWeather(today, todaysWeather)

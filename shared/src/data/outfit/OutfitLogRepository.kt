@@ -8,19 +8,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import kotlinx.serialization.json.Json
 import nl.petrichor.app.data.database.defaultClothingDao
 import nl.petrichor.app.data.database.defaultOutfitDao
 import nl.petrichor.app.data.media.MediaStorage
-import nl.petrichor.app.data.recommendation.LinearRegression
-import nl.petrichor.app.data.recommendation.WarmthEncoding
+import nl.petrichor.app.data.recommendation.RecommendationTrainingCoordinator
 import nl.petrichor.app.data.wardrobe.ClothingDao
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import kotlin.time.Clock
@@ -31,6 +27,21 @@ import kotlin.time.Clock
  */
 internal val outfitAppScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+/**
+ * Application-level singleton coordinator shared by all production [OutfitLogRepository] instances
+ * created via the no-arg constructor so concurrent retrains across screens coalesce cleanly.
+ */
+internal object SharedTrainingCoordinator {
+    val instance: RecommendationTrainingCoordinator by lazy {
+        RecommendationTrainingCoordinator(
+            outfitDao = defaultOutfitDao(),
+            clothingDao = defaultClothingDao(),
+            ioDispatcher = Dispatchers.Default,
+            appScope = outfitAppScope,
+        )
+    }
+}
+
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /**
@@ -40,12 +51,29 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
  */
 @Suppress("TooManyFunctions") // repository business boundary around the DAOs
 class OutfitLogRepository(
-    private val outfitDao: OutfitDao = defaultOutfitDao(),
+    private val outfitDao: OutfitDao,
     private val clothingDao: ClothingDao = defaultClothingDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val imageDeleter: suspend (String) -> Unit = { path -> MediaStorage.deleteImage(path) },
-    private val appScope: CoroutineScope = outfitAppScope,
+    appScope: CoroutineScope = outfitAppScope,
+    internal val trainingCoordinator: RecommendationTrainingCoordinator =
+        RecommendationTrainingCoordinator(
+            outfitDao = outfitDao,
+            clothingDao = clothingDao,
+            ioDispatcher = ioDispatcher,
+            appScope = appScope,
+        ),
 ) {
+    /** Production constructor sharing the application-level [SharedTrainingCoordinator.instance]. */
+    constructor() : this(
+        outfitDao = defaultOutfitDao(),
+        clothingDao = defaultClothingDao(),
+        ioDispatcher = Dispatchers.Default,
+        imageDeleter = { path -> MediaStorage.deleteImage(path) },
+        appScope = outfitAppScope,
+        trainingCoordinator = SharedTrainingCoordinator.instance,
+    )
+
     val entries: Flow<List<OutfitEntryWithPieces>> = outfitDao.getAll()
 
     val surveyedCount: Flow<Int> = outfitDao.countSurveyed()
@@ -78,11 +106,15 @@ class OutfitLogRepository(
         entry: OutfitEntry,
         pieces: List<ClothingPiece>,
     ) = withContext(ioDispatcher) {
+        val previous = outfitDao.getById(entry.id)?.entry
         outfitDao.updateEntry(entry)
         outfitDao.clearEntryPieces(entry.id)
         outfitDao.insertEntryPieces(
             pieces.mapIndexed { index, piece -> OutfitEntryPiece(entryId = entry.id, pieceId = piece.id, orderIndex = index) },
         )
+        if (entry.surveyFeelingScore != null || previous?.surveyFeelingScore != null) {
+            trainingCoordinator.notifyDataChanged()
+        }
     }
 
     suspend fun saveSurvey(
@@ -91,7 +123,7 @@ class OutfitLogRepository(
         verdict: WarmthVerdict,
     ) = withContext(ioDispatcher) {
         outfitDao.setSurvey(entryId, score, verdict, Clock.System.now().toEpochMilliseconds())
-        scheduleRetrain()
+        trainingCoordinator.notifyDataChanged()
     }
 
     suspend fun markOutfitLaundry(
@@ -113,7 +145,7 @@ class OutfitLogRepository(
         withContext(ioDispatcher) {
             outfitDao.deleteEntry(entry)
             entry.photoPath?.let { imageDeleter(it) }
-            scheduleRetrain() // deleting an entry shrinks the training data
+            trainingCoordinator.notifyDataChanged() // deleting an entry shrinks the training data
         }
 
     /**
@@ -132,7 +164,7 @@ class OutfitLogRepository(
             if (!snapshot.hasTemperature) return@withContext 0
             val missing = outfitDao.getWithoutWeatherForDate(date)
             missing.forEach { outfitDao.updateEntry(it.withWeather(snapshot)) }
-            if (missing.any { it.surveyFeelingScore != null }) scheduleRetrain()
+            if (missing.any { it.surveyFeelingScore != null }) trainingCoordinator.notifyDataChanged()
             missing.size
         }
 
@@ -155,45 +187,7 @@ class OutfitLogRepository(
      * Call once from the app shell.
      */
     fun ensureModelFresh() {
-        appScope.launch(ioDispatcher) {
-            val state = outfitDao.getModelState()
-            val newestSurvey = outfitDao.getNewestSurveyEpochMs()
-            if (state == null || (newestSurvey != null && state.trainedAtEpochMs < newestSurvey)) {
-                retrain()
-            }
-        }
-    }
-
-    private fun scheduleRetrain() {
-        appScope.launch(ioDispatcher) { retrain() }
-    }
-
-    private suspend fun retrain() {
-        val typeById = clothingDao.getTypesWithSupertypes().first().associateBy { it.id }
-        val samples =
-            outfitDao.getTrainingEntries().mapNotNull { entryWithPieces ->
-                val entry = entryWithPieces.entry
-                val tempC =
-                    when {
-                        entry.minTempC != null && entry.maxTempC != null -> (entry.minTempC + entry.maxTempC) / 2
-                        else -> entry.temperatureC
-                    }
-                val score = entry.surveyFeelingScore
-                if (tempC != null && score != null) {
-                    WarmthEncoding.featureVector(tempC, entry.isRainy, entryWithPieces.pieces, typeById) to score.toDouble()
-                } else {
-                    null
-                }
-            }
-        if (samples.isEmpty()) return
-        val coefficients = LinearRegression.fit(samples)
-        outfitDao.insertModelState(
-            ModelState(
-                coefficientsJson = Json.encodeToString(coefficients.toList()),
-                trainedAtEpochMs = Clock.System.now().toEpochMilliseconds(),
-                sampleCount = samples.size,
-            ),
-        )
+        trainingCoordinator.ensureModelFresh()
     }
 
     companion object {

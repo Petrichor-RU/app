@@ -20,29 +20,27 @@ import kotlin.time.Clock
 
 class OutfitLogRepositoryTest {
     @Test
-    fun `logging a new outfit stamps createdAt and links the pieces in one insert`() =
+    fun `logging an outfit stamps createdAt and links pieces in order`() =
         runTest {
             val dao = FakeOutfitDao()
             val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
-            val entry = entry(createdAtEpochMs = 0L)
-            val pieces = listOf(piece(11L), piece(12L))
+            val pieces = listOf(piece(10L), piece(20L), piece(30L))
 
-            val id = repository.logOutfit(entry, pieces)
+            val id = repository.logOutfit(entry(createdAtEpochMs = 0L), pieces)
 
             assertTrue(id > 0L)
-            val inserted = dao.insertedEntries.single()
-            assertTrue(inserted.createdAtEpochMs > 0L)
-            assertEquals(
-                listOf(
-                    OutfitEntryPiece(entryId = id, pieceId = 11L, orderIndex = 0),
-                    OutfitEntryPiece(entryId = id, pieceId = 12L, orderIndex = 1),
-                ),
-                dao.insertedLinks.single(),
-            )
+            val stored = dao.insertedEntries.single()
+            assertTrue(stored.createdAtEpochMs > 0L)
+            val linkedPieceIds =
+                dao.links
+                    .filter { it.entryId == id }
+                    .sortedBy { it.orderIndex }
+                    .map { it.pieceId }
+            assertEquals(listOf(10L, 20L, 30L), linkedPieceIds)
         }
 
     @Test
-    fun `logging an existing outfit preserves its creation timestamp`() =
+    fun `logging an outfit preserves an existing createdAt timestamp`() =
         runTest {
             val dao = FakeOutfitDao()
             val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {})
@@ -56,7 +54,19 @@ class OutfitLogRepositoryTest {
     fun `saving a survey updates the entry and triggers a retrain`() =
         runTest {
             val dao = FakeOutfitDao()
-            dao.entries.value = listOf(entryWithSurvey(id = 5L, score = null, minTempC = 10.0, maxTempC = 20.0, temperatureC = 15.0))
+            val linkedPiece = piece(1L)
+            dao.entries.value =
+                listOf(
+                    entryWithSurvey(
+                        id = 5L,
+                        score = null,
+                        minTempC = 10.0,
+                        maxTempC = 20.0,
+                        temperatureC = 15.0,
+                        pieces = listOf(linkedPiece),
+                    ),
+                )
+            dao.links += OutfitEntryPiece(entryId = 5L, pieceId = 1L)
             val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
 
             repository.saveSurvey(5L, 4, WarmthVerdict.PERFECT)
@@ -70,6 +80,47 @@ class OutfitLogRepositoryTest {
             assertEquals(4, survey.second)
             assertEquals(WarmthVerdict.PERFECT, survey.third)
             // retrain ran in the background scope and persisted a model state row
+            val model = dao.modelStates.lastOrNull()
+            assertNotNull(model)
+            assertEquals(1, model.sampleCount)
+        }
+
+    @Test
+    fun `selfie-only surveyed entry does not train garment model`() =
+        runTest {
+            val dao = FakeOutfitDao()
+            dao.entries.value = listOf(entryWithSurvey(id = 6L, score = null, minTempC = 10.0, maxTempC = 20.0, temperatureC = 15.0))
+            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
+
+            repository.saveSurvey(6L, 5, WarmthVerdict.PERFECT)
+            repeat(5) { yield() }
+
+            assertNull(dao.modelStates.lastOrNull())
+        }
+
+    @Test
+    fun `updating a surveyed entry triggers retraining`() =
+        runTest {
+            val dao = FakeOutfitDao()
+            val linkedPiece = piece(1L)
+            val initial =
+                entryWithSurvey(
+                    id = 7L,
+                    score = 4,
+                    minTempC = 10.0,
+                    maxTempC = 20.0,
+                    temperatureC = 15.0,
+                    pieces = listOf(linkedPiece),
+                )
+            dao.entries.value = listOf(initial)
+            dao.links += OutfitEntryPiece(entryId = 7L, pieceId = 1L)
+            val repository = OutfitLogRepository(dao, FakeClothingDao(), Dispatchers.Unconfined, imageDeleter = {}, appScope = this)
+
+            repository.updateOutfit(initial.entry.copy(surveyFeelingScore = 5), listOf(linkedPiece))
+            while (dao.modelStates.isEmpty()) {
+                yield()
+            }
+
             val model = dao.modelStates.lastOrNull()
             assertNotNull(model)
             assertEquals(1, model.sampleCount)
@@ -222,6 +273,7 @@ class OutfitLogRepositoryTest {
         minTempC: Double? = null,
         maxTempC: Double? = null,
         temperatureC: Double? = null,
+        pieces: List<ClothingPiece> = emptyList(),
     ) = OutfitEntryWithPieces(
         entry(createdAtEpochMs = createdAt).copy(
             id = id,
@@ -233,7 +285,7 @@ class OutfitLogRepositoryTest {
             maxTempC = maxTempC,
             temperatureC = temperatureC,
         ),
-        emptyList(),
+        pieces,
     )
 
     private fun piece(id: Long) =

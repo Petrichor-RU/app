@@ -24,6 +24,7 @@ dependencies:
   - $libs.imagepickerkmp
   - $libs.kizitonwose.calendar
   - $libs.kotlinx.coroutines.test
+  - $libs.multik.kotlin
 
 dependencies@android:
   - $compose.uiTooling
