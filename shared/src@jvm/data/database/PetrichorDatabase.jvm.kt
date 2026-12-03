@@ -24,6 +24,7 @@ actual object PetrichorDatabaseProvider {
                 name = dbFile.absolutePath,
             ).setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(MIGRATION_2_3)
             .fallbackToDestructiveMigration(true)
             .build()
     }

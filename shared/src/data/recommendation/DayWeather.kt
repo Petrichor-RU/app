@@ -15,25 +15,31 @@ internal const val RAIN_CHANCE_THRESHOLD = 0.5
 /**
  * Weather of one day as the Suggestions tab and the engine see it.
  *
- * @param minTemperature/maxTemperature the day's range, shown in the location note.
- * @param wearingHoursTempC mean air temperature over [WEARING_HOURS], when hourly data covers
- *   them; preferred over the min/max midpoint by [tempC].
+ * @param isRainy whether rain is expected during [WEARING_HOURS] (or currently raining today).
+ * @param minTemperature the day's minimum temperature, shown in the location note.
+ * @param maxTemperature the day's maximum temperature, shown in the location note.
+ * @param wearingHoursTempC mean air temperature over [WEARING_HOURS], when hourly data covers them.
+ * @param wearingHoursFeelsLikeC mean feels-like temperature over [WEARING_HOURS], when hourly data
+ *   covers them; preferred over [wearingHoursTempC] and the min/max midpoint by [tempC].
  */
 internal data class DayWeather(
     val isRainy: Boolean = false,
     val minTemperature: Int? = null,
     val maxTemperature: Int? = null,
     val wearingHoursTempC: Double? = null,
+    val wearingHoursFeelsLikeC: Double? = null,
 )
 
 /**
- * The temperature fed to the recommendation engine: the mean over the wearing hours when hourly
- * data exists, otherwise the min/max midpoint; null without data. Air temperature, not
- * feels-like, because logged outfits are trained on air temperature.
+ * The effective temperature fed to the recommendation engine: mean feels-like temperature over
+ * [WEARING_HOURS] when hourly data exists (incorporating wind chill and humidity), falling back
+ * to mean air temperature over [WEARING_HOURS], then the min/max midpoint, then a single bound,
+ * or null without data.
  */
 internal val DayWeather.tempC: Double?
     get() =
         when {
+            wearingHoursFeelsLikeC != null -> wearingHoursFeelsLikeC
             wearingHoursTempC != null -> wearingHoursTempC
             minTemperature != null && maxTemperature != null -> (minTemperature + maxTemperature) / 2.0
             minTemperature != null -> minTemperature.toDouble()
@@ -45,11 +51,11 @@ internal fun WeatherSnapshot.forecastDates(today: LocalDate): Set<LocalDate> =
     forecast.mapNotNull { runCatching { LocalDate.parse(it.label) }.getOrNull() }.toSet() + today
 
 /**
- * The [DayWeather] for [date]. With hourly slots inside the wearing hours, the temperature is
- * their mean (today also counts the current reading, since past slots are no longer in the
- * forecast) and the day is rainy when any of them reaches [RAIN_CHANCE_THRESHOLD] (or, today,
- * when it is raining now). Without such slots — late evening today, or a snapshot without
- * hourly data — it falls back to the day's min/max and condition.
+ * The [DayWeather] for [date]. With hourly slots inside the wearing hours, both air and
+ * feels-like temperatures are averaged over those slots (today also counts the current reading,
+ * since past slots are no longer in the forecast) and the day is rainy when any of them reaches
+ * [RAIN_CHANCE_THRESHOLD] (or, today, when it is raining now). Without such slots — late evening
+ * today, or a snapshot without hourly data — it falls back to the day's min/max and condition.
  */
 @Suppress("ReturnCount") // early returns keep the date branches readable
 internal fun WeatherSnapshot?.dayWeatherFor(
@@ -72,12 +78,24 @@ internal fun WeatherSnapshot?.dayWeatherFor(
                 iconCode = forecastDay?.icon,
             )
         }
-    val temperatures = wearingSlots.map { it.temperatureC } + listOfNotNull(temperature.toDouble().takeIf { isToday })
+    val wearingHoursTempC =
+        if (wearingSlots.isNotEmpty()) {
+            (wearingSlots.map { it.temperatureC } + listOfNotNull(temperature.toDouble().takeIf { isToday })).average()
+        } else {
+            null
+        }
+    val wearingHoursFeelsLikeC =
+        if (wearingSlots.isNotEmpty()) {
+            (wearingSlots.map { it.feelsLikeC } + listOfNotNull(feelsLike.toDouble().takeIf { isToday })).average()
+        } else {
+            null
+        }
     return DayWeather(
         isRainy = isRainy,
         minTemperature = if (isToday) minOf(forecastDay?.min ?: temperature, temperature) else forecastDay?.min,
         maxTemperature = if (isToday) maxOf(forecastDay?.max ?: temperature, temperature) else forecastDay?.max,
-        wearingHoursTempC = temperatures.average().takeIf { wearingSlots.isNotEmpty() },
+        wearingHoursTempC = wearingHoursTempC,
+        wearingHoursFeelsLikeC = wearingHoursFeelsLikeC,
     )
 }
 

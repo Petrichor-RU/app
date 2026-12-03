@@ -5,7 +5,9 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
-import nl.petrichor.app.data.outfit.ModelState
+import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import nl.petrichor.app.data.outfit.OutfitDao
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryPiece
@@ -14,11 +16,21 @@ import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
 
 /**
+ * Non-destructive Room migration from schema version 2 to 3: drops the removed `model_state`
+ * table while keeping all existing wardrobe and outfit journal tables intact.
+ */
+val MIGRATION_2_3: Migration =
+    object : Migration(2, 3) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("DROP TABLE IF EXISTS model_state")
+        }
+    }
+
+/**
  * Room database for the whole app (wardrobe and outfit journal).
  * Uses Room's multiplatform support with SQLite bundled.
- * Version 2 adds the outfit journal entities; the platform builders use
- * fallbackToDestructiveMigration(true), which the owner approved (existing wardrobe
- * data need not be preserved).
+ * Version 3 drops the unused `model_state` table via [MIGRATION_2_3] so existing wardrobes
+ * and outfit journals are preserved across upgrades.
  */
 @Database(
     entities = [
@@ -26,9 +38,8 @@ import nl.petrichor.app.data.wardrobe.ClothingType
         ClothingType::class,
         OutfitEntry::class,
         OutfitEntryPiece::class,
-        ModelState::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @ConstructedBy(PetrichorDatabaseConstructor::class)

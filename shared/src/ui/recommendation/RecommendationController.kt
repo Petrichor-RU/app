@@ -21,7 +21,6 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.todayIn
-import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.OutfitCandidate
@@ -53,8 +52,6 @@ internal data class RecommendationSources(
     val allClothing: Flow<List<ClothingPiece>>,
     val clothingTypes: Flow<List<ClothingType>>,
     val entries: Flow<List<OutfitEntryWithPieces>>,
-    val surveyedCount: Flow<Int>,
-    val modelState: Flow<ModelState?>,
     val laundryVersion: Flow<Int>,
     val today: Flow<LocalDate>,
     val markPieceLaundry: suspend (pieceId: Long, days: Int) -> Unit,
@@ -68,8 +65,6 @@ internal data class RecommendationSources(
                 allClothing = wardrobe.getAllClothing(),
                 clothingTypes = wardrobe.getClothingTypes(),
                 entries = outfits.entries,
-                surveyedCount = outfits.surveyedCount,
-                modelState = outfits.modelState,
                 laundryVersion = combine(outfits.laundryVersion, wardrobe.laundryVersion) { outfit, piece -> outfit + piece },
                 today = localDateTicker(),
                 markPieceLaundry = wardrobe::markLaundry,
@@ -92,8 +87,6 @@ private class EngineData(
     val pieces: List<ClothingPiece>,
     val types: List<ClothingType>,
     val entries: List<OutfitEntryWithPieces>,
-    val surveyedCount: Int,
-    val modelState: ModelState?,
 )
 
 /** What the Suggestions tab shows for the selected day. */
@@ -115,7 +108,8 @@ internal data class RecommendationState(
  *
  * @param recommend suspending engine call, defaulting to
  *   [RecommendationEngine.recommendOutfitsSuspending] and injectable for tests.
- * @param timeZone and [clock] decide when laundry counts as finished for a later day.
+ * @param timeZone local time zone used with [clock] to decide when laundry counts as finished for a later day.
+ * @param clock time source used with [timeZone] to decide when laundry counts as finished.
  */
 internal class RecommendationController(
     private val sources: RecommendationSources = RecommendationSources.fromRepositories(),
@@ -132,9 +126,7 @@ internal class RecommendationController(
             sources.allClothing,
             sources.clothingTypes,
             sources.entries,
-            sources.surveyedCount,
-            sources.modelState,
-        ) { pieces, types, entries, surveyed, model -> EngineData(pieces, types, entries, surveyed, model) }
+        ) { pieces, types, entries -> EngineData(pieces, types, entries) }
 
     /** The state for the selected day; collect it with the screen's lifecycle. */
     val state: Flow<RecommendationState> =
@@ -192,8 +184,6 @@ internal class RecommendationController(
             wardrobePieces = data.pieces,
             clothingTypes = data.types,
             entries = data.entries,
-            surveyedCount = data.surveyedCount,
-            modelState = data.modelState,
             nowEpochMs = laundryCheckTime(date, today),
         )
     }

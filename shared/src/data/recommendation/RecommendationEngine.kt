@@ -2,26 +2,10 @@ package nl.petrichor.app.data.recommendation
 
 import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
-import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
-import kotlin.random.Random
 import kotlin.time.Clock
-
-/** Scoring mode derived from the amount of usable survey data. */
-enum class RecommendationMode {
-    MODEL,
-    HEURISTIC,
-    FALLBACK,
-}
-
-/** Where a candidate came from; mirrors the active [RecommendationMode]. */
-enum class RecommendationSource {
-    MODEL,
-    HEURISTIC,
-    FALLBACK,
-}
 
 /** One suggested outfit: either a logged journal entry (possibly with replacements) or a constructed combination. */
 data class OutfitCandidate(
@@ -29,10 +13,9 @@ data class OutfitCandidate(
     val pieces: List<ClothingPiece>,
     val selfiePath: String?,
     val generalSuggestion: String?,
-    val source: RecommendationSource,
 )
 
-/** A labeled display group of pieces. */
+/** A labelled display group of pieces. */
 data class OutfitGroup(
     val zone: CoverageZone,
     val label: String,
@@ -47,44 +30,32 @@ data class RecommendationInput(
     val wardrobePieces: List<ClothingPiece>,
     val clothingTypes: List<ClothingType>,
     val entries: List<OutfitEntryWithPieces>,
-    val surveyedCount: Int,
-    val modelState: ModelState?,
     val nowEpochMs: Long = Clock.System.now().toEpochMilliseconds(),
-    val random: Random = Random.Default,
 )
 
 internal data class RecommendationScoringContext(
     val input: RecommendationInput,
     val pool: List<ClothingPiece>,
     val typeById: Map<Long, ClothingType>,
-    val mode: RecommendationMode,
-    val decodedModel: DecodedModel?,
+    val model: FittedComfortModel,
     val idealWarmth: Double,
-    val prior: ComfortPrior = DefaultComfortPrior.prior,
 )
 
 /**
- * Zone-based recommendation engine: prepares context and ideal warmth once per run, builds
- * candidates via [CandidateGenerator], scores them via [Scoring], and delegates deterministic
- * top-3 selection to [SlateSelector].
+ * Zone-based recommendation engine: fits a [FittedComfortModel] on the fly (or falls back directly
+ * to the [ComfortPrior] at zero surveys), computes target warmth once per run, builds candidates
+ * via [CandidateGenerator], scores them via [Scoring], and delegates deterministic top-3 selection
+ * to [SlateSelector].
  */
 object RecommendationEngine {
     const val MAX_CANDIDATES = 3
     const val MAX_LOGGED_CANDIDATES = 120
     const val MAX_CONSTRUCTED_CANDIDATES = 120
-    const val MODEL_MIN_SURVEYED = 10
     private const val SCORING_YIELD_INTERVAL = 16
-
-    /** Model mode needs >= 10 usable surveyed entries and a valid trained model; 1-9 is heuristic; none is fallback. */
-    fun activeMode(
-        surveyedCount: Int,
-        hasTrainedModel: Boolean,
-    ): RecommendationMode =
-        when {
-            surveyedCount >= MODEL_MIN_SURVEYED && hasTrainedModel -> RecommendationMode.MODEL
-            surveyedCount >= 1 -> RecommendationMode.HEURISTIC
-            else -> RecommendationMode.FALLBACK
-        }
+    private const val COLD_BAND_MAX_C = 5.0
+    private const val COOL_BAND_MAX_C = 12.0
+    private const val MILD_BAND_MAX_C = 18.0
+    private const val WARM_BAND_MAX_C = 24.0
 
     fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
 
@@ -126,29 +97,15 @@ object RecommendationEngine {
         prior: ComfortPrior = DefaultComfortPrior.prior,
     ): RecommendationScoringContext {
         val typeById = input.clothingTypes.associateBy { it.id }
-        val decodedModel = DecodedModel.decode(input.modelState)
-        val effectiveSurveyed =
-            if (decodedModel != null) {
-                minOf(input.surveyedCount, input.modelState?.sampleCount ?: input.surveyedCount)
-            } else {
-                input.surveyedCount
-            }
-        val mode =
-            if (input.tempC == null) {
-                RecommendationMode.FALLBACK
-            } else {
-                activeMode(effectiveSurveyed, decodedModel != null)
-            }
+        val model = ComfortModel.fit(input.entries, input.clothingTypes, prior)
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        val idealWarmth = Scoring.idealWarmth(input, typeById, decodedModel)
+        val idealWarmth = Scoring.idealWarmth(model, input.tempC, input.isRainy)
         return RecommendationScoringContext(
             input = input,
             pool = pool,
             typeById = typeById,
-            mode = mode,
-            decodedModel = decodedModel,
+            model = model,
             idealWarmth = idealWarmth,
-            prior = prior,
         )
     }
 
@@ -182,14 +139,23 @@ object RecommendationEngine {
         }
     }
 
-    /** Textual temperature band for fallback mode. */
-    fun bandSuggestion(tempC: Double?): String =
-        when {
-            tempC == null -> "No forecast available — check the Weather tab"
-            tempC < 5 -> "Winter jacket, sweater and long pants"
-            tempC < 12 -> "Sweater and long pants"
-            tempC < 18 -> "Long-sleeved shirt or light sweater"
-            tempC < 24 -> "T-shirt or shirt"
-            else -> "T-shirt, shorts if you like"
-        }
+    /**
+     * Textual temperature band used when no forecast is available, the clean wardrobe is empty,
+     * or no complete core outfit can be constructed.
+     */
+    fun bandSuggestion(
+        tempC: Double?,
+        isRainy: Boolean = false,
+    ): String {
+        if (tempC == null) return "No forecast available — check the Weather tab"
+        val base =
+            when {
+                tempC < COLD_BAND_MAX_C -> "Winter jacket, sweater and long trousers"
+                tempC < COOL_BAND_MAX_C -> "Sweater and long trousers"
+                tempC < MILD_BAND_MAX_C -> "Long-sleeved shirt or light sweater"
+                tempC < WARM_BAND_MAX_C -> "T-shirt or shirt"
+                else -> "T-shirt, shorts if you like"
+            }
+        return if (isRainy) "$base — bring a waterproof jacket or umbrella" else base
+    }
 }

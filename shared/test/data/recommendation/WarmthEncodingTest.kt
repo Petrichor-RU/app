@@ -69,22 +69,21 @@ class WarmthEncodingTest {
     }
 
     @Test
-    fun `feature vector has bias first and eight features`() {
-        val pieces = listOf(piece(1, teeType.id, Material.COTTON), piece(3, jeansType.id, Material.COTTON))
-        val features = WarmthEncoding.featureVector(15.0, true, pieces, typeById)
-        assertEquals(8, features.size)
-        assertEquals(1.0, features[0], 1e-9)
-        assertEquals(15.0, features[1], 1e-9)
-        assertEquals(0.18, features[2], 1e-9) // upper warmth
-        assertEquals(0.36, features[3], 1e-9) // lower warmth
-        assertEquals(1.0, features[7], 1e-9) // rainy
+    fun `custom types fall back to supertype warmth`() {
+        val customTop = ClothingType(id = 99L, name = "Cardigans", supertype = ClothingSupertype.UPPER_BODY)
+        val customAccessory = ClothingType(id = 100L, name = "Belts", supertype = ClothingSupertype.ACCESSORIES)
+        assertEquals(
+            WarmthEncoding.supertypeFallbackWarmth.getValue(ClothingSupertype.UPPER_BODY),
+            WarmthEncoding.typeWarmth(customTop),
+            1e-9,
+        )
+        assertEquals(0.0, WarmthEncoding.typeWarmth(customAccessory), 1e-9)
     }
 
     @Test
-    fun `group zones and labels follow the fixed display order`() {
+    fun `group zones and display order cover all zones`() {
         assertEquals(CoverageZone.FULL_BODY, groupZoneFor(ClothingSupertype.FULL_BODY))
         assertEquals(CoverageZone.ACCESSORIES, groupZoneFor(ClothingSupertype.ACCESSORIES))
-        assertEquals("Full body", groupLabel(CoverageZone.FULL_BODY))
         assertEquals(
             listOf(
                 CoverageZone.HEAD,
@@ -96,5 +95,6 @@ class WarmthEncodingTest {
             ),
             groupDisplayOrder,
         )
+        assertTrue(groupDisplayOrder.all { groupLabel(it).isNotBlank() })
     }
 }

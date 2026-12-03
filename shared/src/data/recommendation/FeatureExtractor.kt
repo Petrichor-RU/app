@@ -1,11 +1,9 @@
 package nl.petrichor.app.data.recommendation
 
-import kotlinx.serialization.Serializable
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingType
-import kotlin.math.abs
-import kotlin.math.sqrt
+import nl.petrichor.app.data.wardrobe.Material
 
 /**
  * Unscaled raw garment and weather signals for one outfit observation or candidate.
@@ -22,18 +20,36 @@ internal data class RawOutfitSignals(
         get() = warmthUpper + warmthLower
 }
 
-internal data class ExtractedModelFeatures(
-    val raw: RawOutfitSignals,
-    val features: DoubleArray,
-    val unseenPieceIds: List<Long>,
-)
+/**
+ * Active hierarchical feature layout appended after the 10 core features:
+ *  - `typeOffset..materialOffset-1`: CBF clothing type indicators (`MAX_ACTIVE_TYPES = 12`).
+ *  - `materialOffset..pieceOffset-1`: CBF concrete material indicators (`MAX_ACTIVE_MATERIALS = 7`).
+ *  - `pieceOffset..dimension-1`: per-garment residual indicators (`MAX_ACTIVE_PIECES = 24`).
+ */
+internal data class ActiveFeatureIndex(
+    val activeTypeIds: List<Long> = emptyList(),
+    val activeMaterials: List<Material> = emptyList(),
+    val activePieceIds: List<Long> = emptyList(),
+) {
+    val typeOffset: Int = FeatureExtractor.CORE_FEATURE_COUNT
+    val materialOffset: Int = typeOffset + activeTypeIds.size
+    val pieceOffset: Int = materialOffset + activeMaterials.size
+    val dimension: Int = pieceOffset + activePieceIds.size
+
+    val typeSlotById: Map<Long, Int> =
+        activeTypeIds.withIndex().associate { (index, typeId) -> typeId to (typeOffset + index) }
+
+    val materialSlotByMaterial: Map<Material, Int> =
+        activeMaterials.withIndex().associate { (index, material) -> material to (materialOffset + index) }
+
+    val pieceSlotById: Map<Long, Int> =
+        activePieceIds.withIndex().associate { (index, pieceId) -> pieceId to (pieceOffset + index) }
+}
 
 /**
- * Means and standard deviations for continuous inputs in schema v3. Persisted inside
- * [RecommendationModelArtifact] so inference applies the exact same standardisation used
- * during training.
+ * Fixed means and standard deviations for the 6 continuous core inputs, anchored to a
+ * [ComfortPrior] so sparse personal histories never suffer variance collapse.
  */
-@Serializable
 data class FeatureScaler(
     val tempCMean: Double,
     val tempCStd: Double,
@@ -65,59 +81,12 @@ data class FeatureScaler(
                 layerCountUpperStd,
                 totalWarmthStd,
             ).all { it.isFinite() && it > 0.0 }
-
-    companion object {
-        private const val MIN_STD = 1e-3
-
-        internal fun fit(samples: List<RawOutfitSignals>): FeatureScaler {
-            val (tempMean, tempStd) = meanAndStd(DoubleArray(samples.size) { samples[it].tempC })
-            val (upperMean, upperStd) = meanAndStd(DoubleArray(samples.size) { samples[it].warmthUpper })
-            val (lowerMean, lowerStd) = meanAndStd(DoubleArray(samples.size) { samples[it].warmthLower })
-            val (extMean, extStd) = meanAndStd(DoubleArray(samples.size) { samples[it].warmthHeadAndFeet })
-            val (layersMean, layersStd) = meanAndStd(DoubleArray(samples.size) { samples[it].layerCountUpper })
-            val (totalMean, totalStd) = meanAndStd(DoubleArray(samples.size) { samples[it].totalWarmth })
-            return FeatureScaler(
-                tempCMean = tempMean,
-                tempCStd = tempStd,
-                warmthUpperMean = upperMean,
-                warmthUpperStd = upperStd,
-                warmthLowerMean = lowerMean,
-                warmthLowerStd = lowerStd,
-                warmthHeadAndFeetMean = extMean,
-                warmthHeadAndFeetStd = extStd,
-                layerCountUpperMean = layersMean,
-                layerCountUpperStd = layersStd,
-                totalWarmthMean = totalMean,
-                totalWarmthStd = totalStd,
-            )
-        }
-
-        private fun meanAndStd(
-            values: DoubleArray,
-            minStd: Double = MIN_STD,
-        ): Pair<Double, Double> {
-            if (values.isEmpty()) return 0.0 to 1.0
-            val mean = values.sum() / values.size
-            val std =
-                if (values.size < 2) {
-                    1.0
-                } else {
-                    var sumSq = 0.0
-                    for (value in values) {
-                        val diff = value - mean
-                        sumSq += diff * diff
-                    }
-                    val rawStd = sqrt(sumSq / (values.size - 1))
-                    if (rawStd.isFinite() && rawStd >= minStd) rawStd else 1.0
-                }
-            return mean to std
-        }
-    }
 }
 
 /**
- * Schema v3 feature extraction (`CORE_FEATURE_COUNT = 10` core features + up to `MAX_ACTIVE_PIECES = 24`
- * per-garment adjustments):
+ * Hierarchical feature extraction (`CORE_FEATURE_COUNT = 10` core features + up to
+ * `MAX_ACTIVE_TYPES = 12` CBF type indicators + up to `MAX_ACTIVE_MATERIALS = 7` CBF concrete
+ * material indicators + up to `MAX_ACTIVE_PIECES = 24` per-garment residuals; `d <= 53`):
  *  0. `1.0` (lightly regularised personal intercept)
  *  1. `temp_std`
  *  2. `isRainy` (`1.0` / `0.0`)
@@ -128,14 +97,18 @@ data class FeatureScaler(
  *  7. `temp_std * total_std`
  *  8. `total_std^2`
  *  9. `isRainy * upper_std`
- * 10..(10+M-1). Active garment indicators (`1.0` if present, else `0.0`)
+ *  10..(10+T-1). Active CBF clothing type indicators (`1.0` if any piece has that type, else `0.0`)
+ *  (10+T)..(10+T+M-1). Active CBF concrete material indicators (excluding [Material.UNKNOWN])
+ *  (10+T+M)..(10+T+M+P-1). Active per-garment residual indicators (`1.0` if present, else `0.0`)
  */
 internal object FeatureExtractor {
-    const val FEATURE_SCHEMA_VERSION = 3
     const val CORE_FEATURE_COUNT = 10
+    const val MIN_CONTENT_OBSERVATIONS = 2
+    const val MAX_ACTIVE_TYPES = 12
+    const val MAX_ACTIVE_MATERIALS = 7
     const val MIN_PIECE_OBSERVATIONS = 2
     const val MAX_ACTIVE_PIECES = 24
-    const val MAX_TOTAL_FEATURES = CORE_FEATURE_COUNT + MAX_ACTIVE_PIECES
+    const val MAX_TOTAL_FEATURES = CORE_FEATURE_COUNT + MAX_ACTIVE_TYPES + MAX_ACTIVE_MATERIALS + MAX_ACTIVE_PIECES
 
     fun extractRaw(
         tempC: Double,
@@ -165,7 +138,7 @@ internal object FeatureExtractor {
         val headFeetStd = (raw.warmthHeadAndFeet - scaler.warmthHeadAndFeetMean) / scaler.warmthHeadAndFeetStd
         val layersStd = (raw.layerCountUpper - scaler.layerCountUpperMean) / scaler.layerCountUpperStd
         val totalStd = (raw.totalWarmth - scaler.totalWarmthMean) / scaler.totalWarmthStd
-        check(abs(tempStd).isFinite()) // retains deterministic failure only on corrupt non-finite temperatures
+        check(tempStd.isFinite()) // retains deterministic failure only on corrupt non-finite temperatures
         return doubleArrayOf(
             1.0,
             tempStd,
@@ -184,64 +157,88 @@ internal object FeatureExtractor {
         raw: RawOutfitSignals,
         scaler: FeatureScaler,
         pieces: List<ClothingPiece> = emptyList(),
-        activePieceIndexById: Map<Long, Int> = emptyMap(),
+        featureIndex: ActiveFeatureIndex = ActiveFeatureIndex(),
     ): DoubleArray {
         val core = buildCoreFeatures(raw, scaler)
-        if (activePieceIndexById.isEmpty()) return core
-        val full = DoubleArray(CORE_FEATURE_COUNT + activePieceIndexById.size)
+        if (featureIndex.dimension == CORE_FEATURE_COUNT) return core
+        val full = DoubleArray(featureIndex.dimension)
         core.copyInto(full)
         for (piece in pieces) {
-            val slot = activePieceIndexById[piece.id]
-            if (slot != null) {
-                full[CORE_FEATURE_COUNT + slot] = 1.0
+            featureIndex.typeSlotById[piece.typeId]?.let { full[it] = 1.0 }
+            if (piece.material != Material.UNKNOWN) {
+                featureIndex.materialSlotByMaterial[piece.material]?.let { full[it] = 1.0 }
             }
+            featureIndex.pieceSlotById[piece.id]?.let { full[it] = 1.0 }
         }
         return full
     }
 
     fun extractForModel(
-        model: DecodedModel,
+        model: FittedComfortModel,
         tempC: Double,
         isRainy: Boolean,
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingType>,
-    ): ExtractedModelFeatures {
+    ): DoubleArray {
         val raw = extractRaw(tempC, isRainy, pieces, typeById)
-        val features = buildFeatures(raw, model.scaler, pieces, model.activePieceIndexById)
-        val unseenPieceIds =
-            pieces
-                .asSequence()
-                .map { it.id }
-                .distinct()
-                .filter { it !in model.activePieceIndexById }
-                .toList()
-        return ExtractedModelFeatures(raw = raw, features = features, unseenPieceIds = unseenPieceIds)
+        return buildFeatures(raw, model.scaler, pieces, model.featureIndex)
     }
+
+    /**
+     * Selects up to [MAX_ACTIVE_TYPES] clothing type IDs observed across real pieces (`id >= 0L`)
+     * in at least [MIN_CONTENT_OBSERVATIONS] usable surveys.
+     */
+    fun selectActiveTypeIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> =
+        selectTopObserved(usableEntries, MIN_CONTENT_OBSERVATIONS, MAX_ACTIVE_TYPES) { item ->
+            item.pieces
+                .asSequence()
+                .filter { it.id >= 0L }
+                .map { it.typeId }
+        }
+
+    /**
+     * Selects up to [MAX_ACTIVE_MATERIALS] concrete [Material] values (excluding [Material.UNKNOWN])
+     * observed across real pieces (`id >= 0L`) in at least [MIN_CONTENT_OBSERVATIONS] usable surveys.
+     */
+    fun selectActiveMaterials(usableEntries: List<OutfitEntryWithPieces>): List<Material> =
+        selectTopObserved(usableEntries, MIN_CONTENT_OBSERVATIONS, MAX_ACTIVE_MATERIALS) { item ->
+            item.pieces
+                .asSequence()
+                .filter { it.id >= 0L && it.material != Material.UNKNOWN }
+                .map { it.material }
+        }
 
     /**
      * Selects up to [MAX_ACTIVE_PIECES] real garment IDs (`piece.id >= 0L`) observed at least
      * [MIN_PIECE_OBSERVATIONS] times across usable training history so dimensionality stays
-     * bounded (`d <= 34`), virtual pieces never leak into training, and rarely worn pieces
-     * retain a `0.0` personal adjustment.
+     * bounded (`d <= 53`), virtual pieces never leak into training, and rarely worn pieces
+     * retain a `0.0` personal residual.
      */
-    fun selectActivePieceIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> {
-        val counts = HashMap<Long, Int>()
+    fun selectActivePieceIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> =
+        selectTopObserved(usableEntries, MIN_PIECE_OBSERVATIONS, MAX_ACTIVE_PIECES) { item ->
+            item.pieces
+                .asSequence()
+                .map { it.id }
+                .filter { it >= 0L }
+        }
+
+    private fun <K : Comparable<K>> selectTopObserved(
+        usableEntries: List<OutfitEntryWithPieces>,
+        minObservations: Int,
+        limit: Int,
+        keysForEntry: (OutfitEntryWithPieces) -> Sequence<K>,
+    ): List<K> {
+        val counts = HashMap<K, Int>()
         for (item in usableEntries) {
-            val realPieceIds =
-                item.pieces
-                    .asSequence()
-                    .map { it.id }
-                    .filter { it >= 0L }
-                    .distinct()
-            for (pieceId in realPieceIds) {
-                counts[pieceId] = (counts[pieceId] ?: 0) + 1
+            for (key in keysForEntry(item).distinct()) {
+                counts[key] = (counts[key] ?: 0) + 1
             }
         }
         return counts.entries
             .asSequence()
-            .filter { it.value >= MIN_PIECE_OBSERVATIONS }
-            .sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key })
-            .take(MAX_ACTIVE_PIECES)
+            .filter { it.value >= minObservations }
+            .sortedWith(compareByDescending<Map.Entry<K, Int>> { it.value }.thenBy { it.key })
+            .take(limit)
             .map { it.key }
             .sorted()
             .toList()

@@ -95,11 +95,6 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     }
     val scrimAlpha by animateFloatAsState(selectedTab.scrimAlpha, label = "Tab scene visibility")
 
-    // Retrain the recommendation model lazily at app start when the stored model is stale.
-    LaunchedEffect(Unit) {
-        if (!inspection) OutfitLogRepository().ensureModelFresh()
-    }
-
     // Outfits logged today before the weather loaded (or offline) get today's weather once it arrives.
     // Fresh weather only: an offline cached forecast must not be stamped onto today's outfits.
     LaunchedEffect(weatherState.freshWeather) {

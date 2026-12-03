@@ -2,65 +2,32 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
-import nl.petrichor.app.data.outfit.WarmthVerdict
-import nl.petrichor.app.data.wardrobe.ClothingType
 import kotlin.math.abs
 
-/** Target temperatures within this margin of a surveyed entry are still trusted. */
+/** Target temperatures within this margin of a logged selfie entry are not penalised. */
 const val TEMP_MARGIN_C = 5.0
 
-/** Penalty per degree beyond the margin for logged candidates worn at a different temperature. */
+/** Penalty per degree beyond the margin for selfie-only logged candidates worn at a different temperature. */
 private const val PENALTY_PER_DEGREE_C = 0.25
 
-/** Explicit guard: true only when the journal entry links to at least one wardrobe garment. */
+/** Explicit guard: true only when the journal entry links to at least one real wardrobe garment (`id >= 0L`). */
 val OutfitEntryWithPieces.hasKnownPieces: Boolean
-    get() = pieces.isNotEmpty()
+    get() = pieces.any { it.id >= 0L }
 
 /**
- * Built-in prior for the ideal warmth when the target temperature is far outside the surveyed
- * range: delegates to [DefaultComfortPrior.idealWarmth].
+ * Entry temperature: feels-like reading when available, falling back to air temperature, then
+ * `(min + max) / 2.0`, then a single `minTempC` or `maxTempC` bound when only a partial forecast
+ * snapshot exists.
  */
-fun priorIdealWarmth(
-    tempC: Double,
-    isRainy: Boolean = false,
-): Double = DefaultComfortPrior.idealWarmth(tempC, isRainy)
-
-/** Training points (temperature, warmth, verdict) from surveyed entries with known garments and weather data. */
-internal fun trainingPoints(
-    input: RecommendationInput,
-    typeById: Map<Long, ClothingType>,
-): List<Triple<Double, Double, WarmthVerdict>> =
-    input.entries.mapNotNull { entryWithPieces ->
-        val entry = entryWithPieces.entry
-        val temp = entryTemperature(entry)
-        val verdict = entry.surveyWarmthVerdict
-        if (entryWithPieces.hasKnownPieces && temp != null && verdict != null) {
-            Triple(temp, outfitWarmth(entryWithPieces.pieces, typeById), verdict)
-        } else {
-            null
-        }
-    }
-
-/** Entry temperature: current reading, or (min+max)/2 when only a forecast snapshot exists. */
 fun entryTemperature(entry: OutfitEntry): Double? =
-    entry.temperatureC
-        ?: if (entry.minTempC != null && entry.maxTempC != null) {
-            (entry.minTempC + entry.maxTempC) / 2
-        } else {
-            null
-        }
-
-/**
- * True when the target temperature is further than [TEMP_MARGIN_C] outside the range of
- * surveyed entries with known garments and weather data — there the learned ideal is unreliable.
- */
-fun isOutsideSurveyedRange(input: RecommendationInput): Boolean {
-    val tempC = input.tempC
-    val temps = trainingPoints(input, input.clothingTypes.associateBy { it.id }).map { it.first }
-    return tempC != null &&
-        temps.isNotEmpty() &&
-        (tempC < temps.minOrNull()!! - TEMP_MARGIN_C || tempC > temps.maxOrNull()!! + TEMP_MARGIN_C)
-}
+    when {
+        entry.feelsLikeC != null -> entry.feelsLikeC
+        entry.temperatureC != null -> entry.temperatureC
+        entry.minTempC != null && entry.maxTempC != null -> (entry.minTempC + entry.maxTempC) / 2.0
+        entry.minTempC != null -> entry.minTempC
+        entry.maxTempC != null -> entry.maxTempC
+        else -> null
+    }
 
 /**
  * Penalty for a logged candidate whose entry was worn at a temperature far from the target

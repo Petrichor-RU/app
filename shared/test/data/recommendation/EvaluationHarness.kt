@@ -10,13 +10,6 @@ import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingSupertype
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
-import org.jetbrains.kotlinx.multik.api.linalg.dot
-import org.jetbrains.kotlinx.multik.api.linalg.solve
-import org.jetbrains.kotlinx.multik.api.mk
-import org.jetbrains.kotlinx.multik.api.ndarray
-import org.jetbrains.kotlinx.multik.api.zeros
-import org.jetbrains.kotlinx.multik.ndarray.data.get
-import org.jetbrains.kotlinx.multik.ndarray.data.set
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -43,6 +36,7 @@ internal data class LatencyBenchmarkReport(
     val trainP95Ms: Double,
     val rankingP50Ms: Double,
     val rankingP95Ms: Double,
+    val combinedP95Ms: Double,
 )
 
 internal data class EvaluationReport(
@@ -59,21 +53,20 @@ internal data class EvaluationReport(
 )
 
 internal enum class EvaluationPolicy {
-    HEURISTIC,
     ADDITIVE_LINEAR_V1,
     PRIOR_WEIGHTED_RIDGE,
 }
 
 /**
- * Pure common chronological (prequential) evaluation harness comparing [EvaluationPolicy.HEURISTIC],
- * [EvaluationPolicy.ADDITIVE_LINEAR_V1], and [EvaluationPolicy.PRIOR_WEIGHTED_RIDGE] (Option A)
- * on rating MAE/RMSE, thermal verdict accuracy, weather-reversal accuracy, and `< 16 ms` latency.
+ * Pure common chronological (prequential) evaluation harness comparing
+ * [EvaluationPolicy.ADDITIVE_LINEAR_V1] and [EvaluationPolicy.PRIOR_WEIGHTED_RIDGE] on rating
+ * MAE/RMSE, thermal verdict accuracy, weather-reversal accuracy, and on-the-fly latency.
  */
 @Suppress("TooManyFunctions") // cohesive prequential evaluation and latency benchmark suite
 internal object EvaluationHarness {
+    private const val SPARSE_HISTORY_CUTOFF = 10
     private const val LATENCY_CANDIDATE_COUNT = 120
-    private const val BENCHMARK_TRAIN_RUNS = 20
-    private const val BENCHMARK_RANK_RUNS = 20
+    private const val BENCHMARK_RUNS = 25
     private const val VERDICT_THRESHOLD = 0.45
 
     private val entryOrder =
@@ -113,12 +106,9 @@ internal object EvaluationHarness {
                 scoreCandidate(
                     policy = policy,
                     modelRef = modelRef,
-                    dataset = dataset,
-                    history = history,
                     pieces = current.pieces,
                     tempC = tempC,
                     isRainy = current.entry.isRainy,
-                    date = current.entry.wornOnDate,
                     typeById = typeById,
                 )
             rankingLatenciesMs += durationMs(mark.elapsedNow())
@@ -137,8 +127,8 @@ internal object EvaluationHarness {
         return EvaluationReport(
             policyName = policy.name,
             overall = aggregate(records),
-            sparseHistory = aggregate(records.filter { it.historyCount < RecommendationEngine.MODEL_MIN_SURVEYED }),
-            richHistory = aggregate(records.filter { it.historyCount >= RecommendationEngine.MODEL_MIN_SURVEYED }),
+            sparseHistory = aggregate(records.filter { it.historyCount < SPARSE_HISTORY_CUTOFF }),
+            richHistory = aggregate(records.filter { it.historyCount >= SPARSE_HISTORY_CUTOFF }),
             thermalAccuracy = thermalAccuracy,
             weatherReversalAccuracy = reversalAccuracy,
             trainLatencyP50Ms = percentile(trainLatenciesMs, 0.50),
@@ -149,53 +139,43 @@ internal object EvaluationHarness {
     }
 
     /**
-     * Benchmarks full prior-centred ridge training and 120-candidate scoring at maximum feature
-     * dimension (`d = FeatureExtractor.MAX_TOTAL_FEATURES = 34`).
+     * Benchmarks end-to-end [ComfortModel.fit] (active feature selection, feature extraction, and
+     * dual Cholesky solves) plus 120-candidate [ComfortModel.predict] (including
+     * [FeatureExtractor.extractForModel]) at maximum feature dimension
+     * (`d = FeatureExtractor.MAX_TOTAL_FEATURES = 53`).
      */
     fun benchmarkMaxDimensionLatency(seed: Int = 7): LatencyBenchmarkReport {
-        val rng = Random(seed)
-        val dimension = FeatureExtractor.MAX_TOTAL_FEATURES
-        val sampleCount = 60
-        val featureRows = List(sampleCount) { DoubleArray(dimension) { idx -> if (idx == 0) 1.0 else rng.nextDouble(-1.5, 1.5) } }
-        val ratingTargets = DoubleArray(sampleCount) { rng.nextDouble(1.0, 5.0) }
-        val thermalTargets = DoubleArray(sampleCount) { listOf(-1.0, 0.0, 1.0)[rng.nextInt(3)] }
-        val weights = DoubleArray(sampleCount) { 1.0 }
-        val priorRating = DoubleArray(dimension).also { DefaultComfortPrior.prior.ratingWeights.copyInto(it) }
-        val priorThermal = DoubleArray(dimension).also { DefaultComfortPrior.prior.thermalWeights.copyInto(it) }
-        val lambda = ComfortModelTrainer.regularisationVector(dimension)
+        val fixture = buildMaxDimensionFixture(seed)
+        val warmupModel = ComfortModel.fit(fixture.entries, fixture.types)
+        val dimension = warmupModel.dimension
+        check(dimension == FeatureExtractor.MAX_TOTAL_FEATURES) {
+            "Expected benchmark dimension ${FeatureExtractor.MAX_TOTAL_FEATURES}, got $dimension"
+        }
 
-        var lastRating = priorRating
-        var lastThermal = priorThermal
         // Warm up JIT before timing steady-state p50/p95 latency.
-        repeat(2) {
-            ComfortModelTrainer.solvePriorCentredRidge(featureRows, ratingTargets, weights, priorRating, lambda)
-        }
-        val trainMs = mutableListOf<Double>()
-        repeat(BENCHMARK_TRAIN_RUNS) {
-            val mark = TimeSource.Monotonic.markNow()
-            lastRating = ComfortModelTrainer.solvePriorCentredRidge(featureRows, ratingTargets, weights, priorRating, lambda)
-            lastThermal = ComfortModelTrainer.solvePriorCentredRidge(featureRows, thermalTargets, weights, priorThermal, lambda)
-            trainMs += durationMs(mark.elapsedNow())
+        repeat(5) {
+            val m = ComfortModel.fit(fixture.entries, fixture.types)
+            for (pieces in fixture.candidateOutfits) {
+                ComfortModel.predict(m, 14.0, isRainy = false, pieces = pieces, typeById = fixture.typeById)
+            }
         }
 
-        val model =
-            DecodedModel(
-                dataRevision = 1L,
-                scaler = DefaultComfortPrior.scaler,
-                ratingWeights = lastRating,
-                thermalWeights = lastThermal,
-                activePieceIds = (1L..FeatureExtractor.MAX_ACTIVE_PIECES.toLong()).toList(),
-                observationCount = sampleCount,
-            )
-        val candidates = List(LATENCY_CANDIDATE_COUNT) { idx -> featureRows[idx % featureRows.size] }
+        val trainMs = mutableListOf<Double>()
         val rankingMs = mutableListOf<Double>()
-        repeat(BENCHMARK_RANK_RUNS) {
-            val mark = TimeSource.Monotonic.markNow()
-            for (features in candidates) {
-                val pred = ComfortModel.predict(model, features)
-                check(pred.combinedScore.isFinite())
+        val combinedMs = mutableListOf<Double>()
+        repeat(BENCHMARK_RUNS) {
+            val totalMark = TimeSource.Monotonic.markNow()
+            val trainMark = TimeSource.Monotonic.markNow()
+            val model = ComfortModel.fit(fixture.entries, fixture.types)
+            trainMs += durationMs(trainMark.elapsedNow())
+
+            val rankMark = TimeSource.Monotonic.markNow()
+            for (pieces in fixture.candidateOutfits) {
+                val score = ComfortModel.predict(model, 14.0, isRainy = false, pieces = pieces, typeById = fixture.typeById).combinedScore
+                check(score.isFinite())
             }
-            rankingMs += durationMs(mark.elapsedNow())
+            rankingMs += durationMs(rankMark.elapsedNow())
+            combinedMs += durationMs(totalMark.elapsedNow())
         }
 
         return LatencyBenchmarkReport(
@@ -204,7 +184,43 @@ internal object EvaluationHarness {
             trainP95Ms = percentile(trainMs, 0.95),
             rankingP50Ms = percentile(rankingMs, 0.50),
             rankingP95Ms = percentile(rankingMs, 0.95),
+            combinedP95Ms = percentile(combinedMs, 0.95),
         )
+    }
+
+    private fun buildMaxDimensionFixture(seed: Int): MaxDimensionBenchmarkFixture {
+        val rng = Random(seed)
+        val concreteMaterials = Material.entries.filter { it != Material.UNKNOWN }
+        val customTypes =
+            (1L..FeatureExtractor.MAX_ACTIVE_TYPES.toLong()).map { id ->
+                ClothingType(id = id, name = "BenchType$id", supertype = ClothingSupertype.UPPER_BODY)
+            }
+        val lowerType = ClothingType(id = 100L, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
+        val allTypes = customTypes + lowerType
+        val jeans = SurveyHistoryFixtures.piece(100L, lowerType.id, Material.UNKNOWN)
+        val upperPieces =
+            (1L..FeatureExtractor.MAX_ACTIVE_PIECES.toLong()).map { id ->
+                SurveyHistoryFixtures.piece(
+                    id = id,
+                    typeId = customTypes[((id - 1) % customTypes.size).toInt()].id,
+                    material = concreteMaterials[((id - 1) % concreteMaterials.size).toInt()],
+                )
+            }
+        val verdicts = WarmthVerdict.entries
+        val entries =
+            List(60) { idx ->
+                SurveyHistoryFixtures.surveyedEntry(
+                    id = idx + 1L,
+                    dayOffset = idx,
+                    tempC = rng.nextDouble(2.0, 26.0),
+                    pieces = listOf(upperPieces[idx % upperPieces.size], jeans),
+                    score = rng.nextInt(1, 6),
+                    verdict = verdicts[rng.nextInt(verdicts.size)],
+                    isRainy = idx % 3 == 0,
+                )
+            }
+        val candidateOutfits = List(LATENCY_CANDIDATE_COUNT) { idx -> listOf(upperPieces[idx % upperPieces.size], jeans) }
+        return MaxDimensionBenchmarkFixture(allTypes, allTypes.associateBy { it.id }, entries, candidateOutfits)
     }
 
     private fun fitPolicyTimed(
@@ -216,28 +232,9 @@ internal object EvaluationHarness {
         val mark = TimeSource.Monotonic.markNow()
         val fitted: Any? =
             when {
-                history.isEmpty() -> {
-                    null
-                }
-
-                policy == EvaluationPolicy.HEURISTIC -> {
-                    null
-                }
-
-                policy == EvaluationPolicy.ADDITIVE_LINEAR_V1 -> {
-                    LegacyAdditiveModel.fit(history, typeById)
-                }
-
-                else -> {
-                    val snapshot =
-                        TrainingSnapshot(
-                            entries = history,
-                            clothingTypes = clothingTypes,
-                            dataRevision = history.size.toLong(),
-                            trainedAtEpochMs = history.lastOrNull()?.entry?.surveyedAtEpochMs ?: 0L,
-                        )
-                    DecodedModel.decode(ComfortModelTrainer.train(snapshot))
-                }
+                history.isEmpty() -> null
+                policy == EvaluationPolicy.ADDITIVE_LINEAR_V1 -> LegacyAdditiveModel.fit(history, typeById)
+                else -> ComfortModel.fit(history, clothingTypes)
             }
         return fitted to mark.elapsedNow()
     }
@@ -246,29 +243,17 @@ internal object EvaluationHarness {
     private fun scoreCandidate(
         policy: EvaluationPolicy,
         modelRef: Any?,
-        dataset: SyntheticDataset,
-        history: List<OutfitEntryWithPieces>,
         pieces: List<ClothingPiece>,
         tempC: Double,
         isRainy: Boolean,
-        date: LocalDate,
         typeById: Map<Long, ClothingType>,
     ): StepPrediction =
         when (policy) {
-            EvaluationPolicy.HEURISTIC -> {
-                val input = heuristicInput(dataset, history, tempC, isRainy, date)
-                val ideal = Scoring.idealWarmth(input, typeById)
-                val candidate = OutfitCandidate(null, pieces, null, null, RecommendationSource.HEURISTIC)
-                val score = Scoring.heuristicScore(candidate, ideal, typeById)
-                val diff = outfitWarmth(pieces, typeById) - ideal
-                StepPrediction(score = score, ratingEstimate = score, predictedVerdict = sensationToVerdict(diff))
-            }
-
             EvaluationPolicy.ADDITIVE_LINEAR_V1 -> {
                 val coeffs = modelRef as? DoubleArray
                 val rating =
                     if (coeffs == null) {
-                        ComfortModel.predict(DecodedModel.fromPrior(), tempC, isRainy, pieces, typeById).predictedRating
+                        ComfortModel.predict(FittedComfortModel.fromPrior(), tempC, isRainy, pieces, typeById).predictedRating
                     } else {
                         LegacyAdditiveModel.predict(coeffs, tempC, isRainy, pieces, typeById)
                     }
@@ -277,7 +262,7 @@ internal object EvaluationHarness {
             }
 
             EvaluationPolicy.PRIOR_WEIGHTED_RIDGE -> {
-                val model = (modelRef as? DecodedModel) ?: DecodedModel.fromPrior()
+                val model = (modelRef as? FittedComfortModel) ?: FittedComfortModel.fromPrior()
                 val pred = ComfortModel.predict(model, tempC, isRainy, pieces, typeById)
                 StepPrediction(
                     score = pred.combinedScore,
@@ -294,24 +279,6 @@ internal object EvaluationHarness {
             else -> WarmthVerdict.PERFECT
         }
 
-    private fun heuristicInput(
-        dataset: SyntheticDataset,
-        history: List<OutfitEntryWithPieces>,
-        tempC: Double,
-        isRainy: Boolean,
-        date: LocalDate,
-    ) = RecommendationInput(
-        date = date,
-        today = date,
-        tempC = tempC,
-        isRainy = isRainy,
-        wardrobePieces = dataset.wardrobe,
-        clothingTypes = dataset.types,
-        entries = history,
-        surveyedCount = history.size,
-        modelState = null,
-    )
-
     private fun measureWeatherReversal(
         policy: EvaluationPolicy,
         history: List<OutfitEntryWithPieces>,
@@ -321,11 +288,10 @@ internal object EvaluationHarness {
         if (history.isEmpty()) return 0.0
         val (modelRef, _) = fitPolicyTimed(policy, history, dataset.types, typeById)
         val (winterOutfit, summerOutfit) = dataset.coldPairTest
-        val probeDate = history.last().entry.wornOnDate
-        val winterAt4 = scoreCandidate(policy, modelRef, dataset, history, winterOutfit, 4.0, false, probeDate, typeById).score
-        val summerAt4 = scoreCandidate(policy, modelRef, dataset, history, summerOutfit, 4.0, false, probeDate, typeById).score
-        val winterAt26 = scoreCandidate(policy, modelRef, dataset, history, winterOutfit, 26.0, false, probeDate, typeById).score
-        val summerAt26 = scoreCandidate(policy, modelRef, dataset, history, summerOutfit, 26.0, false, probeDate, typeById).score
+        val winterAt4 = scoreCandidate(policy, modelRef, winterOutfit, 4.0, false, typeById).score
+        val summerAt4 = scoreCandidate(policy, modelRef, summerOutfit, 4.0, false, typeById).score
+        val winterAt26 = scoreCandidate(policy, modelRef, winterOutfit, 26.0, false, typeById).score
+        val summerAt26 = scoreCandidate(policy, modelRef, summerOutfit, 26.0, false, typeById).score
         val coldCorrect = if (winterAt4 > summerAt4) 1.0 else 0.0
         val warmCorrect = if (summerAt26 > winterAt26) 1.0 else 0.0
         return (coldCorrect + warmCorrect) / 2.0
@@ -363,6 +329,13 @@ private data class ObservationError(
     val historyCount: Int,
 )
 
+private data class MaxDimensionBenchmarkFixture(
+    val types: List<ClothingType>,
+    val typeById: Map<Long, ClothingType>,
+    val entries: List<OutfitEntryWithPieces>,
+    val candidateOutfits: List<List<ClothingPiece>>,
+)
+
 internal data class SyntheticDataset(
     val wardrobe: List<ClothingPiece>,
     val types: List<ClothingType>,
@@ -371,12 +344,12 @@ internal data class SyntheticDataset(
 )
 
 internal object SyntheticPersonas {
-    private val teeType = ClothingType(id = 10, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    private val shirtType = ClothingType(id = 11, name = "Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    private val sweaterType = ClothingType(id = 12, name = "Sweaters", supertype = ClothingSupertype.UPPER_BODY)
-    private val jacketType = ClothingType(id = 13, name = "Jackets", supertype = ClothingSupertype.UPPER_BODY)
-    private val jeansType = ClothingType(id = 14, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
-    private val pantsType = ClothingType(id = 15, name = "Pants", supertype = ClothingSupertype.LOWER_BODY)
+    private val teeType = SurveyHistoryFixtures.teeType
+    private val shirtType = SurveyHistoryFixtures.shirtType
+    private val sweaterType = SurveyHistoryFixtures.sweaterType
+    private val jacketType = SurveyHistoryFixtures.jacketType
+    private val jeansType = SurveyHistoryFixtures.jeansType
+    private val pantsType = SurveyHistoryFixtures.pantsType
     private val types = listOf(teeType, shirtType, sweaterType, jacketType, jeansType, pantsType)
     private val typeById = types.associateBy { it.id }
     private val baseDate = LocalDate(2026, 3, 1)
@@ -386,14 +359,14 @@ internal object SyntheticPersonas {
         seed: Int = 42,
     ): SyntheticDataset {
         val rng = Random(seed)
-        val linenTee = piece(1L, teeType.id, Material.LINEN)
-        val cottonTee = piece(2L, teeType.id, Material.COTTON)
-        val cottonShirt = piece(3L, shirtType.id, Material.COTTON)
-        val woolSweater = piece(4L, sweaterType.id, Material.WOOL)
-        val woolJacket = piece(5L, jacketType.id, Material.WOOL)
-        val linenPants = piece(6L, pantsType.id, Material.LINEN)
-        val jeans = piece(7L, jeansType.id, Material.COTTON)
-        val woolPants = piece(8L, pantsType.id, Material.WOOL)
+        val linenTee = SurveyHistoryFixtures.piece(1L, teeType.id, Material.LINEN)
+        val cottonTee = SurveyHistoryFixtures.piece(2L, teeType.id, Material.COTTON)
+        val cottonShirt = SurveyHistoryFixtures.piece(3L, shirtType.id, Material.COTTON)
+        val woolSweater = SurveyHistoryFixtures.piece(4L, sweaterType.id, Material.WOOL)
+        val woolJacket = SurveyHistoryFixtures.piece(5L, jacketType.id, Material.WOOL)
+        val linenPants = SurveyHistoryFixtures.piece(6L, pantsType.id, Material.LINEN)
+        val jeans = SurveyHistoryFixtures.piece(7L, jeansType.id, Material.COTTON)
+        val woolPants = SurveyHistoryFixtures.piece(8L, pantsType.id, Material.WOOL)
         val wardrobe = listOf(linenTee, cottonTee, cottonShirt, woolSweater, woolJacket, linenPants, jeans, woolPants)
 
         val outfits = candidateOutfits(kind, linenTee, cottonTee, cottonShirt, woolSweater, woolJacket, linenPants, jeans, woolPants)
@@ -518,25 +491,11 @@ internal object SyntheticPersonas {
             }
         return rating to verdict
     }
-
-    private fun piece(
-        id: Long,
-        typeId: Long,
-        material: Material,
-    ) = ClothingPiece(
-        id = id,
-        name = "p$id",
-        typeId = typeId,
-        material = material,
-        notes = null,
-        imagePath = "",
-        thumbnailPath = "",
-    )
 }
 
 /**
  * Legacy 8-feature additive linear regression retained strictly inside test code to measure
- * ablation gains of the prior-centred weighted ridge model.
+ * ablation gains of the hierarchical prior-centred ridge model, using pure-Kotlin [LinearAlgebra].
  */
 private object LegacyAdditiveModel {
     private const val LAMBDA = 0.5
@@ -550,28 +509,27 @@ private object LegacyAdditiveModel {
             history.mapNotNull { item ->
                 val temp = entryTemperature(item.entry) ?: return@mapNotNull null
                 val score = item.entry.surveyFeelingScore?.toDouble() ?: return@mapNotNull null
-                WarmthEncoding.featureVector(temp, item.entry.isRainy, item.pieces, typeById) to score
+                legacyFeatureVector(temp, item.entry.isRainy, item.pieces, typeById) to score
             }
         if (samples.isEmpty()) return null
         val n = samples.size
         val d = samples.first().first.size
-        val xMatrix = mk.zeros<Double>(n, d)
-        val yVec = DoubleArray(n)
-        samples.forEachIndexed { row, (features, target) ->
-            yVec[row] = target
-            for (col in 0 until d) {
-                xMatrix[row, col] = features[col]
+        val normal = DoubleArray(d * d)
+        val rhs = DoubleArray(d)
+        normal[0] = JITTER
+        for (i in 1 until d) {
+            normal[i * d + i] = LAMBDA * n
+        }
+        for ((x, target) in samples) {
+            for (i in 0 until d) {
+                rhs[i] += x[i] * target
+                val offset = i * d
+                for (j in 0 until d) {
+                    normal[offset + j] += x[i] * x[j]
+                }
             }
         }
-        val xt = xMatrix.transpose()
-        val normal = mk.linalg.dot(xt, xMatrix)
-        normal[0, 0] = normal[0, 0] + JITTER
-        for (i in 1 until d) {
-            normal[i, i] = normal[i, i] + LAMBDA * n
-        }
-        val rhs = mk.linalg.dot(xt, mk.ndarray(yVec))
-        val solved = mk.linalg.solve(normal, rhs)
-        return DoubleArray(d) { i -> solved[i] }
+        return LinearAlgebra.solvePositiveDefinite(normal, rhs, d)
     }
 
     fun predict(
@@ -581,8 +539,24 @@ private object LegacyAdditiveModel {
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingType>,
     ): Double {
-        val features = WarmthEncoding.featureVector(tempC, isRainy, pieces, typeById)
-        val raw = features.indices.sumOf { i -> coefficients[i] * features[i] }
-        return raw.coerceIn(1.0, 5.0)
+        val features = legacyFeatureVector(tempC, isRainy, pieces, typeById)
+        return LinearAlgebra.dot(coefficients, features).coerceIn(1.0, 5.0)
     }
+
+    private fun legacyFeatureVector(
+        tempC: Double,
+        isRainy: Boolean,
+        pieces: List<ClothingPiece>,
+        typeById: Map<Long, ClothingType>,
+    ): DoubleArray =
+        doubleArrayOf(
+            1.0,
+            tempC,
+            WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.UPPER),
+            WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.LOWER),
+            WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.HEAD),
+            WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET),
+            WarmthEncoding.layerCount(pieces, typeById, CoverageZone.UPPER).toDouble(),
+            if (isRainy) 1.0 else 0.0,
+        )
 }
