@@ -111,6 +111,26 @@ class PopulationPriorColdStartTest {
     }
 
     @Test
+    fun `chronological ridge fit adapts cleanly from population prior across synthetic personas`() {
+        for (kind in listOf(PersonaKind.COLD_SENSITIVE, PersonaKind.WARM_RUNNING, PersonaKind.RAIN_AVERSE)) {
+            val dataset = SyntheticPersonas.generate(kind)
+            val popCold = EvaluationHarness.evaluate(dataset, EvaluationPolicy.PRIOR_COLD_START, prior = PopulationPrior.prior)
+            val popRidge = EvaluationHarness.evaluate(dataset, EvaluationPolicy.PRIOR_WEIGHTED_RIDGE, prior = PopulationPrior.prior)
+            val analyticalRidge =
+                EvaluationHarness.evaluate(dataset, EvaluationPolicy.PRIOR_WEIGHTED_RIDGE, prior = DefaultComfortPrior.prior)
+
+            assertTrue(popRidge.sparseHistory.count > 0 && popRidge.richHistory.count > 0, "$kind counts")
+            assertTrue(popRidge.overall.mae.isFinite() && analyticalRidge.overall.mae.isFinite(), "$kind finite MAE")
+            assertTrue(
+                popRidge.richHistory.mae < popCold.richHistory.mae,
+                "$kind expected ridge adaptation to improve rich-history MAE: ${popRidge.richHistory.mae} vs ${popCold.richHistory.mae}",
+            )
+            assertEquals(1.0, popRidge.weatherReversalAccuracy, "$kind weather reversal")
+            assertEquals(1.0, analyticalRidge.weatherReversalAccuracy, "$kind analytical reversal")
+        }
+    }
+
+    @Test
     fun `repeated virtual IDs are excluded from personal residuals`() {
         val defaultPieces = RecommendationEngine.recommendOutfits(coldStartInput(12.0)).first().pieces
         val personalPieces = listOf(wardrobe.first { it.typeId == teeType.id }, wardrobe.first { it.typeId == jeansType.id })

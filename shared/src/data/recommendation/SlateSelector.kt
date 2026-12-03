@@ -30,7 +30,7 @@ private sealed interface CandidateDedupKey {
 
 /**
  * Deterministic top-3 slate selector:
- * 1. Sorts descending by score, preferring fewer default garments, logged outfits, higher past
+ * 1. Sorts descending by score with stable tie-breaking in favour of logged outfits, higher past
  *    survey score, newer wear date, and newer creation timestamp.
  * 2. Deduplicates piece-based candidates by sorted piece IDs, selfie-only entries by entry ID,
  *    and text-only suggestions by text.
@@ -48,11 +48,6 @@ internal object SlateSelector {
         Comparator<EvaluatedCandidate> { left, right ->
             val scoreCmp = right.score.compareTo(left.score)
             if (scoreCmp != 0) return@Comparator scoreCmp
-            val defaultCmp =
-                left.candidate.pieces
-                    .count { it.isDefaultPiece }
-                    .compareTo(right.candidate.pieces.count { it.isDefaultPiece })
-            if (defaultCmp != 0) return@Comparator defaultCmp
             val loggedCmp = (left.candidate.loggedEntry == null).compareTo(right.candidate.loggedEntry == null)
             if (loggedCmp != 0) return@Comparator loggedCmp
             val leftEntry = left.candidate.loggedEntry?.entry

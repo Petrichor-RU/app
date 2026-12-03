@@ -130,6 +130,7 @@ class RecommendationContentTest {
             }
 
             onNodeWithText(virtualTee.name!!).assertIsDisplayed()
+            onNodeWithContentDescription(virtualTee.name!!).assertIsDisplayed()
             onNodeWithText(realJeans.name!!).assertIsDisplayed()
             onAllNodesWithContentDescription("Mark ${virtualTee.name} in laundry", useUnmergedTree = true).assertCountEquals(0)
             onNodeWithContentDescription("Mark ${realJeans.name} in laundry")

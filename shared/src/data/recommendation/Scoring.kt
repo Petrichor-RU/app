@@ -19,7 +19,6 @@ import kotlin.math.min
 internal object Scoring {
     private const val DEFAULT_IDEAL_WARMTH = 1.05
     private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
-    private const val VIRTUAL_PIECE_PENALTY = 0.02
     private const val IDEAL_SCAN_POINTS = 25
 
     fun evaluateCandidate(
@@ -39,11 +38,9 @@ internal object Scoring {
 
             candidate.pieces.isNotEmpty() -> {
                 val comfort = ComfortModel.predict(context.model, tempC, input.isRainy, candidate.pieces, context.typeById)
-                val virtualPenalty =
-                    if (context.pool.isEmpty()) 0.0 else VIRTUAL_PIECE_PENALTY * candidate.pieces.count { it.isDefaultPiece }
                 EvaluatedCandidate(
                     candidate = candidate,
-                    score = comfort.combinedScore - virtualPenalty,
+                    score = comfort.combinedScore,
                     comfort = comfort,
                 )
             }
