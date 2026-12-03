@@ -2,21 +2,29 @@ package nl.petrichor.app.ui
 
 import dev.catbit.material_symbols.MaterialSymbols
 
-/**
- * The bottom-bar tabs, in display order; the app opens on the first one. Each tab carries its
- * own scrim strength (how much the park scene behind it is dimmed), so reordering the tabs can
- * never mismatch a tab with another tab's scrim.
- *
- * @param scrimAlpha surface overlay between the park scene and the tab content: the scene stays
- *   most visible on Weather and is dimmed most on Wardrobe so grid text stays readable.
- */
+/** Scrim on the first tab: the park scene is dimmed most, behind the most text drawn straight on it. */
+private const val FIRST_TAB_SCRIM = 0.60f
+
+/** Scrim on the last tab: the scene stays almost fully visible behind the weather. */
+private const val LAST_TAB_SCRIM = 0.10f
+
+/** The bottom-bar tabs, in display order; the app opens on the first one. */
 internal enum class AppTab(
     val label: String,
     val icon: String,
-    val scrimAlpha: Float,
 ) {
-    SUGGESTIONS("Suggestions", MaterialSymbols.FOR_YOU, 0.35f),
-    WARDROBE("Wardrobe", MaterialSymbols.CHECKROOM, 0.60f),
-    JOURNAL("Journal", MaterialSymbols.BOOK, 0.50f),
-    WEATHER("Weather", MaterialSymbols.CLOUD, 0.10f),
+    SUGGESTIONS("Suggestions", MaterialSymbols.FOR_YOU),
+    WARDROBE("Wardrobe", MaterialSymbols.CHECKROOM),
+    JOURNAL("Journal", MaterialSymbols.BOOK),
+    WEATHER("Weather", MaterialSymbols.CLOUD),
+    ;
+
+    /**
+     * Surface overlay between the park scene and this tab's content. It falls linearly along the
+     * bar from [FIRST_TAB_SCRIM] to [LAST_TAB_SCRIM], so the scene steadily emerges towards the
+     * Weather tab. Derived from the position rather than set per tab, so reordering the tabs
+     * keeps the steps even.
+     */
+    val scrimAlpha: Float
+        get() = FIRST_TAB_SCRIM - (FIRST_TAB_SCRIM - LAST_TAB_SCRIM) * ordinal / (entries.size - 1)
 }
