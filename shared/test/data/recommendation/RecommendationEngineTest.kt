@@ -3,6 +3,10 @@ package nl.petrichor.app.data.recommendation
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
@@ -393,15 +397,33 @@ class RecommendationEngineTest {
     // --- display groups ---
 
     @Test
-    fun `groups follow fixed order and full body suppresses upper and lower`() {
+    fun `groups follow fixed order and full body suppresses base upper and lower while preserving outer layers`() {
         val tee = piece(1, teeType.id)
         val jeans = piece(2, jeansType.id)
         val dress = piece(3, dressType.id)
+        val jacket = piece(4, jacketType.id, Material.WOOL)
         val split = RecommendationEngine.groupsFor(listOf(tee, jeans), typeById)
         assertEquals(listOf(CoverageZone.UPPER, CoverageZone.LOWER), split.map { it.zone })
         assertEquals(listOf("Upper body", "Lower body"), split.map { it.label })
         val withDress = RecommendationEngine.groupsFor(listOf(tee, jeans, dress), typeById)
         assertEquals(listOf(CoverageZone.FULL_BODY), withDress.map { it.zone })
+        val dressWithJacket = RecommendationEngine.groupsFor(listOf(tee, jeans, dress, jacket), typeById)
+        assertEquals(listOf(CoverageZone.UPPER, CoverageZone.FULL_BODY), dressWithJacket.map { it.zone })
+        assertEquals(setOf(4L, 3L), dressWithJacket.flatMap { it.pieces }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `generated dress-and-jacket candidate reaches display groups with both garment IDs`() {
+        val dress = piece(1, dressType.id, Material.COTTON)
+        val jacket = piece(2, jacketType.id, Material.WOOL)
+        val coldInput = input(pieces = listOf(dress, jacket), surveyedCount = 1, tempC = 5.0)
+        val candidates = CandidateGenerator.generate(RecommendationEngine.prepareContext(coldInput))
+        val dressAndJacket = candidates.firstOrNull { it.pieces.map { p -> p.id }.toSet() == setOf(1L, 2L) }
+        assertNotNull(dressAndJacket)
+
+        val groups = RecommendationEngine.groupsFor(dressAndJacket.pieces, typeById)
+        assertEquals(listOf(CoverageZone.UPPER, CoverageZone.FULL_BODY), groups.map { it.zone })
+        assertEquals(setOf(1L, 2L), groups.flatMap { it.pieces }.map { it.id }.toSet())
     }
 
     private fun testArtifactState(
@@ -510,6 +532,46 @@ class RecommendationEngineTest {
                 input(pieces = listOf(tee, jeans), entries = listOf(logged), surveyedCount = 12, modelState = staleModel, tempC = 15.0),
             )
         assertTrue(result.all { it.source == RecommendationSource.HEURISTIC })
+    }
+
+    @Test
+    fun `trainer writes featureSchemaVersion explicitly into persisted JSON`() {
+        val tee = piece(1, teeType.id)
+        val jeans = piece(2, jeansType.id)
+        val logged = withPieces(entry(1, WarmthVerdict.PERFECT, tempC = 15.0, score = 5), listOf(tee, jeans))
+        val trained =
+            assertNotNull(
+                ComfortModelTrainer.train(
+                    TrainingSnapshot(
+                        entries = listOf(logged),
+                        clothingTypes = types,
+                        dataRevision = 1L,
+                        trainedAtEpochMs = now,
+                    ),
+                ),
+            )
+        val root = Json.parseToJsonElement(trained.coefficientsJson).jsonObject
+        val writtenVersion = root["featureSchemaVersion"]?.jsonPrimitive?.int
+        assertEquals(FeatureExtractor.FEATURE_SCHEMA_VERSION, writtenVersion)
+    }
+
+    @Test
+    fun `unversioned legacy v3 payload decodes as v3 and is rejected after a schema bump`() {
+        val versionedState = testArtifactState()
+        val unversionedObject =
+            JsonObject(
+                Json.parseToJsonElement(versionedState.coefficientsJson).jsonObject.filterKeys { it != "featureSchemaVersion" },
+            )
+        assertNull(unversionedObject["featureSchemaVersion"])
+        val unversionedState = versionedState.copy(coefficientsJson = unversionedObject.toString())
+
+        assertNotNull(DecodedModel.decode(unversionedState))
+        assertNull(
+            DecodedModel.decode(
+                unversionedState,
+                expectedSchemaVersion = FeatureExtractor.FEATURE_SCHEMA_VERSION + 1,
+            ),
+        )
     }
 
     @Test

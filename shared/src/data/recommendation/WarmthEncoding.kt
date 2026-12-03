@@ -49,6 +49,25 @@ fun groupLabel(zone: CoverageZone): String =
         CoverageZone.ACCESSORIES -> "Accessories"
     }
 
+internal enum class UpperRole {
+    BASE,
+    MID,
+    OUTER,
+}
+
+private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies")
+private val OUTER_TYPE_NAMES = setOf("Jackets")
+
+internal fun upperRole(
+    piece: ClothingPiece,
+    typeById: Map<Long, ClothingType>,
+): UpperRole =
+    when (typeById[piece.typeId]?.name) {
+        in OUTER_TYPE_NAMES -> UpperRole.OUTER
+        in MID_TYPE_NAMES -> UpperRole.MID
+        else -> UpperRole.BASE
+    }
+
 /**
  * Warmth encoding for pieces, zones and outfit feature vectors.
  *

@@ -287,4 +287,38 @@ class CandidateGeneratorTest {
         assertTrue(loggedCandidate.pieces.any { it.id == 3L })
         assertFalse(loggedCandidate.pieces.any { it.id == 2L })
     }
+
+    @Test
+    fun `laundry replacement reserves all clean garments regardless of piece order`() {
+        val dirtyShirt = piece(1, teeType.id, Material.COTTON, laundryUntil = now + 10_000)
+        val cleanJumper = piece(2, sweaterType.id, Material.WOOL)
+        val cleanShirt = piece(3, teeType.id, Material.LINEN)
+        val jeans = piece(4, jeansType.id, Material.COTTON)
+        val wardrobe = listOf(dirtyShirt, cleanJumper, cleanShirt, jeans)
+
+        // With dirtyShirt first, an unreserved resolver could pick cleanJumper as the replacement
+        // and collapse the outfit to [cleanJumper, jeans]. Both orderings must keep cleanJumper
+        // and replace dirtyShirt with cleanShirt.
+        val orderings =
+            listOf(
+                listOf(dirtyShirt, cleanJumper, jeans),
+                listOf(cleanJumper, dirtyShirt, jeans),
+            )
+
+        for ((index, orderedPieces) in orderings.withIndex()) {
+            val logged = OutfitEntryWithPieces(entry(index + 1L, tempC = 12.0, score = 5), orderedPieces)
+            val context =
+                RecommendationEngine.prepareContext(
+                    input(
+                        pieces = wardrobe,
+                        entries = listOf(logged),
+                        surveyedCount = 3,
+                        tempC = 12.0,
+                    ),
+                )
+            val generated = CandidateGenerator.generate(context)
+            val loggedCandidate = generated.first { it.loggedEntry?.entry?.id == index + 1L }
+            assertEquals(setOf(cleanShirt.id, cleanJumper.id, jeans.id), loggedCandidate.pieces.map { it.id }.toSet())
+        }
+    }
 }

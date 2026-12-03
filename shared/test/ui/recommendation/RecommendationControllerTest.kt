@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import nl.petrichor.app.data.recommendation.RecommendationInput
@@ -171,5 +172,39 @@ class RecommendationControllerTest {
             controller.state.first()
 
             assertEquals(null, inputs.last().tempC)
+        }
+
+    @Test
+    fun `suspending recommendation callback runs and yields cleanly`() =
+        runTest {
+            var yielded = false
+            val controller =
+                RecommendationController(
+                    sources =
+                        RecommendationSources(
+                            allClothing = flowOf(emptyList()),
+                            clothingTypes = flowOf(emptyList()),
+                            entries = flowOf(emptyList()),
+                            surveyedCount = flowOf(0),
+                            modelState = flowOf(null),
+                            laundryVersion = flowOf(0),
+                            today = todayFlow,
+                            markPieceLaundry = { _, _ -> },
+                        ),
+                    computeDispatcher = UnconfinedTestDispatcher(testScheduler),
+                    recommend = { input ->
+                        yield()
+                        yielded = true
+                        inputs += input
+                        emptyList()
+                    },
+                    timeZone = TimeZone.UTC,
+                    clock = { now },
+                ).also { it.setWeather(weather) }
+
+            val state = controller.state.first()
+
+            assertEquals(true, yielded)
+            assertEquals(today, state.selectedDate)
         }
 }

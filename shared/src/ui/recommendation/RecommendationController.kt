@@ -113,13 +113,14 @@ internal data class RecommendationState(
  * The selection is kept as "an explicit day or null"; null means today, so a screen left open
  * overnight moves on to the new day by itself.
  *
- * @param recommend the engine call, injectable for tests.
+ * @param recommend suspending engine call, defaulting to
+ *   [RecommendationEngine.recommendOutfitsSuspending] and injectable for tests.
  * @param timeZone and [clock] decide when laundry counts as finished for a later day.
  */
 internal class RecommendationController(
     private val sources: RecommendationSources = RecommendationSources.fromRepositories(),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val recommend: (RecommendationInput) -> List<OutfitCandidate> = RecommendationEngine::recommendOutfits,
+    private val recommend: suspend (RecommendationInput) -> List<OutfitCandidate> = RecommendationEngine::recommendOutfitsSuspending,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val clock: () -> Instant = { Clock.System.now() },
 ) : ViewModel() {
