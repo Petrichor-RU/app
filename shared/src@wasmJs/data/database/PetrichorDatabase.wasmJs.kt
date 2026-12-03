@@ -14,7 +14,6 @@ actual object PetrichorDatabaseProvider {
             .databaseBuilder<PetrichorDatabase>(
                 name = PetrichorDatabase.DATABASE_NAME,
             ).setDriver(WebWorkerSQLiteDriver(sqliteWorker()))
-            .addMigrations(MIGRATION_2_3)
             .fallbackToDestructiveMigration(true)
             .build()
     }

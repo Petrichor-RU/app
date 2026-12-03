@@ -73,8 +73,8 @@ class WarmthEncodingTest {
         val customTop = ClothingType(id = 99L, name = "Cardigans", supertype = ClothingSupertype.UPPER_BODY)
         val customAccessory = ClothingType(id = 100L, name = "Belts", supertype = ClothingSupertype.ACCESSORIES)
         assertEquals(
-            WarmthEncoding.supertypeFallbackWarmth.getValue(ClothingSupertype.UPPER_BODY),
             WarmthEncoding.typeWarmth(customTop),
+            WarmthEncoding.supertypeFallbackWarmth.getValue(ClothingSupertype.UPPER_BODY),
             1e-9,
         )
         assertEquals(0.0, WarmthEncoding.typeWarmth(customAccessory), 1e-9)

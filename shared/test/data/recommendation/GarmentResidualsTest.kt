@@ -100,7 +100,7 @@ class GarmentResidualsTest {
     }
 
     @Test
-    fun `unseen and once-worn pieces inherit zero piece residual while capping active types, materials and pieces`() {
+    fun `unseen and once-worn pieces inherit zero piece residual while capping active types materials and pieces`() {
         val customTypes = (1L..16L).map { id -> ClothingType(id = id, name = "Type$id", supertype = ClothingSupertype.UPPER_BODY) }
         val lowerType = ClothingType(id = 100L, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
         val allTypes = customTypes + lowerType

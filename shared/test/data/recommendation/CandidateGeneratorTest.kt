@@ -87,7 +87,7 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    fun `cold-day multi-layer wardrobe preserves headwear, footwear and accessories under 120-candidate cap`() {
+    fun `cold-day multi-layer wardrobe preserves headwear footwear and accessories under 120-candidate cap`() {
         // 2 bases + 2 mids + 2 outers -> 24 upper stacks x 3 lowers = 72 bodyOptions (> 30).
         // With bodyOptions as the outermost loop, headwear/footwear/accessory variants for the best
         // body outfits must survive MAX_CONSTRUCTED_CANDIDATES = 120.

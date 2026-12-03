@@ -15,7 +15,7 @@ Replace the current 3-mode recommendation infrastructure (`FALLBACK` / `HEURISTI
   - **Personal thermal profile:** learns whether the user runs hot or cold, their personal temperature slope, rain sensitivity, and upper/lower body warmth balance.
   - **Content-based filtering (CBF) type & material priors:** jointly learns per-type and per-material rating and warmth adjustments so **newly added, unseen garments** immediately inherit the user's preferences (e.g. preferring cotton hoodies over wool sweaters, or finding wool warmer/itchier than default).
   - **Per-garment actual warmth & preference:** learns piece-specific feeling and thermal corrections on top of type/material priors (e.g. discovering that a particular cotton jacket behaves like a heavy winter parka).
-- **Eliminates ML infrastructure complexity:** no `multik-kotlin` dependency, no `ModelState` database table (removed via a non-destructive Room `v2 -> v3` migration), no JSON schema versioning, no asynchronous training coordinator, and no stale-model races after edits, deletions, or weather backfills.
+- **Eliminates ML infrastructure complexity:** no `multik-kotlin` dependency, no `ModelState` database table (removed in Room schema v3 using `fallbackToDestructiveMigration(true)` since the app has not shipped to users yet), no JSON schema versioning, no asynchronous training coordinator, and no stale-model races after edits, deletions, or weather backfills.
 - **Runs cleanly across all KMP targets** (`jvm`, `android`, `ios`, `wasmJs`) in pure Kotlin in `< 1 ms` per fit.
 
 ---
@@ -171,15 +171,12 @@ Maximum vector dimension is bounded at `d <= 10 + 12 + 7 + 24 = 53` (typically `
 
 1. **Dependencies (`libs.versions.toml`, `shared/module.yaml`):**
    - Remove `multik` version entry and `$libs.multik.kotlin` dependency.
-2. **Database & Safe Migration (`v2 -> v3`):**
+2. **Database (`v3`):**
    - `shared/src/data/outfit/OutfitModels.kt`: remove `ModelState` entity.
    - `shared/src/data/outfit/OutfitDao.kt`: remove `getModelState`, `observeModelState`, `insertModelState`, `countSurveyed`, and any unused training-only queries (`getTrainingEntries`, `getNewestSurveyEpochMs`). Keep `getWithoutWeatherForDate` aligned with `entryTemperature` (`temperatureC IS NULL AND feelsLikeC IS NULL AND minTempC IS NULL AND maxTempC IS NULL`).
    - `shared/src/data/database/PetrichorDatabase.kt`:
-     - Remove `ModelState::class` from `entities` and bump `version = 3`.
-     - Define shared `MIGRATION_2_3` (`object : Migration(2, 3)`) executing `DROP TABLE IF EXISTS model_state` so existing wardrobes and outfit journals are preserved.
-     - Update the KDoc comment to document version 3 and `MIGRATION_2_3`.
-   - `shared/src@android/data/database/PetrichorDatabase.android.kt`, `shared/src@ios/data/database/PetrichorDatabase.ios.kt`, `shared/src@jvm/data/database/PetrichorDatabase.jvm.kt`, `shared/src@wasmJs/data/database/PetrichorDatabase.wasmJs.kt`:
-     - Register `.addMigrations(MIGRATION_2_3)` on every `Room.databaseBuilder` (retaining `.fallbackToDestructiveMigration(true)` only for older/unknown versions).
+     - Remove `ModelState::class` from `entities` and bump `version = 3` (relying on `.fallbackToDestructiveMigration(true)` in platform builders since the app has not shipped to users yet).
+     - Update the KDoc comment to document version 3 and the destructive fallback.
    - `shared/src/data/outfit/OutfitLogRepository.kt`: remove `SharedTrainingCoordinator`, `trainingCoordinator`, `outfitAppScope`, `modelState`, `surveyedCount`, `ensureModelFresh()`, and `notifyDataChanged()` calls.
    - `shared/src/App.kt`: remove the `OutfitLogRepository().ensureModelFresh()` startup call.
 3. **Weather & Snapshot Alignment:**
@@ -219,7 +216,6 @@ Maximum vector dimension is bounded at `d <= 10 + 12 + 7 + 24 = 53` (typically `
    - `RecommendationSlotCard.kt` & `CandidatePager.kt`: ensure rainy `bandSuggestion` text wraps cleanly without truncating the rain advice (replace fixed `72.dp` height / `maxLines = 2` clipping with a min-height and sufficient line wrapping).
 6. **Tests (`shared/test/`):**
    - Update `FakeOutfitDao.kt` and `OutfitLogRepositoryTest.kt` to remove `ModelState`, `countSurveyed`, and training-coordinator assertions, and keep `FakeOutfitDao.getWithoutWeatherForDate` aligned with `OutfitDao`.
-   - Add a Room migration test verifying `v2 -> v3` drops `model_state` while preserving existing `clothing`, `clothing_types`, `outfit_entries`, and `outfit_entry_pieces` rows (JVM SQLite test).
    - Update `DayWeatherTest.kt` for feels-like temperature preference and fallback order.
    - Update `ComfortModelTest.kt`, `GarmentResidualsTest.kt`, `CandidateGeneratorTest.kt`, `RecommendationEngineTest.kt`, `SlateSelectorTest.kt`, `RecommendationControllerTest.kt`, `RecommendationContentTest.kt`, `WarmthEncodingTest.kt`, and `EvaluationHarness.kt` (removing Multik from `LegacyAdditiveModel` as well) to cover:
      - Day-0 (0 surveys) prior scoring and monotonic warming/cooling across temperatures.
@@ -250,8 +246,6 @@ The core algorithm and removal of `multik-kotlin` / `ModelState` / `Recommendati
    - Ensure `RecommendationSlotCard` does not clip rainy `bandSuggestion` text at `72.dp` / `maxLines = 2` (use `heightIn(min = 72.dp)` and allow wrapping, e.g. `maxLines = 3`, or tighten the rainy copy; prefer British English `"trousers"` if updating copy).
 5. **Temperature-presence consistency (`EntryWeatherSnapshot.kt`, `OutfitDao.kt`, `TemperatureDistance.kt`):**
    - Make `entryTemperature` fall back to single `minTempC` / `maxTempC` bounds (matching `DayWeather.tempC`), and include `maxTempC != null` in `hasTemperature`, `hasWeather`, and `OutfitDao.getWithoutWeatherForDate` (plus `FakeOutfitDao`).
-6. **Non-destructive Room `v2 -> v3` migration (`PetrichorDatabase.kt` & platform builders):**
-   - Implement `MIGRATION_2_3` (`DROP TABLE IF EXISTS model_state`), register `.addMigrations(MIGRATION_2_3)` in all four platform builders (`android`, `ios`, `jvm`, `wasmJs`), update `PetrichorDatabase.kt` KDoc, and add a JVM SQLite migration test verifying existing `clothing`, `clothing_types`, `outfit_entries`, and `outfit_entry_pieces` rows survive the upgrade.
 
 ### 5.2 Dead Code, Reuse & KDoc Cleanup
 
@@ -288,13 +282,12 @@ The core algorithm and removal of `multik-kotlin` / `ModelState` / `Recommendati
    - **`SlateSelector` edge cases (`SlateSelectorTest.kt`):** `tempC == null` disables Slot 3 novelty, `SLOT3_MAX_SCORE_GAP` rejects overly weak novel candidates, and multi-key tie-breaking (`logged > constructed`, `surveyFeelingScore`, `wornOnDate`, `createdAtEpochMs`) holds deterministically.
    - **All synthetic personas (`RecommendationEngineTest.kt`):** exercise `WARM_RUNNING`, `RAIN_AVERSE`, and `SPARSE_COLLINEAR` through `EvaluationHarness.evaluate` (removing dead unused enum branch).
    - **Partial-wardrobe UI rendering (`RecommendationContentTest.kt`):** verify a candidate with both `generalSuggestion` and partial `pieces` displays both the suggestion and the piece card cleanly.
-   - **Room `v2 -> v3` migration (`shared/test@jvm/data/database/`):** verify `MIGRATION_2_3` drops `model_state` while preserving existing wardrobe and outfit journal rows.
 
 ---
 
 ## 6. Verification Plan
 
-1. Run shared JVM unit tests covering `data/recommendation`, `data/outfit`, `data/database` (including `MIGRATION_2_3`), and `ui/recommendation`.
+1. Run shared JVM unit tests covering `data/recommendation`, `data/outfit`, `data/database`, and `ui/recommendation`.
 2. Run JVM Compose UI tests (`shared/test@jvm/ui/recommendation`).
 3. Run `./tools/lint.sh .` (ktlint + detekt) to verify formatting, KDoc consistency, and complexity rules.
 4. Build targets (`jvm`, `android`, `wasmJs` as available) to verify clean removal of `multik-kotlin` and Room v3 compilation.
