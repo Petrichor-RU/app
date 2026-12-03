@@ -42,6 +42,11 @@ class FakeOutfitDao : OutfitDao {
             it.entry.surveyFeelingScore != null && (it.entry.minTempC != null || it.entry.temperatureC != null)
         }
 
+    override suspend fun getWithoutWeatherForDate(date: LocalDate): List<OutfitEntry> =
+        entries.value
+            .map { it.entry }
+            .filter { it.wornOnDate == date && it.temperatureC == null && it.minTempC == null }
+
     override suspend fun getNewestSurveyEpochMs(): Long? = entries.value.mapNotNull { it.entry.surveyedAtEpochMs }.maxOrNull()
 
     override suspend fun insertEntry(entry: OutfitEntry): Long {

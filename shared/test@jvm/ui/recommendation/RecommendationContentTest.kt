@@ -80,6 +80,7 @@ class RecommendationContentTest {
                                     clothingTypes = types,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -117,6 +118,7 @@ class RecommendationContentTest {
                                     clothingTypes = types,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -154,6 +156,7 @@ class RecommendationContentTest {
                                     clothingTypes = types,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }

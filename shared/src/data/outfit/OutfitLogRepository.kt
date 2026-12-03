@@ -116,6 +116,26 @@ class OutfitLogRepository(
             scheduleRetrain() // deleting an entry shrinks the training data
         }
 
+    /**
+     * Fills in [snapshot] on [date]'s entries that were saved without weather (logged offline or
+     * before the weather had loaded). Entries that already have weather are never touched, and an
+     * empty snapshot changes nothing. Retrains when a filled-in entry was already surveyed, since
+     * it has just become usable training data.
+     *
+     * @return the number of entries filled in.
+     */
+    suspend fun backfillWeather(
+        date: LocalDate,
+        snapshot: EntryWeatherSnapshot,
+    ): Int =
+        withContext(ioDispatcher) {
+            if (!snapshot.hasTemperature) return@withContext 0
+            val missing = outfitDao.getWithoutWeatherForDate(date)
+            missing.forEach { outfitDao.updateEntry(it.withWeather(snapshot)) }
+            if (missing.any { it.surveyFeelingScore != null }) scheduleRetrain()
+            missing.size
+        }
+
     suspend fun mostRecentUnsurveyedToday(): OutfitEntryWithPieces? =
         mostRecentUnsurveyedForDate(Clock.System.todayIn(TimeZone.currentSystemDefault()))
 

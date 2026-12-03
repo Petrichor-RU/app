@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import nl.petrichor.app.data.guide.ClimateProfile
 import nl.petrichor.app.data.guide.MonthClimate
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.FakeWeatherCache
 import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherSnapshot
@@ -53,7 +54,7 @@ class GuidePlaceSwitchTest {
             icon = "",
             conditionId = 804,
             humidity = 80,
-            windSpeed = 12,
+            windSpeedMs = 12.0,
             forecast = List(5) { ForecastDay("2026-11-0${it + 1}", 5 + it, 12 + it, "", 804) },
         )
 
@@ -142,6 +143,7 @@ class GuidePlaceSwitchTest {
         },
         resolvePlace = { amsterdam },
         now = { Clock.System.now() },
+        cache = FakeWeatherCache(),
     )
 
     @Test

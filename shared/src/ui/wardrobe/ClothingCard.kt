@@ -21,11 +21,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.icons.LaundryIcon
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.SelectionIcon
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
  * Card component for displaying a clothing item in the wardrobe.
@@ -50,12 +51,7 @@ fun ClothingCard(
         shape = MaterialTheme.shapes.medium,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val painter =
-                if (clothing.imagePath.isNotEmpty()) {
-                    loadImagePainter(clothing.imagePath)
-                } else {
-                    null
-                }
+            val painter = rememberStoredImagePainter(clothing.imagePath, ImageSize.THUMBNAIL)
             if (painter != null) {
                 Image(
                     painter = painter,

@@ -49,6 +49,10 @@ interface OutfitDao {
     )
     suspend fun getTrainingEntries(): List<OutfitEntryWithPieces>
 
+    /** Entries of [date] saved without any weather (logged offline or before the weather loaded). */
+    @Query("SELECT * FROM outfit_entries WHERE wornOnDate = :date AND temperatureC IS NULL AND minTempC IS NULL")
+    suspend fun getWithoutWeatherForDate(date: LocalDate): List<OutfitEntry>
+
     @Query("SELECT MAX(surveyedAtEpochMs) FROM outfit_entries WHERE surveyedAtEpochMs IS NOT NULL")
     suspend fun getNewestSurveyEpochMs(): Long?
 

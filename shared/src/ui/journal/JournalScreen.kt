@@ -39,12 +39,17 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.buildEntryWeatherSnapshot
+import nl.petrichor.app.data.weather.WeatherSnapshot
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.ListMaxWidth
+import nl.petrichor.app.ui.ScreenHorizontalMargin
+import nl.petrichor.app.ui.centredWithMaxWidth
 import kotlin.time.Clock
 
 /**
- * Journal tab: lists logged outfits newest-first, FAB to log an outfit,
+ * Journal tab: lists logged outfits newest-first, FAB to log an outfit (saved with the
+ * app shell's shared [weather]; null while it is still loading or offline),
  * tap opens the detail sheet, and consumes [pendingAction] from the JournalActionBus
  * (notification deep links).
  */
@@ -52,6 +57,7 @@ import kotlin.time.Clock
 @Composable
 fun JournalScreen(
     modifier: Modifier = Modifier,
+    weather: WeatherSnapshot? = null,
     pendingAction: JournalPendingAction? = null,
     onActionConsumed: () -> Unit = {},
 ) {
@@ -159,7 +165,12 @@ fun JournalScreen(
                     surveyEmptyState = false
                     showSurvey = true
                 },
-                modifier = Modifier.fillMaxSize().padding(paddingValues).statusBarsPadding(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .statusBarsPadding()
+                        .centredWithMaxWidth(ListMaxWidth),
             )
         }
 
@@ -210,7 +221,8 @@ fun JournalScreen(
                         },
                         onSave = { date, photoPath, notes, selectedPieces ->
                             val editing = editingOutfit
-                            val weather = viewModel.weatherForSelectedPlace()
+                            // The app shell's already-loaded weather: saving never waits on the network.
+                            // Without it the entry saves now and App.kt fills today's weather in later.
                             val snapshot = buildEntryWeatherSnapshot(weather, date, today)
                             val entry = buildOutfitEntry(editing?.entry, date, photoPath, notes, snapshot)
                             val saved =
@@ -268,7 +280,7 @@ private fun JournalEntryList(
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = PaddingValues(horizontal = ScreenHorizontalMargin, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (entries.isEmpty()) {
