@@ -1,6 +1,5 @@
 package nl.petrichor.app.data.recommendation
 
-import kotlinx.serialization.json.Json
 import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
@@ -117,7 +116,7 @@ internal object ComfortModelTrainer {
                 prior = prior,
             ) ?: return null
         return ModelState(
-            coefficientsJson = Json.encodeToString(artifact),
+            coefficientsJson = DecodedModel.encode(artifact),
             trainedAtEpochMs = snapshot.trainedAtEpochMs,
             sampleCount = artifact.observationCount,
         )

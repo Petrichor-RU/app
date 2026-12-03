@@ -112,47 +112,34 @@ internal object CandidateGenerator {
     /**
      * Resolves a logged entry's pieces against the clean pool; returns null when the outfit
      * cannot be worn (an archived piece or an essential zone in laundry with no clean replacement).
-     * Dirty pieces evaluate the top-K clean same-zone replacements using the active scorer.
+     * All clean pieces from the original outfit are reserved before dirty pieces evaluate the
+     * top-K clean same-zone replacements using the active scorer.
      */
     private fun resolveLoggedPieces(
         context: RecommendationScoringContext,
         entryWithPieces: OutfitEntryWithPieces,
     ): List<ClothingPiece>? {
         val originalPieces = entryWithPieces.pieces
-        val cleanUntouched =
-            originalPieces.filter { !it.archived && it.laundryUntilEpochMs <= context.input.nowEpochMs }
-        val resolved = mutableListOf<ClothingPiece>()
+        if (originalPieces.any { it.archived }) return null
+
+        val (dirtyPieces, cleanPieces) = originalPieces.partition { it.laundryUntilEpochMs > context.input.nowEpochMs }
+        val resolved = cleanPieces.distinctBy { it.id }.toMutableList()
         var skip = false
 
-        for (piece in originalPieces) {
+        for (piece in dirtyPieces) {
+            val replacement = bestScoredReplacement(piece, resolved, context, entryWithPieces)
             when {
-                piece.archived -> {
-                    skip = true
-                }
-
-                piece.laundryUntilEpochMs > context.input.nowEpochMs -> {
-                    val remainingClean = cleanUntouched.filter { candidate -> resolved.none { it.id == candidate.id } }
-                    val replacement =
-                        bestScoredReplacement(piece, resolved, remainingClean, context, entryWithPieces)
-                    when {
-                        replacement == null && isEssentialZone(piece, context.typeById) -> skip = true
-                        replacement != null -> resolved += replacement
-                    }
-                }
-
-                else -> {
-                    if (resolved.none { it.id == piece.id }) resolved += piece
-                }
+                replacement == null && isEssentialZone(piece, context.typeById) -> skip = true
+                replacement != null -> resolved += replacement
             }
             if (skip) break
         }
-        return if (skip) null else resolved.distinctBy { it.id }
+        return if (skip) null else resolved
     }
 
     private fun bestScoredReplacement(
         piece: ClothingPiece,
         alreadyResolved: List<ClothingPiece>,
-        remainingClean: List<ClothingPiece>,
         context: RecommendationScoringContext,
         entryWithPieces: OutfitEntryWithPieces,
     ): ClothingPiece? {
@@ -172,7 +159,7 @@ internal object CandidateGenerator {
             }
         val source = RecommendationSource.valueOf(context.mode.name)
         return topK.maxByOrNull { replacement ->
-            val trialPieces = (alreadyResolved + replacement + remainingClean).distinctBy { it.id }
+            val trialPieces = alreadyResolved + replacement
             val trialCandidate = OutfitCandidate(entryWithPieces, trialPieces, entryWithPieces.entry.photoPath, null, source)
             Scoring.scoreCandidate(context, trialCandidate)
         }
@@ -338,25 +325,6 @@ private data class LayerOptions(
     val offerLayered: Boolean,
     val offerThreeLayer: Boolean,
 )
-
-private enum class UpperRole {
-    BASE,
-    MID,
-    OUTER,
-}
-
-private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies")
-private val OUTER_TYPE_NAMES = setOf("Jackets")
-
-private fun upperRole(
-    piece: ClothingPiece,
-    typeById: Map<Long, ClothingType>,
-): UpperRole =
-    when (typeById[piece.typeId]?.name) {
-        in OUTER_TYPE_NAMES -> UpperRole.OUTER
-        in MID_TYPE_NAMES -> UpperRole.MID
-        else -> UpperRole.BASE
-    }
 
 private fun buildUpperLayerStacks(options: LayerOptions): List<List<ClothingPiece>> {
     val singleLayers =

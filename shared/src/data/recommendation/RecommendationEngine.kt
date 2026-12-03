@@ -99,8 +99,10 @@ object RecommendationEngine {
     }
 
     /**
-     * Suspending entry point for background ranking: yields every [SCORING_YIELD_INTERVAL]
-     * candidates so single-threaded runtimes such as `wasmJs` never stall UI frames.
+     * Suspending entry point for background ranking: prepares context and generates candidates
+     * (including laundry-replacement scoring) synchronously, then yields every
+     * [SCORING_YIELD_INTERVAL] candidates during candidate scoring so single-threaded runtimes
+     * such as `wasmJs` can service UI frames between scoring batches.
      */
     suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
         recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
@@ -152,7 +154,8 @@ object RecommendationEngine {
 
     /**
      * Display groups for a candidate's pieces in fixed order; a full-body piece suppresses the
-     * Upper/Lower groups; empty groups are omitted.
+     * Lower group and base Upper layers while preserving mid and outer layers; empty groups are
+     * omitted.
      */
     fun groupsFor(
         pieces: List<ClothingPiece>,
@@ -160,10 +163,23 @@ object RecommendationEngine {
     ): List<OutfitGroup> {
         val byZone = pieces.groupBy { piece -> groupZoneFor(typeById[piece.typeId]?.supertype ?: return@groupBy CoverageZone.ACCESSORIES) }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
-        return groupDisplayOrder
-            .filter { zone -> byZone[zone]?.isNotEmpty() == true }
-            .filter { zone -> !(hasFullBody && (zone == CoverageZone.UPPER || zone == CoverageZone.LOWER)) }
-            .map { zone -> OutfitGroup(zone = zone, label = groupLabel(zone), pieces = byZone[zone].orEmpty()) }
+        return groupDisplayOrder.mapNotNull { zone ->
+            val zonePieces =
+                when {
+                    hasFullBody && zone == CoverageZone.LOWER -> {
+                        emptyList()
+                    }
+
+                    hasFullBody && zone == CoverageZone.UPPER -> {
+                        byZone[zone].orEmpty().filter { upperRole(it, typeById) != UpperRole.BASE }
+                    }
+
+                    else -> {
+                        byZone[zone].orEmpty()
+                    }
+                }
+            zonePieces.takeIf { it.isNotEmpty() }?.let { OutfitGroup(zone = zone, label = groupLabel(zone), pieces = it) }
+        }
     }
 
     /** Textual temperature band for fallback mode. */
