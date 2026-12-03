@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.recommendation
 
+import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
@@ -8,7 +9,7 @@ import nl.petrichor.app.data.wardrobe.ClothingType
 import kotlin.random.Random
 import kotlin.time.Clock
 
-/** Scoring mode derived from the amount of survey data. */
+/** Scoring mode derived from the amount of usable survey data. */
 enum class RecommendationMode {
     MODEL,
     HEURISTIC,
@@ -52,17 +53,29 @@ data class RecommendationInput(
     val random: Random = Random.Default,
 )
 
+internal data class RecommendationScoringContext(
+    val input: RecommendationInput,
+    val pool: List<ClothingPiece>,
+    val typeById: Map<Long, ClothingType>,
+    val mode: RecommendationMode,
+    val decodedModel: DecodedModel?,
+    val idealWarmth: Double,
+    val prior: ComfortPrior = DefaultComfortPrior.prior,
+)
+
 /**
- * Zone-based recommendation engine: builds candidates from logged outfits
- * (with laundry replacements) and constructed combinations, scores them with the active mode
- * and returns the top few.
+ * Zone-based recommendation engine: prepares context and ideal warmth once per run, builds
+ * candidates via [CandidateGenerator], scores them via [Scoring], and delegates deterministic
+ * top-3 selection to [SlateSelector].
  */
 object RecommendationEngine {
     const val MAX_CANDIDATES = 3
-    const val MAX_CONSTRUCTED_CANDIDATES = 60
+    const val MAX_LOGGED_CANDIDATES = 120
+    const val MAX_CONSTRUCTED_CANDIDATES = 120
     const val MODEL_MIN_SURVEYED = 10
+    private const val SCORING_YIELD_INTERVAL = 16
 
-    /** Model mode needs >= 10 surveyed entries and a trained model; 1-9 surveyed is heuristic; none is fallback. */
+    /** Model mode needs >= 10 usable surveyed entries and a valid trained model; 1-9 is heuristic; none is fallback. */
     fun activeMode(
         surveyedCount: Int,
         hasTrainedModel: Boolean,
@@ -73,41 +86,68 @@ object RecommendationEngine {
             else -> RecommendationMode.FALLBACK
         }
 
-    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> {
+    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
+
+    internal fun recommendOutfits(
+        input: RecommendationInput,
+        prior: ComfortPrior,
+    ): List<OutfitCandidate> {
+        val context = prepareContext(input, prior)
+        val candidates = CandidateGenerator.generate(context)
+        val evaluated = candidates.map { candidate -> Scoring.evaluateCandidate(context, candidate) }
+        return SlateSelector.select(context, evaluated)
+    }
+
+    /**
+     * Suspending entry point for background ranking: yields every [SCORING_YIELD_INTERVAL]
+     * candidates so single-threaded runtimes such as `wasmJs` never stall UI frames.
+     */
+    suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
+        recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
+
+    internal suspend fun recommendOutfitsSuspending(
+        input: RecommendationInput,
+        prior: ComfortPrior,
+    ): List<OutfitCandidate> {
+        val context = prepareContext(input, prior)
+        val candidates = CandidateGenerator.generate(context)
+        val evaluated = ArrayList<EvaluatedCandidate>(candidates.size)
+        candidates.forEachIndexed { index, candidate ->
+            if (index > 0 && index % SCORING_YIELD_INTERVAL == 0) yield()
+            evaluated += Scoring.evaluateCandidate(context, candidate)
+        }
+        return SlateSelector.select(context, evaluated)
+    }
+
+    internal fun prepareContext(
+        input: RecommendationInput,
+        prior: ComfortPrior = DefaultComfortPrior.prior,
+    ): RecommendationScoringContext {
         val typeById = input.clothingTypes.associateBy { it.id }
+        val decodedModel = DecodedModel.decode(input.modelState)
+        val effectiveSurveyed =
+            if (decodedModel != null) {
+                minOf(input.surveyedCount, input.modelState?.sampleCount ?: input.surveyedCount)
+            } else {
+                input.surveyedCount
+            }
         val mode =
             if (input.tempC == null) {
                 RecommendationMode.FALLBACK
             } else {
-                activeMode(input.surveyedCount, input.modelState != null)
+                activeMode(effectiveSurveyed, decodedModel != null)
             }
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        val candidates = CandidateGenerator.generate(input, pool, typeById, mode)
-        val scored =
-            when (mode) {
-                RecommendationMode.MODEL -> {
-                    candidates.map {
-                        it to
-                            Scoring.modelScore(input, it, typeById) - temperaturePenalty(it, input.tempC)
-                    }
-                }
-
-                RecommendationMode.HEURISTIC -> {
-                    candidates.map {
-                        it to
-                            Scoring.heuristicScore(input, it, typeById) - temperaturePenalty(it, input.tempC)
-                    }
-                }
-
-                RecommendationMode.FALLBACK -> {
-                    candidates.map { it to Scoring.fallbackRank(it) - temperaturePenalty(it, input.tempC) }
-                }
-            }
-        return scored
-            .distinctBy { (candidate, _) -> candidate.pieces.map { it.id }.sorted() to candidate.loggedEntry?.entry?.id }
-            .sortedWith(compareByDescending<Pair<OutfitCandidate, Double>> { it.second }.thenBy { it.first.loggedEntry == null })
-            .take(MAX_CANDIDATES)
-            .map { it.first }
+        val idealWarmth = Scoring.idealWarmth(input, typeById, decodedModel)
+        return RecommendationScoringContext(
+            input = input,
+            pool = pool,
+            typeById = typeById,
+            mode = mode,
+            decodedModel = decodedModel,
+            idealWarmth = idealWarmth,
+            prior = prior,
+        )
     }
 
     /**
