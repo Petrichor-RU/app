@@ -27,12 +27,12 @@ object BuiltInClothingTypes {
             ClothingSupertype(
                 id = 1,
                 name = "UPPER_BODY",
-                coveredZones = setOf(CoverageZone.UPPER)
+                coveredZones = setOf(CoverageZone.UPPER),
             ),
             ClothingSupertype(
                 id = 2,
                 name = "LOWER_BODY",
-                coveredZones = setOf(CoverageZone.LOWER)
+                coveredZones = setOf(CoverageZone.LOWER),
             ),
             ClothingSupertype(
                 id = 3,
@@ -42,17 +42,17 @@ object BuiltInClothingTypes {
             ClothingSupertype(
                 id = 4,
                 name = "FOOTWEAR",
-                coveredZones = setOf(CoverageZone.FEET)
+                coveredZones = setOf(CoverageZone.FEET),
             ),
             ClothingSupertype(
                 id = 5,
                 name = "HEADWEAR",
-                coveredZones = setOf(CoverageZone.HEAD)
+                coveredZones = setOf(CoverageZone.HEAD),
             ),
             ClothingSupertype(
                 id = 6,
                 name = "ACCESSORIES",
-                coveredZones = emptySet()
+                coveredZones = emptySet(),
             ),
         )
 
@@ -87,7 +87,7 @@ object BuiltInClothingTypes {
                 name = "Shirts",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.40,
-                recommendedCount = 2
+                recommendedCount = 2,
             ),
             ClothingType(
                 name = "Jackets",
@@ -101,13 +101,13 @@ object BuiltInClothingTypes {
                 name = "Jeans",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.60,
-                recommendedCount = 2
+                recommendedCount = 2,
             ),
             ClothingType(
                 name = "Pants",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.55,
-                recommendedCount = 2
+                recommendedCount = 2,
             ),
             ClothingType(
                 name = "Shorts",
@@ -120,22 +120,22 @@ object BuiltInClothingTypes {
                 name = "Dresses",
                 supertypeId = supertypeId("FULL_BODY"),
                 warmth = 0.90,
-                recommendedCount = 0
+                recommendedCount = 0,
             ),
             ClothingType(
                 name = "Sneakers",
                 supertypeId = supertypeId("FOOTWEAR"),
-                warmth = 0.30
+                warmth = 0.30,
             ),
             ClothingType(
                 name = "Caps",
                 supertypeId = supertypeId("HEADWEAR"),
-                warmth = 0.30
+                warmth = 0.30,
             ),
             ClothingType(
                 name = "Ties",
                 supertypeId = supertypeId("ACCESSORIES"),
-                warmth = 0.0
+                warmth = 0.0,
             ),
             ClothingType(
                 name = "Longsleeves",

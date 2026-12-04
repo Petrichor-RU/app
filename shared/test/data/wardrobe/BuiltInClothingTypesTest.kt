@@ -78,6 +78,4 @@ class BuiltInClothingTypesTest {
     }
 }
 
-private fun IntRange.toLongSet(): Set<Long> {
-    return (first..last).map { it.toLong() }.toSet()
-}
+private fun IntRange.toLongSet(): Set<Long> = (first..last).map { it.toLong() }.toSet()

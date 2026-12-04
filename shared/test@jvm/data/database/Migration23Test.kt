@@ -23,9 +23,10 @@ class Migration23Test {
     @Test
     fun `migration 2 to 3 runs through Room, keeps row ids and fills the type data columns`() =
         runBlocking {
-            val file = withContext(Dispatchers.IO) {
-                File.createTempFile("petrichor-migration", ".db")
-            }
+            val file =
+                withContext(Dispatchers.IO) {
+                    File.createTempFile("petrichor-migration", ".db")
+                }
             file.deleteOnExit()
 
             // Build a v2 database by hand (schema as the v2 entities produced it).

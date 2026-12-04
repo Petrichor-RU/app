@@ -1,6 +1,5 @@
 package nl.petrichor.app.data.affiliate
 
-
 /** Currency code → symbol for price display; falls back to the code itself. */
 internal fun currencySymbol(currencyCode: String?): String =
     when (currencyCode?.uppercase()) {

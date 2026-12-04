@@ -30,5 +30,4 @@ object TestClothingTypes {
 
     /** Type entity by display name, e.g. `type("Jackets")`. */
     fun type(name: String): ClothingType = entry(name).toEntity()
-
 }
