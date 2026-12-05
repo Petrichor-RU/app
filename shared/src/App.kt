@@ -28,6 +28,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
@@ -35,6 +36,7 @@ import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.background.BackgroundConditionResolver
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.outfit.buildEntryWeatherSnapshot
+import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.AppNavigationBar
 import nl.petrichor.app.ui.AppTab
 import nl.petrichor.app.ui.background.AppBackgroundController
@@ -113,12 +115,20 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     // One shared affiliate feed, pre-warmed at app start so the sponsored items are ready by the
     // time the Wardrobe tab is opened (the pager only composes the visible tab). Only warmed once
     // the weather snapshot exists — the shopping context comes from it, and a null-weather fetch
-    // must not populate the cache. The wardrobe's own refresh then hits the cache.
-    val affiliateFeed = remember { AffiliateFeed() }
+    // must not populate the cache. The wardrobe's own refresh then hits the cache. The feed reads
+    // the clothing-type rows through the app's one wardrobe repository, so adverts always match
+    // the same database rows the rest of the app uses.
+    val wardrobeRepository = remember { WardrobeRepository() }
+    val affiliateFeed =
+        remember(wardrobeRepository) {
+            AffiliateFeed(typesProvider = { wardrobeRepository.getClothingTypes().first() })
+        }
     LaunchedEffect(affiliateFeed, weatherState.place, weatherState.weather) {
         val weather = weatherState.weather
         if (!inspection && weather != null) {
-            affiliateFeed.fetch(weatherState.place, weather)
+            // Collect the whole stream so every store finishes and the final merged adverts
+            // land in the feed cache; the wardrobe's own refresh then hits the cache.
+            affiliateFeed.fetch(weatherState.place, weather).collect { /* pre-warm only; emissions discarded */ }
         }
     }
 
@@ -161,6 +171,7 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
                                     weatherState = weatherState,
                                     guideViewModel = guideViewModel,
                                     affiliateFeed = affiliateFeed,
+                                    wardrobeRepository = wardrobeRepository,
                                     pendingJournalAction = pendingJournalAction,
                                     onActionConsumed = { JournalActionBus.consume() },
                                     onRetryWeather = { controller?.retry() },
@@ -178,6 +189,7 @@ private data class TabDependencies(
     val weatherState: AppWeatherState,
     val guideViewModel: GuideViewModel?,
     val affiliateFeed: AffiliateFeed,
+    val wardrobeRepository: WardrobeRepository,
     val pendingJournalAction: JournalPendingAction?,
     val onActionConsumed: () -> Unit,
     val onRetryWeather: () -> Unit,
@@ -195,7 +207,11 @@ private fun AppTabContent(
         }
 
         AppTab.WARDROBE -> {
-            WardrobeScreen(weatherState = dependencies.weatherState, affiliateFeed = dependencies.affiliateFeed)
+            WardrobeScreen(
+                weatherState = dependencies.weatherState,
+                affiliateFeed = dependencies.affiliateFeed,
+                wardrobeRepository = dependencies.wardrobeRepository,
+            )
         }
 
         AppTab.JOURNAL -> {

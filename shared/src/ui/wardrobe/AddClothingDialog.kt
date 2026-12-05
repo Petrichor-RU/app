@@ -45,7 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.platform.isCameraAvailable
 import nl.petrichor.app.ui.ImageSize
@@ -62,14 +62,14 @@ import nl.petrichor.app.ui.rememberStoredImagePainter
 @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught") // any save failure keeps the dialog open
 fun AddClothingDialog(
     clothing: ClothingPiece? = null,
-    clothingTypes: List<ClothingType>,
+    typeCatalog: ClothingTypeCatalog,
     onDismiss: () -> Unit,
     onSave: suspend (ClothingPiece) -> Unit,
 ) {
     // Use existing clothing data; a type must be selected for new items.
     val isEditing = clothing != null
     var name by remember { mutableStateOf(clothing?.name.orEmpty()) }
-    var selectedTypeId by remember { mutableStateOf(clothing?.typeId) }
+    var selectedType by remember { mutableStateOf(clothing?.typeId?.let { typeCatalog.byId[it] }) }
     var selectedMaterial by remember {
         mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
     }
@@ -247,9 +247,7 @@ fun AddClothingDialog(
                             },
                     ) {
                         Text(
-                            text =
-                                clothingTypes.firstOrNull { it.id == selectedTypeId }?.name
-                                    ?: "Select type (required)",
+                            text = selectedType?.name ?: "Select type (required)",
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = { showTypeMenu = true }) {
@@ -263,11 +261,11 @@ fun AddClothingDialog(
                             expanded = showTypeMenu,
                             onDismissRequest = { showTypeMenu = false },
                         ) {
-                            clothingTypes.forEach { type ->
+                            typeCatalog.types.forEach { type ->
                                 DropdownMenuItem(
                                     text = { Text(type.name) },
                                     onClick = {
-                                        selectedTypeId = type.id
+                                        selectedType = type
                                         showTypeMenu = false
                                     },
                                 )
@@ -333,11 +331,12 @@ fun AddClothingDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val typeId =
-                        selectedTypeId ?: run {
+                    val selected =
+                        selectedType ?: run {
                             saveError = "Please select a clothing type."
                             return@TextButton
                         }
+                    val typeId = selected.id
                     isSaving = true
                     saveError = null
                     coroutineScope.launch {
@@ -388,7 +387,7 @@ fun AddClothingDialog(
                         }
                     }
                 },
-                enabled = !isSaving && selectedTypeId != null,
+                enabled = !isSaving && selectedType != null,
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(Modifier.size(20.dp))

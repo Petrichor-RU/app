@@ -105,7 +105,7 @@ private fun PiecePickerDialog(
     ) {
         PiecePickerOverlay(
             pieces = params.wardrobePieces,
-            clothingTypes = params.clothingTypes,
+            clothingTypes = params.typeCatalog.types,
             selectedPieceIds = state.selectedPieceIds,
             onToggle = state::togglePiece,
             onDone = { state.showPiecePicker = false },

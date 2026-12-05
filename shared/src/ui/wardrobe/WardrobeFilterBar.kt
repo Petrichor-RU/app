@@ -20,14 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 
 /**
  * Filter bar component for filtering wardrobe items by clothing type
  */
 @Composable
 fun WardrobeFilterBar(
-    clothingTypes: List<ClothingType>,
+    clothingTypes: List<ClothingTypeWithSupertype>,
     onTypeSelected: (Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {

@@ -11,22 +11,22 @@ import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.affiliate.AffiliateAdapter
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
-import nl.petrichor.app.data.affiliate.ShoppingContext
 import nl.petrichor.app.data.affiliate.affiliateHttpClient
 import nl.petrichor.app.data.affiliate.buildAffiliateItem
 import nl.petrichor.app.data.affiliate.currencySymbol
 import nl.petrichor.app.data.affiliate.extractJsonObject
 import nl.petrichor.app.data.affiliate.getHtml
 import nl.petrichor.app.data.affiliate.scrapeJson
-import nl.petrichor.app.data.affiliate.typeNameToSearchTerm
+import nl.petrichor.app.data.wardrobe.ClothingType
 
 /**
- * Flipkart adapter. Prefers the official Flipkart Affiliate API (no scraping) when the affiliate
- * tracking id + API token are configured in AppConfig; otherwise it scrapes the search page,
- * whose product cards are embedded as plain `"productInfo":{...}` JSON blocks (baseUrl, titles,
- * pricing, media). It injects the Flipkart affiliate code into every product URL itself
- * ([affiliateUrl]), so returned items carry ready-to-go affiliate links. Any failure returns what
- * was collected so far — the feed degrades silently.
+ * Flipkart adapter. Searches Flipkart for the wanted [ClothingType]'s search term and tags every
+ * returned item with that type, assuming the query returns only it. Prefers the official
+ * Flipkart Affiliate API (no scraping) when the affiliate tracking id + API token are configured
+ * in AppConfig; otherwise it scrapes the search page, whose product cards are embedded as plain
+ * `"productInfo":{...}` JSON blocks (baseUrl, titles, pricing, media). It injects the Flipkart
+ * affiliate code into every product URL itself ([affiliateUrl]), so returned items carry
+ * ready-to-go affiliate links. Any failure returns an empty list — the feed degrades silently.
  */
 internal class FlipkartAdapter(
     private val client: HttpClient = affiliateHttpClient(),
@@ -34,28 +34,29 @@ internal class FlipkartAdapter(
         FlipkartAffiliateApi(client, AppConfig.AffiliateCodes.FLIPKART_CODE, AppConfig.AffiliateCodes.FLIPKART_AFFILIATE_TOKEN),
 ) : AffiliateAdapter {
     override suspend fun fetch(
-        context: ShoppingContext,
+        type: ClothingType,
         maxItems: Int,
     ): List<AffiliateItem> {
-        val terms = (context.primaryTypeNames + context.fillerTypeNames).map { typeNameToSearchTerm(it) }.distinct()
-        val items = mutableListOf<AffiliateItem>()
-        for (term in terms.take(MAX_REQUESTS)) {
-            // A single term failing (bad URL, changed payload) must not discard items already
-            // collected from earlier terms — degrade that term to empty and keep going.
-            items +=
-                runCatching { fetchTerm(term, maxItems - items.size) }
-                    .onFailure {
-                        if (it is CancellationException) {
-                            currentCoroutineContext().ensureActive()
-                        }
-                    }.getOrDefault(emptyList())
-            if (items.size >= maxItems) break
-        }
+        // Nothing to look up for this type (e.g. its row's recommendedCount is 0): skip the
+        // store entirely rather than search for zero items.
+        if (maxItems <= 0) return emptyList()
+        // One search per wanted type, using the row's own search term; the results are tagged
+        // with [type] — we assume the store query for its search term returns only that type.
+        // A failing search degrades to empty.
+        val term = type.searchTerm
+        val items =
+            runCatching { fetchTerm(term, type, maxItems) }
+                .onFailure {
+                    if (it is CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                }.getOrDefault(emptyList())
         return items.distinctBy { it.url }.take(maxItems)
     }
 
     private suspend fun fetchTerm(
         term: String,
+        type: ClothingType,
         remaining: Int,
     ): List<AffiliateItem> {
         if (affiliateApi.isConfigured() && remaining > 0) {
@@ -69,33 +70,37 @@ internal class FlipkartAdapter(
                         imageUrl = item.imageUrl,
                         price = item.price,
                         description = item.description,
-                        typeText = "${item.title} $term",
+                        type = type,
                     )
                 }
             }
             // API configured but failed: fall through to the scraper.
         }
-        return scrapeTerm(term)
+        return scrapeTerm(term, type)
     }
 
     @Suppress("TooGenericExceptionCaught") // any scrape failure degrades to no items
-    private suspend fun scrapeTerm(term: String): List<AffiliateItem> {
+    private suspend fun scrapeTerm(
+        term: String,
+        type: ClothingType,
+    ): List<AffiliateItem> {
         val html =
             try {
                 client.getHtml(
                     "https://www.flipkart.com/search?q=${term.encodeURLParameter()}&marketplace=FLIPKART",
                     acceptLanguage = "en-IN,en;q=0.9",
                 )
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (_: Exception) {
-                currentCoroutineContext().ensureActive()
                 return emptyList() // blocked or unreachable: stay silent
             }
-        return parseSearchPage(html, term)
+        return parseSearchPage(html, type)
     }
 
     private fun parseSearchPage(
         html: String,
-        term: String,
+        type: ClothingType,
     ): List<AffiliateItem> {
         val items = mutableListOf<AffiliateItem>()
         var fromIndex = 0
@@ -106,7 +111,7 @@ internal class FlipkartAdapter(
             // Advance past the extracted block by locating it in the source, robust to any
             // whitespace between the marker and the opening brace.
             fromIndex = html.indexOf(blockJson, markerIndex) + blockJson.length
-            parseBlock(blockJson, term)?.let { items += it }
+            parseBlock(blockJson, type)?.let { items += it }
         }
         return items
     }
@@ -114,7 +119,7 @@ internal class FlipkartAdapter(
     /** Parses one `"productInfo":{...}` JSON block; null when the block has no usable product. */
     private fun parseBlock(
         blockJson: String,
-        term: String,
+        type: ClothingType,
     ): AffiliateItem? {
         val value =
             runCatching { scrapeJson.decodeFromString<FlipkartProductInfo>(blockJson) }
@@ -156,7 +161,7 @@ internal class FlipkartAdapter(
                 imageUrl = image,
                 price = price,
                 description = null,
-                typeText = "$name $term",
+                type = type,
             )
         }
     }
@@ -176,7 +181,6 @@ internal class FlipkartAdapter(
             .replace("http://", "https://")
 
     companion object {
-        private const val MAX_REQUESTS = 3
         private const val MAX_PARSE_BLOCKS = 40
 
         // The key only; extractJsonObject scans forward to the opening '{', tolerating any

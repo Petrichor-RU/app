@@ -1,6 +1,6 @@
 package nl.petrichor.app.data.database
 
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,19 +22,18 @@ class PetrichorConvertersTest {
     }
 
     @Test
-    fun `clothing supertype conversion round trips every supertype`() {
-        ClothingSupertype.entries.forEach { supertype ->
-            assertEquals(
-                supertype,
-                converters.stringToSupertype(converters.supertypeToString(supertype)),
-            )
-        }
+    fun `coverage zone set conversion round trips as a comma-separated list`() {
+        val zones = setOf(CoverageZone.UPPER, CoverageZone.LOWER)
+        assertEquals("UPPER,LOWER", converters.coverageZoneSetToString(zones))
+        assertEquals(zones, converters.stringToCoverageZoneSet(converters.coverageZoneSetToString(zones)))
+        assertEquals(emptySet(), converters.stringToCoverageZoneSet(converters.coverageZoneSetToString(emptySet())))
+        assertEquals(emptySet(), converters.stringToCoverageZoneSet(""))
     }
 
     @Test
-    fun `unknown clothing supertype values fail loudly`() {
+    fun `unknown coverage zone values in a set fail loudly`() {
         assertFailsWith<IllegalStateException> {
-            converters.stringToSupertype("not-a-supertype")
+            converters.stringToCoverageZoneSet("UPPER,not-a-zone")
         }
     }
 }

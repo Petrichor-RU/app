@@ -75,7 +75,7 @@ fun RecommendationScreen(
                 weather = weather,
                 today = current.today,
                 candidates = current.candidates,
-                clothingTypes = current.clothingTypes,
+                typeById = current.typeById,
                 laundryVersion = current.laundryVersion,
                 selectedDate = current.selectedDate,
             ),
@@ -183,7 +183,7 @@ internal fun RecommendationContent(
                 Spacer(Modifier.height(16.dp))
                 CandidatePager(
                     candidates = uiState.candidates,
-                    clothingTypes = uiState.clothingTypes,
+                    typeById = uiState.typeById,
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
             }

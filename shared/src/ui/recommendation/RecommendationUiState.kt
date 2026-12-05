@@ -2,7 +2,7 @@ package nl.petrichor.app.ui.recommendation
 
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.recommendation.OutfitCandidate
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.weather.WeatherSnapshot
 
 /**
@@ -14,7 +14,7 @@ internal class RecommendationUiState(
     val weather: WeatherSnapshot?,
     val today: LocalDate,
     val candidates: List<OutfitCandidate>,
-    val clothingTypes: List<ClothingType>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val laundryVersion: Int,
     val selectedDate: LocalDate = today,
 )

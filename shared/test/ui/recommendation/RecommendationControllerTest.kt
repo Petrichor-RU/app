@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import nl.petrichor.app.data.recommendation.RecommendationInput
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
@@ -57,7 +58,7 @@ class RecommendationControllerTest {
             sources =
                 RecommendationSources(
                     allClothing = flowOf(emptyList()),
-                    clothingTypes = flowOf(emptyList()),
+                    typeCatalog = flowOf(ClothingTypeCatalog.EMPTY),
                     entries = flowOf(emptyList()),
                     surveyedCount = flowOf(0),
                     modelState = flowOf(null),

@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.affiliate
 
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -23,7 +24,7 @@ class AffiliateAdapterTest {
                 imageUrl = null,
                 price = null,
                 description = null,
-                typeText = "Cotton T-Shirt",
+                type = TestClothingTypes.type("T-Shirts"),
             )
         assertEquals(tagged, item?.url)
         assertEquals(tagged, item?.id)
@@ -39,7 +40,7 @@ class AffiliateAdapterTest {
                 imageUrl = null,
                 price = null,
                 description = null,
-                typeText = "Cotton T-Shirt",
+                type = TestClothingTypes.type("T-Shirts"),
             )
         assertEquals(baseUrl, item?.url)
         assertEquals(baseUrl, item?.id)
@@ -55,7 +56,7 @@ class AffiliateAdapterTest {
                 imageUrl = null,
                 price = null,
                 description = null,
-                typeText = "Cotton T-Shirt",
+                type = TestClothingTypes.type("T-Shirts"),
             )
         assertNull(item)
     }
@@ -71,24 +72,24 @@ class AffiliateAdapterTest {
                 imageBase64 = "aGVsbG8=",
                 price = null,
                 description = null,
-                typeText = "Jeans",
+                type = TestClothingTypes.type("Jeans"),
             )
         assertEquals("aGVsbG8=", item?.imageBase64)
         assertEquals(baseUrl, item?.url)
     }
 
     @Test
-    fun `buildAffiliateItem drops unmappable types`() {
+    fun `buildAffiliateItem tags the item with the type the adapter searched for`() {
         val item =
             buildAffiliateItem(
                 store = AffiliateStore.FLIPKART,
-                name = "Mystery",
+                name = "Hoodie",
                 url = baseUrl,
                 imageUrl = null,
                 price = null,
                 description = null,
-                typeText = "kitchen sink",
+                type = TestClothingTypes.type("Hoodies"),
             )
-        assertNull(item)
+        assertEquals(TestClothingTypes.type("Hoodies"), item?.type)
     }
 }

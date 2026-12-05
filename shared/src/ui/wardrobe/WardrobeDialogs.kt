@@ -2,7 +2,7 @@ package nl.petrichor.app.ui.wardrobe
 
 import androidx.compose.runtime.Composable
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 
 /**
  * The shared add/edit clothing dialogs of [WardrobeScreen]. [AddClothingDialog] backs both
@@ -15,7 +15,7 @@ internal fun WardrobeDialogs(
     showAddDialog: Boolean,
     showEditDialog: Boolean,
     editingClothing: ClothingPiece?,
-    clothingTypes: List<ClothingType>,
+    typeCatalog: ClothingTypeCatalog,
     onDismissAdd: () -> Unit,
     onDismissEdit: () -> Unit,
     onSaveAdd: suspend (ClothingPiece) -> Unit,
@@ -24,7 +24,7 @@ internal fun WardrobeDialogs(
     if (showAddDialog) {
         AddClothingDialog(
             clothing = null,
-            clothingTypes = clothingTypes,
+            typeCatalog = typeCatalog,
             onDismiss = onDismissAdd,
             onSave = onSaveAdd,
         )
@@ -33,7 +33,7 @@ internal fun WardrobeDialogs(
     if (showEditDialog && editingClothing != null) {
         AddClothingDialog(
             clothing = editingClothing,
-            clothingTypes = clothingTypes,
+            typeCatalog = typeCatalog,
             onDismiss = onDismissEdit,
             onSave = onSaveEdit,
         )
