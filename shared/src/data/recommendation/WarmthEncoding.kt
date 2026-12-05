@@ -53,7 +53,8 @@ internal fun upperRole(
 /**
  * Warmth encoding for pieces and coverage zones.
  *
- * All warmth weights below are tunable constants; they live in this one file on purpose.
+ * Material warmth weights (`W_M`) are tunable constants kept here, while per-type warmth weights
+ * (`W_T`) live on database `ClothingType` rows (seeded by `BuiltInClothingTypes`).
  */
 object WarmthEncoding {
     // Material warmth W_M.

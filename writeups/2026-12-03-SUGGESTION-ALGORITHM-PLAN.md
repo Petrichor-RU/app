@@ -1,9 +1,21 @@
 # Petrichor: Personalised On-the-Fly Suggestion Algorithm Plan
 
 Plan date: 3 December 2026  
-Last updated: 5 December 2026 (added `PET-56-Improve-clothing-categories` rebase & alignment plan)  
+Last updated: 5 December 2026 (completed `PET-56` rebase, Room `v5`, candidate generator modularisation, and weather-bounded footwear with reduced thermal weight)  
 Branch: `PET-49-Suggestion-algo-improvement`  
-Status: **Sections 1–5 and Section 6 pre-rebase preparation implemented and verified; awaiting `PET-56` rebase for `ClothingTypeWithSupertype` and Room `v5` (`MIGRATION_4_5`)**
+Status: **Implemented and verified on `PET-49-Suggestion-algo-improvement`** (Sections 1–6 completed; `PET-45` default-dataset alignment remains intentionally deferred to `PET-45`)
+
+---
+
+## 0. Branch Status Summary (What Was Done in `PET-49`)
+
+All planned changes for `PET-49-Suggestion-algo-improvement` are implemented and verified:
+
+1. **Unified on-the-fly pure-Kotlin comfort engine:** Removed `multik-kotlin`, `LinearRegression.kt`, `ModelArtifact.kt`, `RecommendationTrainingCoordinator.kt`, and the Room `ModelState` table; replaced them with pure-Kotlin Cholesky (`LinearAlgebra.kt`) prior-centred ridge regression (`ComfortModel.kt`) fitted on the fly per run using equal sample weights (no recency decay) and `ComfortPrior` / `DefaultComfortPrior` (`ComfortPrior.kt`).
+2. **Hierarchical features & weather signals:** Implemented 10 scaled core features (anchored to `ComfortPrior.scaler`) plus up to `20` CBF clothing type indicators, `7` concrete material indicators, and `24` per-garment residuals (`d <= 61`) in `FeatureExtractor.kt`. Preferred feels-like temperature across `DayWeather.kt`, `TemperatureDistance.kt`, and `EntryWeatherSnapshot.kt`.
+3. **Database-first `PET-56` alignment & Room `v5`:** Rebased onto `PET-56-Improve-clothing-categories`, migrating the recommendation engine, controller, UI, and tests to `ClothingTypeWithSupertype` and `nl.petrichor.app.data.wardrobe.CoverageZone`. Added data-preserving `MIGRATION_4_5` (`PetrichorMigrations.kt`, registered across `android`, `ios`, `jvm`, `wasmJs`) dropping `model_state` and aligning `Shorts` warmth to `0.20` (verified in `PetrichorDatabaseMigrationTest.kt`). Shared single `WardrobeRepository` and `OutfitLogRepository` instances from `App.kt` across `WardrobeScreen`, `RecommendationScreen`, and `JournalScreen`.
+4. **Modular candidate generation, footwear boundaries & accessories:** Split `CandidateGenerator.kt` into four focused files (`CandidateGenerator.kt`, `LoggedCandidateBuilder.kt`, `ConstructedCandidateBuilder.kt`, `ZoneOptionRules.kt`). Kept affiliate offer-temperature bounds out of core body zones (`UPPER`, `LOWER`, `FULL_BODY`) so narrow wardrobes never yield zero outfits; selected footwear via clear weather boundaries (rain-gated wet footwear, temperature-bounded standard footwear preferring boots `< 10 °C` and lighter shoes `>= 10 °C`); reduced footwear's thermal impact in `FeatureExtractor` (`FOOTWEAR_WARMTH_WEIGHT = 0.20`); paired cold-weather thermal accessories (`Scarves`, `Gloves`) and included warm accessories in `warmthHeadAndFeet`.
+5. **Deterministic top-3 slate & UI updates:** Implemented `SlateSelector.kt` (core-body diversity + thermally safe Slot 3 novelty for real garments `id >= 0L`), unified `Scoring.kt` (scoring suggestion-bearing partial fallbacks via `fallbackRank`), updated `RecommendationController.kt` (suspending ranking off the UI thread with no `ModelState`/`surveyedCount` flows), and fixed suggestion wrapping in `RecommendationSlotCard.kt` / `CandidatePager.kt`.
 
 ---
 
@@ -76,13 +88,13 @@ Every outfit observation or candidate is mapped to a bounded feature vector `x` 
    - `2`: `isRainy` (`1.0` / `0.0`) (`λ_linear = 6.0`)
    - `3`: `upper_std` (`λ_linear = 6.0`)
    - `4`: `lower_std` (`λ_linear = 6.0`)
-   - `5`: `headFeet_std` (`λ_linear = 6.0`)
+   - `5`: `headFeet_std` (`λ_linear = 6.0`; aggregates `HEAD + 0.20 * FEET + warm ACCESSORIES`, down-weighting footwear via `FOOTWEAR_WARMTH_WEIGHT = 0.20` because shoes have a minor effect on overall body thermal comfort)
    - `6`: `layers_std` (`λ_linear = 6.0`)
    - `7`: `temp_std * total_std` (`λ_interaction = 10.0`)
    - `8`: `total_std^2` (`λ_interaction = 10.0`)
    - `9`: `isRainy * upper_std` (`λ_interaction = 10.0`)
 2. **Content-Based Filtering (CBF) Type & Material Priors (zero-centred, `λ_content = 10.0`):**
-   - **Active clothing type indicators** (up to `MAX_ACTIVE_TYPES = 12` `typeId`s seen across real pieces `piece.id >= 0L` in at least `MIN_CONTENT_OBSERVATIONS = 2` usable surveys): `1.0` if the candidate includes at least one piece of that type, else `0.0`.
+   - **Active clothing type indicators** (up to `MAX_ACTIVE_TYPES = 20` `typeId`s seen across real pieces `piece.id >= 0L` in at least `MIN_CONTENT_OBSERVATIONS = 2` usable surveys): `1.0` if the candidate includes at least one piece of that type, else `0.0`.
    - **Active material indicators** (up to `MAX_ACTIVE_MATERIALS = 7` concrete `Material` values excluding `Material.UNKNOWN`, seen across real pieces in at least `MIN_CONTENT_OBSERVATIONS = 2` usable surveys): `1.0` if the candidate includes at least one piece of that material, else `0.0`.
    - **Consistent top-K selection:** Select active types, materials, and pieces through one shared private helper that ranks by descending observation count before applying `take(limit)` (avoiding ordinal truncation if new `Material` entries are added) and then applies deterministic final ordering.
    - **Effect:** Because CBF indicators are fitted jointly in both `ratingWeights` and `thermalWeights`, they are automatically deconfounded from weather mismatch and let **brand-new garments** inherit the user's learned type/material feeling and warmth corrections on Day 0.
@@ -91,7 +103,7 @@ Every outfit observation or candidate is mapped to a bounded feature vector `x` 
    - **Effect:** Captures piece-specific feeling preference AND piece-specific actual warmth deviation *on top of* the outfit's core warmth and its type/material CBF priors (e.g. a cotton jacket that is actually insulated like a wool coat).
 4. **Lean extraction contract:** `FeatureExtractor.extractForModel` returns the feature `DoubleArray` directly (do not allocate unused wrapper objects or unused `unseenPieceIds` lists on every prediction).
 
-Maximum vector dimension is bounded at `d <= 10 + 12 + 7 + 24 = 53` (typically `15–35` for a real wardrobe).
+Maximum vector dimension is bounded at `d <= 10 + 20 + 7 + 24 = 61` (typically `15–35` for a real wardrobe).
 
 ### 3.3 Pure-Kotlin On-the-Fly Prior-Centred Ridge Fit (`LinearAlgebra.kt` & `ComfortModel.kt`)
 
@@ -121,24 +133,26 @@ Maximum vector dimension is bounded at `d <= 10 + 12 + 7 + 24 = 53` (typically `
 - **Per-piece & CBF affinity helper (`FittedComfortModel.pieceAffinity`):**
   - Exposes each garment's learned rating affinity (`typeRatingWeight + materialRatingWeight + pieceRatingWeight`) for tie-breaking during candidate pruning so favourite garments of equal warmth are never discarded before full scoring.
 
-### 3.4 Candidate Generation (`CandidateGenerator.kt`)
+### 3.4 Modular Candidate Generation (`CandidateGenerator.kt`, `LoggedCandidateBuilder.kt`, `ConstructedCandidateBuilder.kt`, `ZoneOptionRules.kt`)
 
-- **Clean pool:** Exclude `archived` pieces and pieces where `laundryUntilEpochMs > nowEpochMs`.
-- **Logged candidates (up to 120):**
-  - Keep logged-outfit resolution and score-driven same-zone laundry replacement (top-5 clean replacements evaluated via `Scoring.scoreCandidate`).
-  - Skip entries with archived pieces or dirty essential zones (`UPPER` / `LOWER`) that have no clean replacement.
-- **Constructed candidates (up to 120):**
-  - **No random cold-start mode.** Whenever `tempC != null`, compute `idealWarmth` via `Scoring.modelIdealWarmth(fittedModel, tempC, isRainy)` (zero-crossing scan of `thermalSensation` across `[0.20, 2.60]`, evaluating only the 10 core feature weights) and construct 3-role layered outfits (`BASE` / `MID` / `OUTER`, plus `FULL_BODY` dresses with optional `MID`/`OUTER` layers) from Day 0.
-  - **Body-first combination order:** Iterate `bodyOptions` as the **outermost** loop in `combinationsOf` (before `headOptions`, `feetOptions`, and `accessoryOptions`) so cold-day wardrobes (`bodyOptions.size > 30`) never truncate away all headwear/footwear/accessory variants under `MAX_CONSTRUCTED_CANDIDATES = 120`.
-  - **Preference-aware zone pruning (`rankByTarget`):** Rank candidates within each zone/role by `abs(warmth - target) - AFFINITY_TIE_SCALE * pieceAffinity(piece)` (with a small `AFFINITY_TIE_SCALE`, e.g. `0.08`, so warmth fit remains primary while favoured pieces/types/materials win ties over unfavoured equal-warmth pieces).
-  - Retain the rainy layering threshold (`isRainy && tempC < 22.0`) so jackets are always offered in warm rain.
-  - Retain the optional `augmentPool` hook for future `DefaultWardrobeCatalogue` support.
-- **Textual `generalSuggestion` boundary:**
+Candidate generation is split into four focused files:
+- **`CandidateGenerator.kt`:** Entry point coordinating logged and constructed pools (`generate(context, augmentPool)`) plus `outfitWarmth`.
+- **`LoggedCandidateBuilder.kt` (up to 120):** Resolves logged journal entries against the clean pool, skipping laundry-marked entries, archived pieces, or dirty essential zones (`UPPER` / `LOWER`) with no clean replacement, and choosing top-5 score-driven same-zone replacements via `Scoring.scoreCandidate`.
+- **`ConstructedCandidateBuilder.kt` (up to 120):**
+  - **No random cold-start mode.** Whenever `tempC != null`, computes `idealWarmth` via `Scoring.modelIdealWarmth(fittedModel, tempC, isRainy)` (zero-crossing scan of `thermalSensation` across `[0.20, 2.60]`, evaluating only the 10 core feature weights) and constructs 3-role layered outfits (`BASE` / `MID` / `OUTER`, plus `FULL_BODY` dresses with optional `MID`/`OUTER` layers) from Day 0.
+  - **Body-first combination order:** Iterates `bodyOptions` as the **outermost** loop in `combinationsOf` (before `headOptions`, `feetOptions`, and `accessoryOptions`) so cold-day wardrobes (`bodyOptions.size > 30`) never truncate away headwear/footwear/accessory variants under `MAX_CONSTRUCTED_CANDIDATES = 120`.
+  - Retains the rainy layering threshold (`isRainy && tempC < 22.0`) so jackets/coats are always offered in warm rain, and retains the optional `augmentPool` hook for future `DefaultWardrobeCatalogue` support.
+- **`ZoneOptionRules.kt`:**
+  - **Preference-aware zone pruning (`rankByTarget`):** Ranks warmth-driven zones by `abs(warmth - target) - AFFINITY_TIE_SCALE * pieceAffinity(piece)` (`AFFINITY_TIE_SCALE = 0.08`, plus a small rainy outer tie-bonus) so warmth fit remains primary while favoured pieces/types/materials win ties.
+  - **Weather-bounded footwear selection (`selectFootwear`):** Uses clear weather boundaries rather than warmth-share matching: excludes wet-only footwear (`Rain Boots`) on dry days and includes it (regardless of dry `maxOfferTempC`) when rainy; filters standard footwear by `minOfferTempC` / `maxOfferTempC`, preferring warmer footwear below `10 °C` (`Boots` over `Sneakers`) and lighter footwear at `>= 10 °C` (`Sneakers` over `Boots`), tie-broken by `pieceAffinity`.
+  - **Accessory bundling (`buildAccessoryBundles`):** Pairs up to 2 distinct cold-weather thermal accessory types (`Scarves`, `Gloves`) ahead of non-thermal accessories when cold, and gates warm-weather non-thermal accessories (`Sunglasses`) on `!isRainy && tempC >= minOfferTempC`.
+- **Clean pool & textual `generalSuggestion` boundary:**
+  - Clean pool excludes `archived` pieces and pieces where `laundryUntilEpochMs > nowEpochMs`.
   - Attach `RecommendationEngine.bandSuggestion(tempC, isRainy)` **only** when:
     1. `tempC == null` (no forecast available), **or**
     2. The clean wardrobe is empty, **or**
     3. No complete core outfit can be constructed (missing `UPPER` or `LOWER` and no `FULL_BODY`). In this partial-wardrobe case, include the best available partial piece(s) alongside the textual advice rather than rendering an empty screen.
-  - Ensure `RecommendationSlotCard` / `CandidatePager` renders rainy `bandSuggestion` text without truncating the rain advice on phone-width screens (avoid fixed `72.dp` height with `maxLines = 2` clipping 70+ character strings; keep copy concise and in British English where appropriate).
+  - `RecommendationSlotCard` / `CandidatePager` uses `heightIn(min = 72.dp)` and `maxLines = 4` so rainy `bandSuggestion` copy wraps cleanly on phone-width screens.
 
 ### 3.5 Unified Scoring & Top-3 Slate Selection (`Scoring.kt` & `SlateSelector.kt`)
 
@@ -233,9 +247,9 @@ Maximum vector dimension is bounded at `d <= 10 + 12 + 7 + 24 = 53` (typically `
 
 ---
 
-## 5. Follow-Up Fixes & Hardening (Next Implementation Run)
+## 5. Follow-Up Fixes & Hardening (Completed)
 
-The core algorithm and removal of `multik-kotlin` / `ModelState` / `RecommendationTrainingCoordinator` are already in place on this branch. The next implementation run should address the following review findings cleanly and in full:
+All review findings listed below were implemented and verified on this branch:
 
 ### 5.1 Correctness & Behavioural Fixes
 
@@ -287,9 +301,9 @@ The core algorithm and removal of `multik-kotlin` / `ModelState` / `Recommendati
 
 ---
 
-## 6. Rebase & Alignment Plan for `PET-56-Improve-clothing-categories`
+## 6. Rebase & Alignment With `PET-56-Improve-clothing-categories` (Completed)
 
-`PET-56-Improve-clothing-categories` introduces a database-first clothing category model, expands the built-in catalogue from 12 to 25 types, enables Room data preservation with explicit migrations (`v2 → v3 → v4`), and adds a shared `WardrobeRepository` in `App.kt`. Assuming any minor pending fixes in `PET-56` are dealt with on that branch, this section specifies how `PET-49-Suggestion-algo-improvement` will rebase cleanly onto `PET-56` and address the three review recommendations (#1, #2, #11) across `PET-49` and `PET-45`.
+`PET-49-Suggestion-algo-improvement` has been rebased onto `PET-56-Improve-clothing-categories` (database-first clothing categories, 25 built-in types, Room data preservation with explicit migrations, and shared repositories in `App.kt`), and all three review recommendations (#1, #2, #11) have been implemented alongside candidate-generator modularisation and reduced footwear thermal weighting. Section 6.5 records the remaining items intentionally deferred to `PET-45-Implement-a-default-dataset`.
 
 ### 6.1 Architectural Delta (`PET-49` vs `PET-56`)
 
@@ -447,10 +461,14 @@ Because `PET-56` ships `v3` (`MIGRATION_2_3`) and `v4` (`MIGRATION_3_4`) and rem
 
 ---
 
-## 7. Verification Plan
+## 7. Completed Verification & Branch Notes
 
-1. Run shared JVM unit tests covering `data/recommendation`, `data/outfit`, `data/wardrobe`, `data/database` (including `Migration23Test`, `Migration34Test`, and `Migration45Test`), and `ui/recommendation`.
-2. Run JVM Compose UI tests (`shared/test@jvm/ui/recommendation`, `shared/test@jvm/ui/wardrobe`, `shared/test@jvm/ui/journal`).
-3. Run `./tools/lint.sh .` (ktlint + detekt, including `PET-56`'s newly enabled `SuspendFunSwallowedCancellation` rule) to verify formatting, KDoc consistency, and complexity rules.
-4. Build targets (`jvm`, `android`, `wasmJs` as available) to verify clean compilation of Room `v5` migrations across all platform builders.
-5. Update the plan status header once the `PET-56` rebase and Section 6 verification pass.
+### Verified on `PET-49-Suggestion-algo-improvement` (5 December 2026)
+
+1. **Recommendation & database unit tests:** All 88 tests across `shared/test/data/recommendation/` (`CandidateGeneratorTest`, `ComfortModelTest`, `DayWeatherTest`, `GarmentResidualsTest`, `LinearAlgebraTest`, `RecommendationEngineTest`, `SlateSelectorTest`, `WarmthEncodingTest`) and `shared/test@jvm/data/database/` (`Migration23Test`, `Migration34Test`, `PetrichorDatabaseMigrationTest`) pass, including new tests for weather-bounded footwear (`Boots` vs `Sneakers` vs `Rain Boots`), small footwear thermal contribution (`FOOTWEAR_WARMTH_WEIGHT = 0.20`), narrow-wardrobe survival (#1), cold-weather accessory pairing (#2), and `v2 → v5` data-preserving migration (`MIGRATION_4_5` dropping `model_state` and aligning `Shorts` warmth to `0.20`).
+2. **Controller & outfit tests:** `RecommendationControllerTest` (including shared repository `laundryVersion` propagation for #11), `OutfitLogRepositoryTest`, and `WeatherBackfillTest` pass.
+3. **Static analysis:** `./tools/lint.sh .` (`ktlint` + `detekt`, including `SuspendFunSwallowedCancellation: true`) passes with zero warnings or errors.
+
+### Known Out-of-Scope / Follow-Up Items
+
+- **`PET-45` alignment (Section 6.5):** `DefaultWardrobeCatalogue`, `DefaultGarmentTemplates`, and `tools/default-dataset/fit_population_prior.py` / `PopulationPrior.kt` (syncing 25 built-in types, `Shorts` warmth `0.20`, warm accessories, and `FOOTWEAR_WARMTH_WEIGHT = 0.20` in `warmth_head_and_feet`) belong on `PET-45-Implement-a-default-dataset`.

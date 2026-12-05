@@ -1,10 +1,22 @@
-# Petrichor: Outfit Recommendation Implementation Plan (Option A — Simplified)
+# Petrichor: Outfit Recommendation Implementation Plan (Option A — Historical Baseline)
 
 Implementation plan derived from [2026-11-17-RECOMMENDATION-RESEARCH.md](2026-11-17-RECOMMENDATION-RESEARCH.md), aligned with [AGENTS.md](../AGENTS.md) and Petrichor's Compose Multiplatform architecture.
 
 Original plan date: 19 November 2026.  
-Last revised: 1 December 2026 (**Option A simplification plan — pending approval before code changes**).  
+Option A revision: 1 December 2026.  
+Status updated: 5 December 2026 — **Superseded by [2026-12-03-SUGGESTION-ALGORITHM-PLAN.md](2026-12-03-SUGGESTION-ALGORITHM-PLAN.md) (implemented and verified on `PET-49-Suggestion-algo-improvement`)**.  
 Target platforms: `jvm`, `android` (`minSdk 26`), `iosArm64`, `iosSimulatorArm64`, `wasmJs` (built with Kotlin Toolchain / Amper `0.13.0`). All learning remains local to the user's device.
+
+> **Final `PET-49` branch outcome (5 December 2026):**  
+> This document records the Option A simplification baseline (prior-centred ridge regression on 1–5 feeling and `-1 / 0 / +1` thermal targets, `ComfortPrior` / `DefaultComfortPrior`, `SlateSelector`, 3-role upper layering, and `PET-45` drop-in seams). On `PET-49-Suggestion-algo-improvement`, the implementation subsequently evolved beyond the 1 December Option A draft in the following ways — see [2026-12-03-SUGGESTION-ALGORITHM-PLAN.md](2026-12-03-SUGGESTION-ALGORITHM-PLAN.md) for the authoritative up-to-date specification:
+> - **Zero external math & zero model persistence:** Replaced `multik-kotlin`, `ModelArtifact`, `ModelState` (dropped via data-preserving Room `v5` `MIGRATION_4_5`), and `RecommendationTrainingCoordinator` with pure-Kotlin Cholesky (`LinearAlgebra.kt`) fitted on the fly per run using equal sample weights (no recency decay).
+> - **Hierarchical CBF features & feels-like weather:** Added CBF active type (up to 20) and concrete material (up to 7) indicators alongside per-garment residuals (up to 24; `d <= 61`), preferred feels-like temperatures (`wearingHoursFeelsLikeC` / `entry.feelsLikeC`), and down-weighted footwear warmth (`FOOTWEAR_WARMTH_WEIGHT = 0.20` in `FeatureExtractor`).
+> - **`PET-56` category integration & shared repositories:** Ported the engine and UI to database-first `ClothingTypeWithSupertype` and `data.wardrobe.CoverageZone`, aligned `Shorts` warmth to `0.20`, shared single `WardrobeRepository` and `OutfitLogRepository` instances from `App.kt` across tabs, and kept advert temperature bounds out of core wardrobe filtering.
+> - **Modular candidate generation & weather-bounded footwear/accessories:** Split `CandidateGenerator.kt` into `CandidateGenerator.kt`, `LoggedCandidateBuilder.kt`, `ConstructedCandidateBuilder.kt`, and `ZoneOptionRules.kt`, selecting footwear by clear rain/temperature boundaries and pairing cold-weather thermal accessories (`Scarves`, `Gloves`).
+
+---
+
+*(The sections below preserve the original 1 December 2026 Option A design for historical reference.)*
 
 ---
 

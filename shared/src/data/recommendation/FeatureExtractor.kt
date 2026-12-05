@@ -93,7 +93,8 @@ data class FeatureScaler(
  *  2. `isRainy` (`1.0` / `0.0`)
  *  3. `upper_std`
  *  4. `lower_std`
- *  5. `headFeet_std` (extremities & warm accessories: `HEAD + FEET + warm ACCESSORIES`)
+ *  5. `headFeet_std` (extremities & warm accessories: `HEAD + 0.20 * FEET + warm ACCESSORIES`,
+ *     down-weighting footwear because shoe warmth has a minor effect on overall body comfort)
  *  6. `layers_std`
  *  7. `temp_std * total_std`
  *  8. `total_std^2`
@@ -104,6 +105,7 @@ data class FeatureScaler(
  */
 internal object FeatureExtractor {
     const val CORE_FEATURE_COUNT = 10
+    const val FOOTWEAR_WARMTH_WEIGHT = 0.20
     const val MIN_CONTENT_OBSERVATIONS = 2
     const val MAX_ACTIVE_TYPES = 20
     const val MAX_ACTIVE_MATERIALS = 7
@@ -124,7 +126,7 @@ internal object FeatureExtractor {
             warmthLower = WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.LOWER),
             warmthHeadAndFeet =
                 WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.HEAD) +
-                    WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET) +
+                    FOOTWEAR_WARMTH_WEIGHT * WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET) +
                     WarmthEncoding.accessoryWarmth(pieces, typeById),
             layerCountUpper = WarmthEncoding.layerCount(pieces, typeById, CoverageZone.UPPER).toDouble(),
         )

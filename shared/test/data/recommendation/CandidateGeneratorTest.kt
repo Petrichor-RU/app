@@ -523,4 +523,91 @@ class CandidateGeneratorTest {
         val warmRainy = warmCandidates(isRainy = true)
         assertFalse(warmRainy.any { c -> c.pieces.any { it.id == sunglasses.id } })
     }
+
+    @Test
+    fun `footwear follows weather boundaries across cold mild warm and warm rainy days`() {
+        val extendedTypes = SurveyHistoryFixtures.allTypes
+        val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON)
+        val jeans = SurveyHistoryFixtures.piece(2, jeansType.id, Material.COTTON)
+        val sneakers = SurveyHistoryFixtures.piece(3, sneakerType.id, Material.COTTON)
+        val boots = SurveyHistoryFixtures.piece(4, SurveyHistoryFixtures.bootsType.id, Material.LEATHER)
+        val rainBoots = SurveyHistoryFixtures.piece(5, SurveyHistoryFixtures.rainBootsType.id, Material.POLYESTER)
+        val wardrobe = listOf(tee, jeans, sneakers, boots, rainBoots)
+
+        fun footwearCandidates(
+            tempC: Double,
+            isRainy: Boolean,
+        ): List<OutfitCandidate> =
+            CandidateGenerator.generate(
+                RecommendationEngine.prepareContext(
+                    RecommendationInput(
+                        date = today,
+                        today = today,
+                        tempC = tempC,
+                        isRainy = isRainy,
+                        wardrobePieces = wardrobe,
+                        typeById = extendedTypes.associateBy { it.id },
+                        entries = emptyList(),
+                        nowEpochMs = now,
+                    ),
+                ),
+            )
+
+        // Cold dry (< 10 C): boots beat sneakers, rain boots excluded.
+        val coldDry = footwearCandidates(tempC = 4.0, isRainy = false)
+        assertTrue(coldDry.any { c -> c.pieces.any { it.id == boots.id } })
+        assertFalse(coldDry.any { c -> c.pieces.any { it.id == sneakers.id } })
+        assertFalse(coldDry.any { c -> c.pieces.any { it.id == rainBoots.id } })
+
+        // Mild dry (>= 10 C): sneakers beat boots, rain boots excluded.
+        val mildDry = footwearCandidates(tempC = 15.0, isRainy = false)
+        assertTrue(mildDry.any { c -> c.pieces.any { it.id == sneakers.id } })
+        assertFalse(mildDry.any { c -> c.pieces.any { it.id == boots.id } })
+        assertFalse(mildDry.any { c -> c.pieces.any { it.id == rainBoots.id } })
+
+        // Warm dry (>= boots maxOfferTempC 19 C): boots excluded even if they are the only footwear.
+        val warmDryBootsOnly =
+            CandidateGenerator.generate(
+                RecommendationEngine.prepareContext(
+                    RecommendationInput(
+                        date = today,
+                        today = today,
+                        tempC = 24.0,
+                        isRainy = false,
+                        wardrobePieces = listOf(tee, jeans, boots),
+                        typeById = extendedTypes.associateBy { it.id },
+                        entries = emptyList(),
+                        nowEpochMs = now,
+                    ),
+                ),
+            )
+        assertTrue(warmDryBootsOnly.isNotEmpty())
+        assertFalse(warmDryBootsOnly.any { c -> c.pieces.any { it.id == boots.id } })
+
+        // Warm rainy (20 C): rain boots stay eligible alongside sneakers.
+        val warmRainy = footwearCandidates(tempC = 20.0, isRainy = true)
+        assertTrue(warmRainy.any { c -> c.pieces.any { it.id == rainBoots.id } })
+        assertTrue(warmRainy.any { c -> c.pieces.any { it.id == sneakers.id } })
+    }
+
+    @Test
+    fun `footwear warmth has only a small effect on extracted warmth and thermal sensation`() {
+        val extendedTypeById = SurveyHistoryFixtures.allTypes.associateBy { it.id }
+        val sweater = SurveyHistoryFixtures.piece(1, sweaterType.id, Material.COTTON)
+        val jeans = SurveyHistoryFixtures.piece(2, jeansType.id, Material.COTTON)
+        val sneakers = SurveyHistoryFixtures.piece(3, sneakerType.id, Material.COTTON)
+        val boots = SurveyHistoryFixtures.piece(4, SurveyHistoryFixtures.bootsType.id, Material.LEATHER)
+
+        val bareRaw = FeatureExtractor.extractRaw(12.0, isRainy = false, listOf(sweater, jeans), extendedTypeById)
+        val bootsRaw = FeatureExtractor.extractRaw(12.0, isRainy = false, listOf(sweater, jeans, boots), extendedTypeById)
+        val expectedBootsContribution =
+            FeatureExtractor.FOOTWEAR_WARMTH_WEIGHT * WarmthEncoding.warmth(boots, SurveyHistoryFixtures.bootsType)
+        assertEquals(expectedBootsContribution, bootsRaw.warmthHeadAndFeet - bareRaw.warmthHeadAndFeet, 1e-9)
+
+        val model = FittedComfortModel.fromPrior(DefaultComfortPrior.prior)
+        val withSneakers = ComfortModel.predict(model, 12.0, isRainy = false, listOf(sweater, jeans, sneakers), extendedTypeById)
+        val withBoots = ComfortModel.predict(model, 12.0, isRainy = false, listOf(sweater, jeans, boots), extendedTypeById)
+        val sensationDelta = kotlin.math.abs(withBoots.thermalSensation - withSneakers.thermalSensation)
+        assertTrue(sensationDelta > 0.0 && sensationDelta < 0.15, "Expected small footwear sensation delta, got $sensationDelta")
+    }
 }

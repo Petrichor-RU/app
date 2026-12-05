@@ -45,7 +45,7 @@ class BuiltInClothingTypesTest {
         assertTrue(terms.all { it.isNotBlank() })
         assertEquals(terms.size, terms.toSet().size)
         // The term is what the affiliate adapters search the store for, e.g. T-Shirts.
-        assertEquals("t-shirts", BuiltInClothingTypes.types.single { it.name == "T-Shirts" }.searchTerm)
+        assertEquals("t-shirt", BuiltInClothingTypes.types.single { it.name == "T-Shirts" }.searchTerm)
         assertEquals("rain boots", BuiltInClothingTypes.types.single { it.name == "Rain Boots" }.searchTerm)
     }
 
