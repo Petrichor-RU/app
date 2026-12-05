@@ -38,8 +38,10 @@ import dev.catbit.material_symbols.MaterialSymbols
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
+import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.outfit.buildEntryWeatherSnapshot
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
+import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.data.weather.WeatherSnapshot
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
@@ -59,6 +61,8 @@ import kotlin.time.Clock
 fun JournalScreen(
     modifier: Modifier = Modifier,
     weather: WeatherSnapshot? = null,
+    wardrobeRepository: WardrobeRepository? = null,
+    outfitLogRepository: OutfitLogRepository? = null,
     pendingAction: JournalPendingAction? = null,
     onActionConsumed: () -> Unit = {},
 ) {
@@ -67,7 +71,13 @@ fun JournalScreen(
         return
     }
 
-    val viewModel = viewModel { JournalViewModel() }
+    val viewModel =
+        viewModel {
+            JournalViewModel(
+                repository = outfitLogRepository ?: OutfitLogRepository(),
+                wardrobeRepository = wardrobeRepository ?: WardrobeRepository(),
+            )
+        }
     val entries by viewModel.entries.collectAsStateWithLifecycle(emptyList())
     val wardrobePieces by viewModel.wardrobePieces.collectAsStateWithLifecycle(emptyList())
     val typeCatalog by viewModel.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)

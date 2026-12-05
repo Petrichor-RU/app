@@ -1,46 +1,74 @@
 package nl.petrichor.app.data.recommendation
 
-import kotlinx.serialization.json.Json
-import nl.petrichor.app.data.outfit.WarmthVerdict
-import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import kotlin.math.abs
-import kotlin.math.min
 
 /**
- * Candidate scoring: MODEL predicts the 1-5 feeling score with the trained
- * linear regression, HEURISTIC compares actual vs ideal warmth, FALLBACK ranks logged outfits
- * above the single constructed one.
+ * Unified candidate scoring:
+ * - Whenever forecast temperature exists (`tempC != null`), complete garment candidates
+ *   (`candidate.pieces.isNotEmpty() && candidate.generalSuggestion == null`) are scored via
+ *   [ComfortModel.predict]'s `combinedScore` using the on-the-fly [FittedComfortModel] (which
+ *   falls back cleanly to [ComfortPrior] at zero surveys), without subtracting
+ *   [temperaturePenalty] to avoid double-penalisation.
+ * - Selfie-only logged candidates (empty piece list) compete using their past survey feeling
+ *   score (default `3.0`) minus [temperaturePenalty].
+ * - Missing-weather runs (`tempC == null`) and suggestion-bearing fallback candidates (including
+ *   partial-wardrobe fallbacks) rank via [fallbackRank] so logged outfits appear above textual
+ *   advice.
  */
 internal object Scoring {
-    private const val RAINY_BONUS = 0.3
-    private const val DEFAULT_IDEAL_WARMTH = 3.0
+    private const val DEFAULT_IDEAL_WARMTH = 1.05
+    private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
+    private const val IDEAL_SCAN_POINTS = 25
+    private const val UPPER_WARMTH_SCAN_SHARE = 2.0 / 3.0
 
-    /** MODEL: predicted feeling score clamped to 1..5. */
-    fun modelScore(
-        input: RecommendationInput,
+    fun evaluateCandidate(
+        context: RecommendationScoringContext,
         candidate: OutfitCandidate,
-        typeById: Map<Long, ClothingTypeWithSupertype>,
-    ): Double {
-        val state = input.modelState
+    ): EvaluatedCandidate {
+        val input = context.input
         val tempC = input.tempC
-        if (state == null || tempC == null) return 0.0
-        val coefficients = Json.decodeFromString<List<Double>>(state.coefficientsJson).toDoubleArray()
-        val features = WarmthEncoding.featureVector(tempC, input.isRainy, candidate.pieces, typeById)
-        return LinearRegression.predict(coefficients, features).coerceIn(1.0, 5.0)
+        return when {
+            tempC == null || candidate.generalSuggestion != null -> {
+                EvaluatedCandidate(
+                    candidate = candidate,
+                    score = fallbackRank(candidate),
+                    comfort = null,
+                )
+            }
+
+            candidate.pieces.isNotEmpty() -> {
+                val comfort = ComfortModel.predict(context.model, tempC, input.isRainy, candidate.pieces, context.typeById)
+                EvaluatedCandidate(
+                    candidate = candidate,
+                    score = comfort.combinedScore,
+                    comfort = comfort,
+                )
+            }
+
+            candidate.loggedEntry != null -> {
+                EvaluatedCandidate(
+                    candidate = candidate,
+                    score = selfieHistoryScore(candidate) - temperaturePenalty(candidate, tempC),
+                    comfort = null,
+                )
+            }
+
+            else -> {
+                EvaluatedCandidate(
+                    candidate = candidate,
+                    score = fallbackRank(candidate),
+                    comfort = null,
+                )
+            }
+        }
     }
 
-    /** HEURISTIC: 5 minus the warmth distance to the ideal, capped at a 4-point penalty. */
-    fun heuristicScore(
-        input: RecommendationInput,
+    fun scoreCandidate(
+        context: RecommendationScoringContext,
         candidate: OutfitCandidate,
-        typeById: Map<Long, ClothingTypeWithSupertype>,
-    ): Double {
-        val ideal = idealWarmth(input, typeById)
-        val actual = outfitWarmth(candidate.pieces, typeById)
-        return 5.0 - min(4.0, abs(actual - ideal))
-    }
+    ): Double = evaluateCandidate(context, candidate).score
 
-    /** FALLBACK: logged outfits rank above the constructed one; both keep a stable order. */
+    /** Missing-weather / suggestion-bearing fallback ranking: logged outfits rank above textual advice. */
     fun fallbackRank(candidate: OutfitCandidate): Double =
         when {
             candidate.loggedEntry != null -> 2.0
@@ -48,70 +76,80 @@ internal object Scoring {
             else -> 0.0
         }
 
+    private fun selfieHistoryScore(candidate: OutfitCandidate): Double =
+        candidate.loggedEntry
+            ?.entry
+            ?.surveyFeelingScore
+            ?.toDouble()
+            ?.coerceIn(ComfortModel.RATING_MIN, ComfortModel.RATING_MAX)
+            ?: DEFAULT_SELFIE_HISTORY_SCORE
+
     /**
-     * Ideal total warmth (upper + lower) at the forecast temperature, learned from the survey
-     * verdicts: interpolate PERFECT entries when there are at least two, otherwise take the
-     * midpoint between the nearest TOO_COLD and TOO_WARM entries; +0.3 when rainy.
+     * Computes target total warmth (upper + lower) once per recommendation run via
+     * [modelIdealWarmth] when [tempC] is known, or [DEFAULT_IDEAL_WARMTH] when forecast
+     * temperature is unavailable.
      */
     fun idealWarmth(
-        input: RecommendationInput,
-        typeById: Map<Long, ClothingTypeWithSupertype>,
+        model: FittedComfortModel,
+        tempC: Double?,
+        isRainy: Boolean,
+    ): Double = if (tempC == null) DEFAULT_IDEAL_WARMTH else modelIdealWarmth(model, tempC, isRainy)
+
+    /**
+     * Scans [IDEAL_SCAN_POINTS] warmth points across `[0.20, 2.60]` to find where the model's
+     * baseline `thermalSensation` crosses `0.0`, evaluating only the 10 core feature weights.
+     */
+    fun modelIdealWarmth(
+        model: FittedComfortModel,
+        tempC: Double,
+        isRainy: Boolean,
     ): Double {
-        val tempC = input.tempC ?: return DEFAULT_IDEAL_WARMTH
-        val training = trainingPoints(input, typeById)
-        // Far outside the surveyed temperature range the verdicts don't transfer; use the prior.
-        val base =
-            if (isOutsideSurveyedRange(input)) {
-                priorIdealWarmth(tempC)
-            } else {
-                idealFromVerdicts(training, tempC)
+        val minW = DefaultComfortPrior.MIN_IDEAL_WARMTH
+        val maxW = DefaultComfortPrior.MAX_IDEAL_WARMTH
+        val step = (maxW - minW) / (IDEAL_SCAN_POINTS - 1)
+        val coreThermalWeights = model.thermalWeights.copyOf(FeatureExtractor.CORE_FEATURE_COUNT)
+
+        var bestWarmth = minW
+        var bestAbsSensation = Double.POSITIVE_INFINITY
+        var prevWarmth = minW
+        var prevSensation = Double.NaN
+        var zeroCrossing: Double? = null
+
+        for (i in 0 until IDEAL_SCAN_POINTS) {
+            val w = minW + i * step
+            val upper = w * UPPER_WARMTH_SCAN_SHARE
+            val raw =
+                RawOutfitSignals(
+                    tempC = tempC,
+                    isRainy = isRainy,
+                    warmthUpper = upper,
+                    warmthLower = w - upper,
+                    warmthHeadAndFeet = model.scaler.warmthHeadAndFeetMean,
+                    layerCountUpper = model.scaler.layerCountUpperMean,
+                )
+            val coreFeatures = FeatureExtractor.buildCoreFeatures(raw, model.scaler)
+            val sensation = LinearAlgebra.dot(coreFeatures, coreThermalWeights)
+            if (abs(sensation) < bestAbsSensation) {
+                bestAbsSensation = abs(sensation)
+                bestWarmth = w
             }
-        return base + if (input.isRainy) RAINY_BONUS else 0.0
-    }
-
-    private fun idealFromVerdicts(
-        training: List<Triple<Double, Double, WarmthVerdict>>,
-        tempC: Double,
-    ): Double {
-        val perfect = training.filter { it.third == WarmthVerdict.PERFECT }.sortedBy { it.first }
-        return when {
-            perfect.size >= 2 -> interpolate(perfect.map { it.first to it.second }, tempC)
-            perfect.size == 1 -> perfect.first().second
-            else -> coldWarmMidpoint(training, tempC)
+            if (zeroCrossing == null && i > 0 && crossesZero(prevSensation, sensation)) {
+                val denom = sensation - prevSensation
+                zeroCrossing =
+                    if (denom != 0.0) {
+                        prevWarmth + (-prevSensation / denom) * (w - prevWarmth)
+                    } else {
+                        w
+                    }
+            }
+            prevWarmth = w
+            prevSensation = sensation
         }
-    }
-
-    /** Midpoint between the nearest TOO_COLD and TOO_WARM entries at this temperature. */
-    private fun coldWarmMidpoint(
-        training: List<Triple<Double, Double, WarmthVerdict>>,
-        tempC: Double,
-    ): Double {
-        val cold = training.filter { it.third == WarmthVerdict.TOO_COLD }.minByOrNull { abs(it.first - tempC) }
-        val warm = training.filter { it.third == WarmthVerdict.TOO_WARM }.minByOrNull { abs(it.first - tempC) }
-        return when {
-            cold != null && warm != null -> (cold.second + warm.second) / 2
-            cold != null -> cold.second
-            warm != null -> warm.second
-            else -> DEFAULT_IDEAL_WARMTH
-        }
-    }
-
-    /** Piecewise-linear interpolation over sorted (temperature, warmth) points, clamped at the ends. */
-    private fun interpolate(
-        points: List<Pair<Double, Double>>,
-        tempC: Double,
-    ): Double {
-        val sorted = points.sortedBy { it.first }
-        if (sorted.isEmpty()) return DEFAULT_IDEAL_WARMTH
-        // Clamp at the ends: tempC can sit inside the overall surveyed range but outside the
-        // range of the PERFECT verdicts this interpolation runs over.
-        val lower = sorted.lastOrNull { it.first <= tempC } ?: sorted.first()
-        val upper = sorted.firstOrNull { it.first >= tempC } ?: sorted.last()
-        return if (upper.first == lower.first) {
-            upper.second
-        } else {
-            val t = (tempC - lower.first) / (upper.first - lower.first)
-            lower.second + t * (upper.second - lower.second)
-        }
+        return (zeroCrossing ?: bestWarmth).coerceIn(minW, maxW)
     }
 }
+
+private fun crossesZero(
+    previous: Double,
+    current: Double,
+): Boolean = (previous <= 0.0 && current >= 0.0) || (previous >= 0.0 && current <= 0.0)
