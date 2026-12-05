@@ -16,7 +16,7 @@ import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.failureMessage
 
@@ -32,7 +32,7 @@ class JournalViewModel(
 ) : ViewModel() {
     val entries: Flow<List<OutfitEntryWithPieces>> = repository.entries
     val wardrobePieces: Flow<List<ClothingPiece>> = wardrobeRepository.getAllClothing()
-    val clothingTypes: Flow<List<ClothingType>> = wardrobeRepository.getClothingTypes()
+    val typeCatalog: Flow<ClothingTypeCatalog> = wardrobeRepository.getClothingTypeCatalog()
     val laundryVersion: Flow<Int> =
         combine(repository.laundryVersion, wardrobeRepository.laundryVersion) { outfit, piece -> outfit + piece }
 

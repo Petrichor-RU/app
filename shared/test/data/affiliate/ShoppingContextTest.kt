@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.affiliate
 
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
@@ -7,6 +8,7 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ShoppingContextTest {
@@ -37,9 +39,10 @@ class ShoppingContextTest {
 
     @Test
     fun `null weather degrades to the neutral default mild and not rainy`() {
-        val context = deriveShoppingContext(null)
+        val context = deriveShoppingContext(null, TestClothingTypes.types)
         assertEquals(TemperatureBand.MILD, context.temperatureBand)
         assertFalse(context.rainExpected)
+        assertNull(context.temperatureC)
     }
 
     @Test
@@ -47,24 +50,32 @@ class ShoppingContextTest {
         val context =
             deriveShoppingContext(
                 snapshot(temperature = 25, forecast = listOf(day(20, conditionId = 500, icon = "10d"), day(22))),
+                TestClothingTypes.types,
             )
         assertTrue(context.rainExpected)
     }
 
     @Test
     fun `rain today by description sets rainExpected`() {
-        val context = deriveShoppingContext(snapshot(temperature = 18, description = "Light rain", icon = "01d", conditionId = 800))
+        val context =
+            deriveShoppingContext(
+                snapshot(temperature = 18, description = "Light rain", icon = "01d", conditionId = 800),
+                TestClothingTypes.types,
+            )
         assertTrue(context.rainExpected)
     }
 
     @Test
     fun `coldest forecast minimum wins over the current temperature band`() {
-        // Warm now (WARM), but a cold snap three days out (min 2°C → COLD) must win.
+        // Warm now (WARM), but a cold snap three days out must win and become COLD.
         val context =
             deriveShoppingContext(
                 snapshot(temperature = 26, forecast = listOf(day(20), day(15), day(2), day(18))),
+                TestClothingTypes.types,
             )
         assertEquals(TemperatureBand.COLD, context.temperatureBand)
+        // The effective temperature for the offer bounds is the coldest of the two.
+        assertEquals(2, context.temperatureC)
     }
 
     @Test
@@ -72,6 +83,7 @@ class ShoppingContextTest {
         val context =
             deriveShoppingContext(
                 snapshot(temperature = 3, forecast = listOf(day(1), day(24), day(2))),
+                TestClothingTypes.types,
             )
         assertEquals(TemperatureBand.COLD, context.temperatureBand)
     }
@@ -89,31 +101,44 @@ class ShoppingContextTest {
     }
 
     @Test
-    fun `target types follow the weather table`() {
-        assertEquals(
-            listOf("Hoodies", "Sweaters", "Jackets"),
-            ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.COLD).primaryTypeNames,
-        )
-        assertEquals(
-            listOf("Jackets", "Pants", "Jeans"),
-            ShoppingContext(rainExpected = true, temperatureBand = TemperatureBand.COOL).primaryTypeNames,
-        )
-        assertEquals(
-            listOf("Shirts", "Sweaters"),
-            ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.MILD).primaryTypeNames,
-        )
-        assertEquals(
-            listOf("T-Shirts", "Shorts"),
-            ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.WARM).primaryTypeNames,
-        )
-        assertEquals(
-            listOf("T-Shirts", "Pants"),
-            ShoppingContext(rainExpected = true, temperatureBand = TemperatureBand.WARM).primaryTypeNames,
-        )
-        // Accessories/headwear/footwear may always fill unused slots.
-        assertEquals(
-            listOf("Sneakers", "Caps", "Ties"),
-            ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.MILD).fillerTypeNames,
-        )
+    fun `type amounts follow the weather and the type rows' offer bounds and wet flag`() {
+        // Warm and dry: tees and shorts are in, jackets are out.
+        val warm =
+            ShoppingContext(
+                rainExpected = false,
+                temperatureBand = TemperatureBand.WARM,
+                temperatureC = 25,
+                types = TestClothingTypes.types,
+            )
+        val warmAmounts = warm.typeAmounts().toMap()
+        assertEquals(2, warmAmounts[TestClothingTypes.type("T-Shirts")])
+        assertEquals(2, warmAmounts[TestClothingTypes.type("Shorts")])
+        assertNull(warmAmounts[TestClothingTypes.type("Jackets")])
+
+        // Cold and dry: outer layers are in, tees and shorts are out.
+        val cold =
+            ShoppingContext(rainExpected = false, temperatureBand = TemperatureBand.COLD, temperatureC = 2, types = TestClothingTypes.types)
+        val coldAmounts = cold.typeAmounts().toMap()
+        assertEquals(2, coldAmounts[TestClothingTypes.type("Jackets")])
+        assertEquals(2, coldAmounts[TestClothingTypes.type("Hoodies")])
+        assertNull(coldAmounts[TestClothingTypes.type("T-Shirts")])
+        assertNull(coldAmounts[TestClothingTypes.type("Shorts")])
+
+        // Wet: only wet-suitable types are recommended — rain gear even in warm weather.
+        val wetWarm =
+            ShoppingContext(rainExpected = true, temperatureBand = TemperatureBand.WARM, temperatureC = 25, types = TestClothingTypes.types)
+        val wetSuitable = TestClothingTypes.types.filter { it.suitableWhenWet }
+        assertTrue(wetSuitable.size > 1) // jackets, coats, rain boots
+        assertEquals(wetSuitable.map { it to it.recommendedCount }, wetWarm.typeAmounts())
+
+        // No temperature known: the bounds do not apply, every type gets its base count.
+        val unknown =
+            ShoppingContext(
+                rainExpected = false,
+                temperatureBand = TemperatureBand.MILD,
+                temperatureC = null,
+                types = TestClothingTypes.types,
+            )
+        assertEquals(TestClothingTypes.types.associateWith { it.recommendedCount }, unknown.typeAmounts().toMap())
     }
 }

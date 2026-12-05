@@ -11,9 +11,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -30,7 +29,7 @@ class ClothingDetailScreenTest {
             imagePath = "",
             thumbnailPath = "",
         )
-    private val clothingType = ClothingType(id = 1L, name = "Jackets", supertype = ClothingSupertype.UPPER_BODY)
+    private val clothingType = TestClothingTypes.entry("Jackets")
 
     @Test
     fun `details move beside the photo on wide screens and remain reachable in short windows`() {

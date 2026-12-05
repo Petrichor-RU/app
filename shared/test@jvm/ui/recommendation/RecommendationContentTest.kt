@@ -17,20 +17,21 @@ import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationSource
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class RecommendationContentTest {
     private val today = LocalDate(2026, 6, 10)
-    private val teeType = ClothingType(id = 10, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    private val jeansType = ClothingType(id = 12, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
-    private val capType = ClothingType(id = 14, name = "Caps", supertype = ClothingSupertype.HEADWEAR)
-    private val sneakerType = ClothingType(id = 15, name = "Sneakers", supertype = ClothingSupertype.FOOTWEAR)
-    private val types = listOf(teeType, jeansType, capType, sneakerType)
+    private val typeById =
+        mapOf(
+            10L to TestClothingTypes.entry("T-Shirts").copy(id = 10L),
+            12L to TestClothingTypes.entry("Jeans").copy(id = 12L),
+            14L to TestClothingTypes.entry("Caps").copy(id = 14L),
+            15L to TestClothingTypes.entry("Sneakers").copy(id = 15L),
+        )
 
     private fun piece(
         id: Long,
@@ -77,7 +78,7 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
                             onDateSelected = {},
@@ -115,7 +116,7 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
                             onDateSelected = {},
@@ -153,7 +154,7 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
                             onDateSelected = {},

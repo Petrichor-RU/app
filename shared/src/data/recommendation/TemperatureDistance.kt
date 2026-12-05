@@ -2,7 +2,7 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.WarmthVerdict
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import kotlin.math.abs
 
 /** Target temperatures within this margin of a surveyed entry are still trusted. */
@@ -21,7 +21,7 @@ fun priorIdealWarmth(tempC: Double): Double = (3.6 - 0.12 * tempC).coerceIn(1.0,
 /** Training points (temperature, warmth, verdict) from surveyed entries with weather data. */
 internal fun trainingPoints(
     input: RecommendationInput,
-    typeById: Map<Long, ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
 ): List<Triple<Double, Double, WarmthVerdict>> =
     input.entries.mapNotNull { entryWithPieces ->
         val entry = entryWithPieces.entry
@@ -49,7 +49,7 @@ fun entryTemperature(entry: OutfitEntry): Double? =
  */
 fun isOutsideSurveyedRange(input: RecommendationInput): Boolean {
     val tempC = input.tempC
-    val temps = trainingPoints(input, input.clothingTypes.associateBy { it.id }).map { it.first }
+    val temps = trainingPoints(input, input.typeById).map { it.first }
     return tempC != null &&
         temps.isNotEmpty() &&
         (tempC < temps.minOrNull()!! - TEMP_MARGIN_C || tempC > temps.maxOrNull()!! + TEMP_MARGIN_C)

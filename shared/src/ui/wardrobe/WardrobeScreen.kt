@@ -25,6 +25,7 @@ import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.platform.PlatformBrowser
@@ -40,10 +41,11 @@ import nl.petrichor.app.ui.wardrobe.affiliate.mergeSponsoredIntoGrid
  * The main wardrobe screen showing clothing items in an adaptive grid
  */
 @Suppress("TooGenericExceptionCaught") // repository failures are surfaced as snackbars, so any exception is handled
-class WardrobeViewModel : ViewModel() {
-    private val repository = WardrobeRepository()
+class WardrobeViewModel(
+    private val repository: WardrobeRepository,
+) : ViewModel() {
     val allClothing = repository.getAllClothing()
-    val clothingTypes = repository.getClothingTypes()
+    val typeCatalog = repository.getClothingTypeCatalog()
 
     private val _snackbarMessage = mutableStateOf<String?>(null)
     val snackbarMessage: String? get() = _snackbarMessage.value
@@ -136,7 +138,8 @@ class WardrobeViewModel : ViewModel() {
 @Suppress("LongMethod", "CyclomaticComplexMethod") // screen owns all wardrobe state and orchestrates the pieces per project convention
 fun WardrobeScreen(
     weatherState: AppWeatherState = AppWeatherState(),
-    affiliateFeed: AffiliateFeed = AffiliateFeed(),
+    affiliateFeed: AffiliateFeed,
+    wardrobeRepository: WardrobeRepository,
     modifier: Modifier = Modifier,
 ) {
     if (LocalInspectionMode.current) {
@@ -147,14 +150,14 @@ fun WardrobeScreen(
         return
     }
 
-    val viewModel = viewModel { WardrobeViewModel() }
+    val viewModel = viewModel { WardrobeViewModel(wardrobeRepository) }
     // The feed is shared with the app shell, which pre-warms its cache on app load.
     val affiliateViewModel = viewModel { AffiliateViewModel(feed = affiliateFeed) }
     val allClothing by viewModel.allClothing.collectAsStateWithLifecycle(emptyList())
-    val clothingTypes by viewModel.clothingTypes.collectAsStateWithLifecycle(emptyList())
+    val typeCatalog by viewModel.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)
     val sponsoredItems by affiliateViewModel.items.collectAsStateWithLifecycle(emptyList())
 
-    var selectedTypeId by remember { mutableStateOf<Long?>(null) }
+    var selectedType by remember { mutableStateOf<Long?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedClothingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedClothing = allClothing.firstOrNull { it.id == selectedClothingId }
@@ -241,8 +244,7 @@ fun WardrobeScreen(
     // The grid shows the user's items filtered by the selected type, with sponsored cards
     // filtered like the user's own items (via their mapped type) and sprinkled throughout.
     // The merge is remembered so the grid does not reshuffle on unrelated recompositions.
-    val filteredClothing = filterClothingByType(allClothing, selectedTypeId)
-    val selectedType = clothingTypes.firstOrNull { it.id == selectedTypeId }
+    val filteredClothing = filterClothingByType(allClothing, selectedType)
     val filteredSponsored = filterSponsoredByType(sponsoredItems, selectedType)
     val gridEntries =
         remember(filteredClothing, filteredSponsored) {
@@ -273,12 +275,12 @@ fun WardrobeScreen(
 
         WardrobeContent(
             snackbarHostState = snackbarHostState,
-            clothingTypes = clothingTypes,
+            clothingTypes = typeCatalog.types,
             gridEntries = gridEntries,
             emptyMessage = emptyMessage,
             showFab = !showDetailDialog && !showAffiliateDetail,
             onAddClick = { showAddDialog = true },
-            onTypeSelected = { typeId -> selectedTypeId = typeId },
+            onTypeSelected = { type -> selectedType = type },
             onClothingClick = { clothingId ->
                 selectedClothingId = clothingId
                 animateDetail = true
@@ -294,7 +296,7 @@ fun WardrobeScreen(
 
         ClothingDetailOverlay(
             clothing = selectedClothing ?: closingClothing,
-            clothingTypes = clothingTypes,
+            typeById = typeCatalog.byId,
             transition = detailTransition,
             onDismiss = { showDetailDialog = false },
             onEdit = { showEditDialog = true },
@@ -321,7 +323,7 @@ fun WardrobeScreen(
             showAddDialog = showAddDialog,
             showEditDialog = showEditDialog,
             editingClothing = selectedClothing,
-            clothingTypes = clothingTypes,
+            typeCatalog = typeCatalog,
             onDismissAdd = { showAddDialog = false },
             onDismissEdit = { showEditDialog = false },
             onSaveAdd = { clothing ->
@@ -340,7 +342,7 @@ fun WardrobeScreen(
     }
 }
 
-/** Filters the wardrobe by the selected type; `null` means "All Types". */
+/** Filters the wardrobe by the selected type id; `null` means "All Types". */
 private fun filterClothingByType(
     items: List<ClothingPiece>,
     selectedTypeId: Long?,

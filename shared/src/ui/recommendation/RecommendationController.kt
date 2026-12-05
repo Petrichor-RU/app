@@ -31,7 +31,8 @@ import nl.petrichor.app.data.recommendation.WEARING_HOURS
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.tempC
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.data.weather.WeatherSnapshot
 import kotlin.time.Clock
@@ -51,7 +52,7 @@ private val STATE_KEEP_ALIVE = 5.seconds
  */
 internal data class RecommendationSources(
     val allClothing: Flow<List<ClothingPiece>>,
-    val clothingTypes: Flow<List<ClothingType>>,
+    val typeCatalog: Flow<ClothingTypeCatalog>,
     val entries: Flow<List<OutfitEntryWithPieces>>,
     val surveyedCount: Flow<Int>,
     val modelState: Flow<ModelState?>,
@@ -66,7 +67,7 @@ internal data class RecommendationSources(
             val outfits = OutfitLogRepository()
             return RecommendationSources(
                 allClothing = wardrobe.getAllClothing(),
-                clothingTypes = wardrobe.getClothingTypes(),
+                typeCatalog = wardrobe.getClothingTypeCatalog(),
                 entries = outfits.entries,
                 surveyedCount = outfits.surveyedCount,
                 modelState = outfits.modelState,
@@ -90,7 +91,7 @@ internal data class RecommendationSources(
 /** Wardrobe and journal data the engine needs, combined once per change. */
 private class EngineData(
     val pieces: List<ClothingPiece>,
-    val types: List<ClothingType>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
     val surveyedCount: Int,
     val modelState: ModelState?,
@@ -101,7 +102,7 @@ internal data class RecommendationState(
     val today: LocalDate,
     val selectedDate: LocalDate,
     val candidates: List<OutfitCandidate>,
-    val clothingTypes: List<ClothingType>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val laundryVersion: Int,
 )
 
@@ -129,11 +130,11 @@ internal class RecommendationController(
     private val engineData: Flow<EngineData> =
         combine(
             sources.allClothing,
-            sources.clothingTypes,
+            sources.typeCatalog,
             sources.entries,
             sources.surveyedCount,
             sources.modelState,
-        ) { pieces, types, entries, surveyed, model -> EngineData(pieces, types, entries, surveyed, model) }
+        ) { pieces, catalog, entries, surveyed, model -> EngineData(pieces, catalog.byId, entries, surveyed, model) }
 
     /** The state for the selected day; collect it with the screen's lifecycle. */
     val state: Flow<RecommendationState> =
@@ -143,7 +144,7 @@ internal class RecommendationController(
                 today = today,
                 selectedDate = date,
                 candidates = recommend(inputFor(data, snapshot, date, today)),
-                clothingTypes = data.types,
+                typeById = data.typeById,
                 laundryVersion = laundry,
             )
         }.flowOn(computeDispatcher)
@@ -189,7 +190,7 @@ internal class RecommendationController(
             tempC = dayWeather.tempC,
             isRainy = dayWeather.isRainy,
             wardrobePieces = data.pieces,
-            clothingTypes = data.types,
+            typeById = data.typeById,
             entries = data.entries,
             surveyedCount = data.surveyedCount,
             modelState = data.modelState,
