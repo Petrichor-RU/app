@@ -192,7 +192,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Leggings",
-                searchTerm = "legging",
+                searchTerm = "leggings",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.55,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -247,7 +247,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Scarves",
-                searchTerm = "scarve",
+                searchTerm = "scarf",
                 supertypeId = supertypeId("ACCESSORIES"),
                 warmth = 0.20,
                 maxOfferTempC = 15.0,
