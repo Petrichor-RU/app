@@ -7,9 +7,10 @@ import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -98,7 +99,7 @@ internal object EvaluationHarness {
             val tempC = entryTemperature(current.entry)!!
             val history = sorted.subList(0, t)
 
-            val (modelRef, trainDuration) = fitPolicyTimed(policy, history, dataset.types, typeById)
+            val (modelRef, trainDuration) = fitPolicyTimed(policy, history, typeById)
             if (history.isNotEmpty()) trainLatenciesMs += durationMs(trainDuration)
 
             val mark = TimeSource.Monotonic.markNow()
@@ -146,7 +147,7 @@ internal object EvaluationHarness {
      */
     fun benchmarkMaxDimensionLatency(seed: Int = 7): LatencyBenchmarkReport {
         val fixture = buildMaxDimensionFixture(seed)
-        val warmupModel = ComfortModel.fit(fixture.entries, fixture.types)
+        val warmupModel = ComfortModel.fit(fixture.entries, fixture.typeById)
         val dimension = warmupModel.dimension
         check(dimension == FeatureExtractor.MAX_TOTAL_FEATURES) {
             "Expected benchmark dimension ${FeatureExtractor.MAX_TOTAL_FEATURES}, got $dimension"
@@ -154,7 +155,7 @@ internal object EvaluationHarness {
 
         // Warm up JIT before timing steady-state p50/p95 latency.
         repeat(5) {
-            val m = ComfortModel.fit(fixture.entries, fixture.types)
+            val m = ComfortModel.fit(fixture.entries, fixture.typeById)
             for (pieces in fixture.candidateOutfits) {
                 ComfortModel.predict(m, 14.0, isRainy = false, pieces = pieces, typeById = fixture.typeById)
             }
@@ -166,7 +167,7 @@ internal object EvaluationHarness {
         repeat(BENCHMARK_RUNS) {
             val totalMark = TimeSource.Monotonic.markNow()
             val trainMark = TimeSource.Monotonic.markNow()
-            val model = ComfortModel.fit(fixture.entries, fixture.types)
+            val model = ComfortModel.fit(fixture.entries, fixture.typeById)
             trainMs += durationMs(trainMark.elapsedNow())
 
             val rankMark = TimeSource.Monotonic.markNow()
@@ -193,9 +194,9 @@ internal object EvaluationHarness {
         val concreteMaterials = Material.entries.filter { it != Material.UNKNOWN }
         val customTypes =
             (1L..FeatureExtractor.MAX_ACTIVE_TYPES.toLong()).map { id ->
-                ClothingType(id = id, name = "BenchType$id", supertype = ClothingSupertype.UPPER_BODY)
+                TestClothingTypes.entry("T-Shirts").copy(id = id, name = "BenchType$id")
             }
-        val lowerType = ClothingType(id = 100L, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
+        val lowerType = TestClothingTypes.entry("Jeans").copy(id = 100L)
         val allTypes = customTypes + lowerType
         val jeans = SurveyHistoryFixtures.piece(100L, lowerType.id, Material.UNKNOWN)
         val upperPieces =
@@ -226,15 +227,14 @@ internal object EvaluationHarness {
     private fun fitPolicyTimed(
         policy: EvaluationPolicy,
         history: List<OutfitEntryWithPieces>,
-        clothingTypes: List<ClothingType>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Pair<Any?, Duration> {
         val mark = TimeSource.Monotonic.markNow()
         val fitted: Any? =
             when {
                 history.isEmpty() -> null
                 policy == EvaluationPolicy.ADDITIVE_LINEAR_V1 -> LegacyAdditiveModel.fit(history, typeById)
-                else -> ComfortModel.fit(history, clothingTypes)
+                else -> ComfortModel.fit(history, typeById)
             }
         return fitted to mark.elapsedNow()
     }
@@ -246,7 +246,7 @@ internal object EvaluationHarness {
         pieces: List<ClothingPiece>,
         tempC: Double,
         isRainy: Boolean,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): StepPrediction =
         when (policy) {
             EvaluationPolicy.ADDITIVE_LINEAR_V1 -> {
@@ -283,10 +283,10 @@ internal object EvaluationHarness {
         policy: EvaluationPolicy,
         history: List<OutfitEntryWithPieces>,
         dataset: SyntheticDataset,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double {
         if (history.isEmpty()) return 0.0
-        val (modelRef, _) = fitPolicyTimed(policy, history, dataset.types, typeById)
+        val (modelRef, _) = fitPolicyTimed(policy, history, typeById)
         val (winterOutfit, summerOutfit) = dataset.coldPairTest
         val winterAt4 = scoreCandidate(policy, modelRef, winterOutfit, 4.0, false, typeById).score
         val summerAt4 = scoreCandidate(policy, modelRef, summerOutfit, 4.0, false, typeById).score
@@ -330,15 +330,15 @@ private data class ObservationError(
 )
 
 private data class MaxDimensionBenchmarkFixture(
-    val types: List<ClothingType>,
-    val typeById: Map<Long, ClothingType>,
+    val types: List<ClothingTypeWithSupertype>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
     val candidateOutfits: List<List<ClothingPiece>>,
 )
 
 internal data class SyntheticDataset(
     val wardrobe: List<ClothingPiece>,
-    val types: List<ClothingType>,
+    val types: List<ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
     val coldPairTest: Pair<List<ClothingPiece>, List<ClothingPiece>>,
 )
@@ -503,7 +503,7 @@ private object LegacyAdditiveModel {
 
     fun fit(
         history: List<OutfitEntryWithPieces>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): DoubleArray? {
         val samples =
             history.mapNotNull { item ->
@@ -537,7 +537,7 @@ private object LegacyAdditiveModel {
         tempC: Double,
         isRainy: Boolean,
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double {
         val features = legacyFeatureVector(tempC, isRainy, pieces, typeById)
         return LinearAlgebra.dot(coefficients, features).coerceIn(1.0, 5.0)
@@ -547,7 +547,7 @@ private object LegacyAdditiveModel {
         tempC: Double,
         isRainy: Boolean,
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): DoubleArray =
         doubleArrayOf(
             1.0,

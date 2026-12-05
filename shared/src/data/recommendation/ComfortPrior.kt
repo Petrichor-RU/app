@@ -74,9 +74,9 @@ internal object DefaultComfortPrior {
     private val defaultRatingWeights: DoubleArray =
         doubleArrayOf(4.20, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.92, -0.42, 0.30)
 
-    // Exact identity: 1.5 * (totalWarmth - W_ideal(T, rain)).
+    // Baseline thermal sensation: 1.5 * (totalWarmth - W_ideal(T, rain)) + 0.15 * headFeet_std.
     private val defaultThermalWeights: DoubleArray =
-        doubleArrayOf(0.0, 0.90, -0.30, 0.75, 0.30, 0.0, 0.0, 0.0, 0.0, 0.0)
+        doubleArrayOf(0.0, 0.90, -0.30, 0.75, 0.30, 0.15, 0.0, 0.0, 0.0, 0.0)
 
     val prior: ComfortPrior
         get() =

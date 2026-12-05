@@ -138,7 +138,7 @@ class RecommendationContentTest {
                 listOf(
                     OutfitCandidate(
                         loggedEntry = null,
-                        pieces = listOf(piece(1, "Raincoat", teeType.id)),
+                        pieces = listOf(piece(1, "Raincoat", 10)),
                         selfiePath = null,
                         generalSuggestion = rainySuggestion,
                     ),
@@ -153,7 +153,7 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
                             onDateSelected = {},

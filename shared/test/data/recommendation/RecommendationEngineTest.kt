@@ -6,6 +6,7 @@ import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,7 +70,7 @@ class RecommendationEngineTest {
         tempC = tempC,
         isRainy = isRainy,
         wardrobePieces = pieces,
-        clothingTypes = types,
+        typeById = typeById,
         entries = entries,
         nowEpochMs = now,
     )

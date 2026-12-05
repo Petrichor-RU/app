@@ -2,7 +2,8 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 
 /**
@@ -22,7 +23,7 @@ internal data class RawOutfitSignals(
 
 /**
  * Active hierarchical feature layout appended after the 10 core features:
- *  - `typeOffset..materialOffset-1`: CBF clothing type indicators (`MAX_ACTIVE_TYPES = 12`).
+ *  - `typeOffset..materialOffset-1`: CBF clothing type indicators (`MAX_ACTIVE_TYPES = 20`).
  *  - `materialOffset..pieceOffset-1`: CBF concrete material indicators (`MAX_ACTIVE_MATERIALS = 7`).
  *  - `pieceOffset..dimension-1`: per-garment residual indicators (`MAX_ACTIVE_PIECES = 24`).
  */
@@ -85,14 +86,14 @@ data class FeatureScaler(
 
 /**
  * Hierarchical feature extraction (`CORE_FEATURE_COUNT = 10` core features + up to
- * `MAX_ACTIVE_TYPES = 12` CBF type indicators + up to `MAX_ACTIVE_MATERIALS = 7` CBF concrete
- * material indicators + up to `MAX_ACTIVE_PIECES = 24` per-garment residuals; `d <= 53`):
+ * `MAX_ACTIVE_TYPES = 20` CBF type indicators + up to `MAX_ACTIVE_MATERIALS = 7` CBF concrete
+ * material indicators + up to `MAX_ACTIVE_PIECES = 24` per-garment residuals; `d <= 61`):
  *  0. `1.0` (lightly regularised personal intercept)
  *  1. `temp_std`
  *  2. `isRainy` (`1.0` / `0.0`)
  *  3. `upper_std`
  *  4. `lower_std`
- *  5. `headFeet_std`
+ *  5. `headFeet_std` (extremities & warm accessories: `HEAD + FEET + warm ACCESSORIES`)
  *  6. `layers_std`
  *  7. `temp_std * total_std`
  *  8. `total_std^2`
@@ -104,7 +105,7 @@ data class FeatureScaler(
 internal object FeatureExtractor {
     const val CORE_FEATURE_COUNT = 10
     const val MIN_CONTENT_OBSERVATIONS = 2
-    const val MAX_ACTIVE_TYPES = 12
+    const val MAX_ACTIVE_TYPES = 20
     const val MAX_ACTIVE_MATERIALS = 7
     const val MIN_PIECE_OBSERVATIONS = 2
     const val MAX_ACTIVE_PIECES = 24
@@ -114,7 +115,7 @@ internal object FeatureExtractor {
         tempC: Double,
         isRainy: Boolean,
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): RawOutfitSignals =
         RawOutfitSignals(
             tempC = tempC,
@@ -123,7 +124,8 @@ internal object FeatureExtractor {
             warmthLower = WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.LOWER),
             warmthHeadAndFeet =
                 WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.HEAD) +
-                    WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET),
+                    WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET) +
+                    WarmthEncoding.accessoryWarmth(pieces, typeById),
             layerCountUpper = WarmthEncoding.layerCount(pieces, typeById, CoverageZone.UPPER).toDouble(),
         )
 
@@ -178,7 +180,7 @@ internal object FeatureExtractor {
         tempC: Double,
         isRainy: Boolean,
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): DoubleArray {
         val raw = extractRaw(tempC, isRainy, pieces, typeById)
         return buildFeatures(raw, model.scaler, pieces, model.featureIndex)
@@ -211,7 +213,7 @@ internal object FeatureExtractor {
     /**
      * Selects up to [MAX_ACTIVE_PIECES] real garment IDs (`piece.id >= 0L`) observed at least
      * [MIN_PIECE_OBSERVATIONS] times across usable training history so dimensionality stays
-     * bounded (`d <= 53`), virtual pieces never leak into training, and rarely worn pieces
+     * bounded (`d <= 61`), virtual pieces never leak into training, and rarely worn pieces
      * retain a `0.0` personal residual.
      */
     fun selectActivePieceIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> =

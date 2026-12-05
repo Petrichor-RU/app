@@ -4,7 +4,8 @@ import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import kotlin.time.Clock
 
 /** One suggested outfit: either a logged journal entry (possibly with replacements) or a constructed combination. */
@@ -28,7 +29,7 @@ data class RecommendationInput(
     val tempC: Double?,
     val isRainy: Boolean,
     val wardrobePieces: List<ClothingPiece>,
-    val clothingTypes: List<ClothingType>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
     val nowEpochMs: Long = Clock.System.now().toEpochMilliseconds(),
 )
@@ -36,7 +37,7 @@ data class RecommendationInput(
 internal data class RecommendationScoringContext(
     val input: RecommendationInput,
     val pool: List<ClothingPiece>,
-    val typeById: Map<Long, ClothingType>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
     val model: FittedComfortModel,
     val idealWarmth: Double,
 )
@@ -96,8 +97,8 @@ object RecommendationEngine {
         input: RecommendationInput,
         prior: ComfortPrior = DefaultComfortPrior.prior,
     ): RecommendationScoringContext {
-        val typeById = input.clothingTypes.associateBy { it.id }
-        val model = ComfortModel.fit(input.entries, input.clothingTypes, prior)
+        val typeById = input.typeById
+        val model = ComfortModel.fit(input.entries, typeById, prior)
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
         val idealWarmth = Scoring.idealWarmth(model, input.tempC, input.isRainy)
         return RecommendationScoringContext(
@@ -116,9 +117,9 @@ object RecommendationEngine {
      */
     fun groupsFor(
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> groupZoneFor(typeById[piece.typeId]?.supertype ?: return@groupBy CoverageZone.ACCESSORIES) }
+        val byZone = pieces.groupBy { piece -> typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
         return groupDisplayOrder.mapNotNull { zone ->
             val zonePieces =

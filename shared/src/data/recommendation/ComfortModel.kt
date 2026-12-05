@@ -3,7 +3,7 @@ package nl.petrichor.app.data.recommendation
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
 import kotlin.math.exp
 
@@ -104,13 +104,12 @@ internal object ComfortModel {
      */
     fun fit(
         entries: List<OutfitEntryWithPieces>,
-        clothingTypes: List<ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         prior: ComfortPrior = DefaultComfortPrior.prior,
     ): FittedComfortModel {
         val usable = entries.filter(::isUsableTrainingEntry)
         if (usable.isEmpty()) return FittedComfortModel.fromPrior(prior)
 
-        val typeById = clothingTypes.associateBy { it.id }
         val featureIndex =
             ActiveFeatureIndex(
                 activeTypeIds = FeatureExtractor.selectActiveTypeIds(usable),
@@ -183,7 +182,7 @@ internal object ComfortModel {
         tempC: Double,
         isRainy: Boolean,
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): ComfortPrediction {
         val features = FeatureExtractor.extractForModel(model, tempC, isRainy, pieces, typeById)
         return predict(model, features)

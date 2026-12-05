@@ -2,9 +2,8 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,7 +35,7 @@ class GarmentResidualsTest {
             entries += SurveyHistoryFixtures.surveyedEntry(50L + idx, idx * 2 + 1, 13.0, listOf(sweater, jeans), 2, WarmthVerdict.TOO_WARM)
         }
 
-        val model = ComfortModel.fit(entries, types)
+        val model = ComfortModel.fit(entries, typeById)
         assertTrue(hoodieType.id in model.activeTypeIds)
         assertTrue(sweaterType.id in model.activeTypeIds)
         assertTrue(Material.COTTON in model.activeMaterials)
@@ -79,7 +78,7 @@ class GarmentResidualsTest {
                 SurveyHistoryFixtures.surveyedEntry(100L + idx, idx * 2 + 1, 10.0, listOf(lightShell, jeans), 2, WarmthVerdict.TOO_COLD)
         }
 
-        val model = ComfortModel.fit(entries, types)
+        val model = ComfortModel.fit(entries, typeById)
         val parkaCol = model.featureIndex.pieceSlotById.getValue(warmParka.id)
         val shellCol = model.featureIndex.pieceSlotById.getValue(lightShell.id)
 
@@ -101,8 +100,8 @@ class GarmentResidualsTest {
 
     @Test
     fun `unseen and once-worn pieces inherit zero piece residual while capping active types materials and pieces`() {
-        val customTypes = (1L..16L).map { id -> ClothingType(id = id, name = "Type$id", supertype = ClothingSupertype.UPPER_BODY) }
-        val lowerType = ClothingType(id = 100L, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
+        val customTypes = (1L..24L).map { id -> TestClothingTypes.entry("T-Shirts").copy(id = id, name = "Type$id") }
+        val lowerType = TestClothingTypes.entry("Jeans").copy(id = 100L)
         val allTypes = customTypes + lowerType
         val allTypeById = allTypes.associateBy { it.id }
 
@@ -132,7 +131,7 @@ class GarmentResidualsTest {
         entries +=
             SurveyHistoryFixtures.surveyedEntry(nextId, nextId.toInt(), 18.0, listOf(onceWornTee, baseJeans), 4, WarmthVerdict.PERFECT)
 
-        val model = ComfortModel.fit(entries, allTypes)
+        val model = ComfortModel.fit(entries, allTypeById)
         assertEquals(FeatureExtractor.MAX_ACTIVE_TYPES, model.activeTypeIds.size)
         assertEquals(FeatureExtractor.MAX_ACTIVE_MATERIALS, model.activeMaterials.size)
         assertFalse(Material.UNKNOWN in model.activeMaterials)
@@ -168,7 +167,7 @@ class GarmentResidualsTest {
         assertEquals(listOf(teeType.id, jeansType.id), FeatureExtractor.selectActiveTypeIds(entries))
         assertEquals(listOf(Material.COTTON), FeatureExtractor.selectActiveMaterials(entries))
 
-        val mixedModel = ComfortModel.fit(entries, types)
+        val mixedModel = ComfortModel.fit(entries, typeById)
         // Virtual-only entries (1, 2) are excluded; mixed entries (3, 4) and real entry (5) train on real pieces only.
         assertEquals(3, mixedModel.observationCount)
         assertTrue(mixedModel.activePieceIds.all { it >= 0L })
@@ -183,7 +182,7 @@ class GarmentResidualsTest {
                 SurveyHistoryFixtures.surveyedEntry(4L, 3, 18.0, listOf(realTee, realJeans), 5, WarmthVerdict.PERFECT),
                 SurveyHistoryFixtures.surveyedEntry(5L, 4, 18.0, listOf(realTee, realJeans), 5, WarmthVerdict.PERFECT),
             )
-        val realOnlyModel = ComfortModel.fit(realOnlyEntries, types)
+        val realOnlyModel = ComfortModel.fit(realOnlyEntries, typeById)
         for (i in mixedModel.ratingWeights.indices) {
             assertEquals(realOnlyModel.ratingWeights[i], mixedModel.ratingWeights[i], 1e-12)
             assertEquals(realOnlyModel.thermalWeights[i], mixedModel.thermalWeights[i], 1e-12)

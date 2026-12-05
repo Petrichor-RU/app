@@ -1,7 +1,7 @@
 package nl.petrichor.app.data.recommendation
 
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 
 internal data class EvaluatedCandidate(
     val candidate: OutfitCandidate,
@@ -92,13 +92,13 @@ internal object SlateSelector {
 
     internal fun coreBodyKey(
         candidate: OutfitCandidate,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<Long>? {
         val coreIds =
             candidate.pieces
                 .asSequence()
                 .filter { piece ->
-                    val zone = groupZoneFor(typeById[piece.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES)
+                    val zone = typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES
                     zone == CoverageZone.UPPER || zone == CoverageZone.LOWER || zone == CoverageZone.FULL_BODY
                 }.map { it.id }
                 .sorted()
@@ -146,7 +146,7 @@ internal object SlateSelector {
     private fun isDistinctCore(
         eval: EvaluatedCandidate,
         usedCores: Set<List<Long>>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Boolean {
         val key = coreBodyKey(eval.candidate, typeById)
         return key == null || key !in usedCores

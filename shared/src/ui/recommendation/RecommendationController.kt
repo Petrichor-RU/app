@@ -58,11 +58,12 @@ internal data class RecommendationSources(
     val markPieceLaundry: suspend (pieceId: Long, days: Int) -> Unit,
 ) {
     companion object {
-        /** Production sources: the repositories plus a minute-by-minute local date. */
-        fun fromRepositories(): RecommendationSources {
-            val wardrobe = WardrobeRepository()
-            val outfits = OutfitLogRepository()
-            return RecommendationSources(
+        /** Production sources: the shared repositories plus a minute-by-minute local date. */
+        fun fromRepositories(
+            wardrobe: WardrobeRepository = WardrobeRepository(),
+            outfits: OutfitLogRepository = OutfitLogRepository(),
+        ): RecommendationSources =
+            RecommendationSources(
                 allClothing = wardrobe.getAllClothing(),
                 typeCatalog = wardrobe.getClothingTypeCatalog(),
                 entries = outfits.entries,
@@ -70,7 +71,6 @@ internal data class RecommendationSources(
                 today = localDateTicker(),
                 markPieceLaundry = wardrobe::markLaundry,
             )
-        }
 
         /** Emits the local date on collection (so also on returning to the app) and on each change. */
         private fun localDateTicker(): Flow<LocalDate> =

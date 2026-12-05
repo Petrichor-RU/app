@@ -54,7 +54,7 @@ class SlateSelectorTest {
                 tempC = tempC,
                 isRainy = false,
                 wardrobePieces = emptyList(),
-                clothingTypes = types,
+                typeById = typeById,
                 entries = entries,
             )
         return RecommendationScoringContext(

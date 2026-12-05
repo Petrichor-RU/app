@@ -16,8 +16,12 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import nl.petrichor.app.data.outfit.FakeOutfitDao
+import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.RecommendationInput
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
+import nl.petrichor.app.data.wardrobe.FakeClothingDao
+import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
@@ -182,7 +186,7 @@ class RecommendationControllerTest {
                     sources =
                         RecommendationSources(
                             allClothing = flowOf(emptyList()),
-                            clothingTypes = flowOf(emptyList()),
+                            typeCatalog = flowOf(ClothingTypeCatalog.EMPTY),
                             entries = flowOf(emptyList()),
                             laundryVersion = flowOf(0),
                             today = todayFlow,
@@ -203,5 +207,27 @@ class RecommendationControllerTest {
 
             assertEquals(true, yielded)
             assertEquals(today, state.selectedDate)
+        }
+
+    @Test
+    fun `fromRepositories observes laundry version bumps from shared wardrobe and outfit repositories`() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val clothingDao = FakeClothingDao()
+            val outfitDao = FakeOutfitDao()
+            val sharedWardrobe = WardrobeRepository(clothingDao, outfitDao, ioDispatcher = dispatcher)
+            val sharedOutfits = OutfitLogRepository(outfitDao, ioDispatcher = dispatcher)
+
+            val sources = RecommendationSources.fromRepositories(wardrobe = sharedWardrobe, outfits = sharedOutfits)
+            assertEquals(0, sources.laundryVersion.first())
+
+            sharedWardrobe.markLaundry(pieceId = 1L, days = 2)
+            assertEquals(1, sources.laundryVersion.first())
+
+            sharedOutfits.markOutfitLaundry(entryId = 5L, days = 1)
+            assertEquals(2, sources.laundryVersion.first())
+
+            sharedWardrobe.clearLaundry(pieceId = 1L)
+            assertEquals(3, sources.laundryVersion.first())
         }
 }

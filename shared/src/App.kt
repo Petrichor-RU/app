@@ -97,13 +97,17 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     }
     val scrimAlpha by animateFloatAsState(selectedTab.scrimAlpha, label = "Tab scene visibility")
 
+    // One shared wardrobe and outfit repository across all tabs so laundry toggles and
+    // built-in type seeding stay consistent between Suggestions, Wardrobe, and Journal.
+    val outfitLogRepository = remember(inspection) { if (inspection) null else OutfitLogRepository() }
+
     // Outfits logged today before the weather loaded (or offline) get today's weather once it arrives.
     // Fresh weather only: an offline cached forecast must not be stamped onto today's outfits.
-    LaunchedEffect(weatherState.freshWeather) {
+    LaunchedEffect(outfitLogRepository, weatherState.freshWeather) {
         val weather = weatherState.freshWeather
-        if (!inspection && weather != null) {
+        if (outfitLogRepository != null && weather != null) {
             val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-            OutfitLogRepository().backfillWeather(today, buildEntryWeatherSnapshot(weather, today, today))
+            outfitLogRepository.backfillWeather(today, buildEntryWeatherSnapshot(weather, today, today))
         }
     }
 
@@ -167,6 +171,7 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
                                     guideViewModel = guideViewModel,
                                     affiliateFeed = affiliateFeed,
                                     wardrobeRepository = wardrobeRepository,
+                                    outfitLogRepository = outfitLogRepository,
                                     pendingJournalAction = pendingJournalAction,
                                     onActionConsumed = { JournalActionBus.consume() },
                                     onRetryWeather = { controller?.retry() },
@@ -185,6 +190,7 @@ private data class TabDependencies(
     val guideViewModel: GuideViewModel?,
     val affiliateFeed: AffiliateFeed,
     val wardrobeRepository: WardrobeRepository,
+    val outfitLogRepository: OutfitLogRepository?,
     val pendingJournalAction: JournalPendingAction?,
     val onActionConsumed: () -> Unit,
     val onRetryWeather: () -> Unit,
@@ -198,7 +204,12 @@ private fun AppTabContent(
 ) {
     when (tab) {
         AppTab.SUGGESTIONS -> {
-            RecommendationScreen(weatherState = dependencies.weatherState, modifier = Modifier.statusBarsPadding())
+            RecommendationScreen(
+                weatherState = dependencies.weatherState,
+                wardrobeRepository = dependencies.wardrobeRepository,
+                outfitLogRepository = dependencies.outfitLogRepository,
+                modifier = Modifier.statusBarsPadding(),
+            )
         }
 
         AppTab.WARDROBE -> {
@@ -212,6 +223,8 @@ private fun AppTabContent(
         AppTab.JOURNAL -> {
             JournalScreen(
                 weather = dependencies.weatherState.freshWeather,
+                wardrobeRepository = dependencies.wardrobeRepository,
+                outfitLogRepository = dependencies.outfitLogRepository,
                 pendingAction = dependencies.pendingJournalAction,
                 onActionConsumed = dependencies.onActionConsumed,
             )

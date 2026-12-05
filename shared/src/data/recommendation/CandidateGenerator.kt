@@ -3,19 +3,20 @@ package nl.petrichor.app.data.recommendation
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.recommendation.WarmthEncoding.warmth
 import nl.petrichor.app.data.recommendation.WarmthEncoding.zoneWarmth
-import nl.petrichor.app.data.recommendation.WarmthEncoding.zonesFor
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import kotlin.math.abs
 
 private const val AFFINITY_TIE_SCALE = 0.08
+private const val RAIN_OUTER_TIE_BONUS = 0.05
 
 /**
  * Candidate construction: logged outfits (with score-driven same-zone laundry replacements)
  * plus warmth-matched, preference-aware per-zone combinations with 3-role upper layering
- * (`BASE`, `MID`, `OUTER`). Split outfits and full-body outfits remain mutually exclusive;
- * logged and constructed candidates keep separate budgets before ranking.
+ * (`BASE`, `MID`, `OUTER`), wet-weather footwear gating, and cold-weather accessory bundles.
+ * Split outfits and full-body outfits remain mutually exclusive; logged and constructed
+ * candidates keep separate budgets before ranking.
  */
 internal object CandidateGenerator {
     private const val LAYERED_MAX_TEMP_C = 14.0
@@ -32,7 +33,6 @@ internal object CandidateGenerator {
     private const val TOP_K_FULL_BODY = 2
     private const val TOP_K_HEAD = 2
     private const val TOP_K_FEET = 1
-    private const val TOP_K_ACCESSORIES = 1
 
     private const val BASE_LAYERED_SHARE = 0.35
     private const val MID_LAYERED_SHARE = 0.45
@@ -51,7 +51,10 @@ internal object CandidateGenerator {
 
     fun generate(
         context: RecommendationScoringContext,
-        augmentPool: (List<ClothingPiece>, Map<Long, ClothingType>) -> Pair<List<ClothingPiece>, Map<Long, ClothingType>> =
+        augmentPool: (
+            List<ClothingPiece>,
+            Map<Long, ClothingTypeWithSupertype>,
+        ) -> Pair<List<ClothingPiece>, Map<Long, ClothingTypeWithSupertype>> =
             { pool, types -> pool to types },
     ): List<OutfitCandidate> {
         val logged = loggedCandidates(context)
@@ -63,7 +66,7 @@ internal object CandidateGenerator {
     private fun buildConstructedCandidates(
         context: RecommendationScoringContext,
         pool: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitCandidate> {
         val tempC = context.input.tempC
         val isRainy = context.input.isRainy
@@ -150,7 +153,11 @@ internal object CandidateGenerator {
         context: RecommendationScoringContext,
         entryWithPieces: OutfitEntryWithPieces,
     ): ClothingPiece? {
-        val zones = zonesFor(context.typeById[piece.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES)
+        val zones =
+            context.typeById[piece.typeId]
+                ?.supertype
+                ?.coveredZones
+                .orEmpty()
         val originalWarmth = warmth(piece, context.typeById[piece.typeId])
         val usedIds = alreadyResolved.mapTo(mutableSetOf()) { it.id }
         val topK =
@@ -160,7 +167,10 @@ internal object CandidateGenerator {
                 context.pool
                     .filter { candidate ->
                         candidate.id !in usedIds &&
-                            zonesFor(context.typeById[candidate.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES) == zones
+                            context.typeById[candidate.typeId]
+                                ?.supertype
+                                ?.coveredZones
+                                .orEmpty() == zones
                     }.sortedBy { candidate ->
                         abs(warmth(candidate, context.typeById[candidate.typeId]) - originalWarmth) -
                             AFFINITY_TIE_SCALE * context.model.pieceAffinity(candidate)
@@ -176,13 +186,13 @@ internal object CandidateGenerator {
     private fun buildLayerOptions(
         context: RecommendationScoringContext,
         pool: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         tempC: Double,
     ): LayerOptions {
         val isRainy = context.input.isRainy
         val ideal = context.idealWarmth
         val model = context.model
-        val byZone = pool.groupBy { groupZoneFor(typeById[it.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES) }
+        val byZone = pool.groupBy { typeById[it.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
         val upperPool = byZone[CoverageZone.UPPER].orEmpty()
         val offerLayered =
             tempC < LAYERED_MAX_TEMP_C ||
@@ -210,10 +220,14 @@ internal object CandidateGenerator {
             }
         val selectedOuters =
             if (offerLayered || (basesPool.isEmpty() && midsPool.isEmpty())) {
-                rankByTarget(outersPool, typeById, upperTarget * OUTER_LAYERED_SHARE, TOP_K_UPPER_OUTER, model)
+                rankByTarget(outersPool, typeById, upperTarget * OUTER_LAYERED_SHARE, TOP_K_UPPER_OUTER, model, preferWetSuitable = isRainy)
             } else {
                 emptyList()
             }
+        val feetTarget = ideal * ZONE_SHARE.getValue(CoverageZone.FEET)
+        val feet = ZoneOptionRules.selectFootwear(byZone[CoverageZone.FEET].orEmpty(), typeById, feetTarget, isRainy, TOP_K_FEET, model)
+        val accessories =
+            ZoneOptionRules.buildAccessoryBundles(byZone[CoverageZone.ACCESSORIES].orEmpty(), typeById, tempC, isRainy, ideal, model)
 
         return LayerOptions(
             upperBases = selectedBases,
@@ -222,8 +236,8 @@ internal object CandidateGenerator {
             lowers = rankZone(byZone, CoverageZone.LOWER, typeById, ideal, TOP_K_LOWER, model),
             fullBodies = rankZone(byZone, CoverageZone.FULL_BODY, typeById, ideal, TOP_K_FULL_BODY, model),
             heads = rankZone(byZone, CoverageZone.HEAD, typeById, ideal, TOP_K_HEAD, model),
-            feet = rankZone(byZone, CoverageZone.FEET, typeById, ideal, TOP_K_FEET, model),
-            accessories = rankByTarget(byZone[CoverageZone.ACCESSORIES].orEmpty(), typeById, 0.0, TOP_K_ACCESSORIES, model),
+            feet = feet,
+            accessoryBundles = accessories,
             offerLayered = offerLayered,
             offerThreeLayer = offerThreeLayer,
         )
@@ -231,7 +245,7 @@ internal object CandidateGenerator {
 
     private fun combinationsOf(
         options: LayerOptions,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         ideal: Double,
         model: FittedComfortModel,
     ): List<List<ClothingPiece>> {
@@ -258,7 +272,7 @@ internal object CandidateGenerator {
 
         val headOptions = listOf(emptyList<ClothingPiece>()) + options.heads.map { listOf(it) }
         val feetOptions = listOf(emptyList<ClothingPiece>()) + options.feet.map { listOf(it) }
-        val accessoryOptions = listOf(emptyList<ClothingPiece>()) + options.accessories.map { listOf(it) }
+        val accessoryOptions = listOf(emptyList<ClothingPiece>()) + options.accessoryBundles
         return bodyOptions.flatMap { body ->
             headOptions.flatMap { head ->
                 feetOptions.flatMap { feet ->
@@ -271,7 +285,7 @@ internal object CandidateGenerator {
     /** Picks the best available partial pieces when no complete core outfit can be constructed. */
     private fun bestPartialPieces(
         options: LayerOptions,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         ideal: Double,
         model: FittedComfortModel,
     ): List<ClothingPiece> {
@@ -287,15 +301,15 @@ internal object CandidateGenerator {
             listOfNotNull(
                 options.lowers.firstOrNull(),
                 options.feet.firstOrNull(),
-                options.accessories.firstOrNull(),
-            )
+            ) +
+            options.accessoryBundles.firstOrNull().orEmpty()
     }
 
     @Suppress("LongParameterList") // internal helper matching rankByTarget arguments
     private fun rankZone(
         byZone: Map<CoverageZone, List<ClothingPiece>>,
         zone: CoverageZone,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         ideal: Double,
         limit: Int,
         model: FittedComfortModel,
@@ -323,15 +337,115 @@ private fun suggestionCandidate(
 
 private fun rankByTarget(
     pieces: List<ClothingPiece>,
-    typeById: Map<Long, ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
     target: Double,
     limit: Int,
     model: FittedComfortModel,
+    preferWetSuitable: Boolean = false,
 ): List<ClothingPiece> =
     pieces
         .sortedBy { piece ->
-            abs(warmth(piece, typeById[piece.typeId]) - target) - AFFINITY_TIE_SCALE * model.pieceAffinity(piece)
+            val type = typeById[piece.typeId]
+            val wetBonus = if (preferWetSuitable && ZoneOptionRules.isWetSuitableType(type)) RAIN_OUTER_TIE_BONUS else 0.0
+            abs(warmth(piece, type) - target) - AFFINITY_TIE_SCALE * model.pieceAffinity(piece) - wetBonus
         }.take(limit)
+
+/**
+ * Weather-aware footwear gating and accessory bundling rules.
+ */
+private object ZoneOptionRules {
+    private const val MAX_ACCESSORIES_PER_OUTFIT = 2
+    private const val MIN_THERMAL_ACCESSORY_TARGET = 0.25
+    private const val THERMAL_ACCESSORY_IDEAL_SHARE = 0.20
+
+    fun isWetSuitableType(type: ClothingTypeWithSupertype?): Boolean = type?.suitableWhenWet == true
+
+    @Suppress("LongParameterList") // internal footwear selector mirroring rankByTarget arguments
+    fun selectFootwear(
+        pieces: List<ClothingPiece>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
+        target: Double,
+        isRainy: Boolean,
+        limit: Int,
+        model: FittedComfortModel,
+    ): List<ClothingPiece> {
+        val (wetOnly, standard) = pieces.partition { isWetSuitableType(typeById[it.typeId]) }
+        return if (!isRainy) {
+            rankByTarget(standard, typeById, target, limit, model)
+        } else {
+            val selectedWet = rankByTarget(wetOnly, typeById, target, limit, model)
+            val selectedStandard = rankByTarget(standard, typeById, target, limit, model)
+            selectedWet + selectedStandard
+        }
+    }
+
+    @Suppress("LongParameterList") // internal accessory selector mirroring buildLayerOptions inputs
+    fun buildAccessoryBundles(
+        pieces: List<ClothingPiece>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
+        tempC: Double,
+        isRainy: Boolean,
+        ideal: Double,
+        model: FittedComfortModel,
+    ): List<List<ClothingPiece>> {
+        val thermalTarget = maxOf(MIN_THERMAL_ACCESSORY_TARGET, ideal * THERMAL_ACCESSORY_IDEAL_SHARE)
+        val topThermal =
+            pieces
+                .filter { piece ->
+                    val type = typeById[piece.typeId]
+                    type != null && WarmthEncoding.typeWarmth(type) > 0.0 && (type.maxOfferTempC == null || tempC < type.maxOfferTempC)
+                }.groupBy { it.typeId }
+                .values
+                .map { sameTypePieces ->
+                    sameTypePieces.minBy { piece ->
+                        abs(warmth(piece, typeById[piece.typeId]) - thermalTarget) -
+                            AFFINITY_TIE_SCALE * model.pieceAffinity(piece)
+                    }
+                }.sortedBy { piece ->
+                    abs(warmth(piece, typeById[piece.typeId]) - thermalTarget) -
+                        AFFINITY_TIE_SCALE * model.pieceAffinity(piece)
+                }.take(MAX_ACCESSORIES_PER_OUTFIT)
+
+        val topNonThermal =
+            pieces
+                .filter { piece ->
+                    val type = typeById[piece.typeId]
+                    type != null &&
+                        WarmthEncoding.typeWarmth(type) == 0.0 &&
+                        isNonThermalEligible(type, tempC, isRainy)
+                }.maxByOrNull { model.pieceAffinity(it) }
+
+        return when {
+            topThermal.size >= 2 -> {
+                listOf(
+                    listOf(topThermal[0], topThermal[1]),
+                    listOf(topThermal[0]),
+                    listOf(topThermal[1]),
+                )
+            }
+
+            topThermal.size == 1 -> {
+                listOfNotNull(
+                    listOf(topThermal[0]),
+                    topNonThermal?.let(::listOf),
+                )
+            }
+
+            else -> {
+                listOfNotNull(topNonThermal?.let(::listOf))
+            }
+        }
+    }
+
+    private fun isNonThermalEligible(
+        type: ClothingTypeWithSupertype,
+        tempC: Double,
+        isRainy: Boolean,
+    ): Boolean {
+        val minTemp = type.minOfferTempC ?: return true
+        return !isRainy && tempC >= minTemp
+    }
+}
 
 private data class LayerOptions(
     val upperBases: List<ClothingPiece>,
@@ -341,7 +455,7 @@ private data class LayerOptions(
     val fullBodies: List<ClothingPiece>,
     val heads: List<ClothingPiece>,
     val feet: List<ClothingPiece>,
-    val accessories: List<ClothingPiece>,
+    val accessoryBundles: List<List<ClothingPiece>>,
     val offerLayered: Boolean,
     val offerThreeLayer: Boolean,
 )
@@ -376,14 +490,14 @@ private fun pairStacks(
 
 private fun isEssentialZone(
     piece: ClothingPiece,
-    typeById: Map<Long, ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
 ): Boolean {
-    val zones = zonesFor(typeById[piece.typeId]?.supertype ?: ClothingSupertype.ACCESSORIES)
+    val zones = typeById[piece.typeId]?.supertype?.coveredZones.orEmpty()
     return CoverageZone.UPPER in zones || CoverageZone.LOWER in zones
 }
 
 /** Total warmth of a piece set (upper + lower zones), used for candidate sorting. */
 internal fun outfitWarmth(
     pieces: List<ClothingPiece>,
-    typeById: Map<Long, ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
 ): Double = zoneWarmth(pieces, typeById, CoverageZone.UPPER) + zoneWarmth(pieces, typeById, CoverageZone.LOWER)

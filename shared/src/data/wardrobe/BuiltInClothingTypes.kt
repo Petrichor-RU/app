@@ -121,7 +121,7 @@ object BuiltInClothingTypes {
                 name = "Shorts",
                 searchTerm = "shorts",
                 supertypeId = supertypeId("LOWER_BODY"),
-                warmth = 0.50,
+                warmth = 0.20,
                 minOfferTempC = 24.0,
                 recommendedCount = 2,
             ),

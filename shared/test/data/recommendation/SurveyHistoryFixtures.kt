@@ -7,27 +7,42 @@ import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 
 /** Shared wardrobe and journal fixtures for recommendation algorithm tests. */
 internal object SurveyHistoryFixtures {
     const val DEFAULT_NOW_EPOCH_MS = 1_800_000_000_000L
     val baseDate = LocalDate(2026, 9, 1)
 
-    val teeType = ClothingType(id = 1L, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    val shirtType = ClothingType(id = 2L, name = "Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    val sweaterType = ClothingType(id = 3L, name = "Sweaters", supertype = ClothingSupertype.UPPER_BODY)
-    val jacketType = ClothingType(id = 4L, name = "Jackets", supertype = ClothingSupertype.UPPER_BODY)
-    val jeansType = ClothingType(id = 5L, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
-    val shortsType = ClothingType(id = 6L, name = "Shorts", supertype = ClothingSupertype.LOWER_BODY)
-    val hoodieType = ClothingType(id = 7L, name = "Hoodies", supertype = ClothingSupertype.UPPER_BODY)
-    val pantsType = ClothingType(id = 8L, name = "Pants", supertype = ClothingSupertype.LOWER_BODY)
-    val dressType = ClothingType(id = 9L, name = "Dresses", supertype = ClothingSupertype.FULL_BODY)
-    val capType = ClothingType(id = 10L, name = "Caps", supertype = ClothingSupertype.HEADWEAR)
-    val sneakerType = ClothingType(id = 11L, name = "Sneakers", supertype = ClothingSupertype.FOOTWEAR)
-    val scarfType = ClothingType(id = 12L, name = "Scarfs", supertype = ClothingSupertype.ACCESSORIES)
+    val teeType = TestClothingTypes.entry("T-Shirts").copy(id = 1L)
+    val shirtType = TestClothingTypes.entry("Shirts").copy(id = 2L)
+    val sweaterType = TestClothingTypes.entry("Sweaters").copy(id = 3L)
+    val jacketType = TestClothingTypes.entry("Jackets").copy(id = 4L)
+    val jeansType = TestClothingTypes.entry("Jeans").copy(id = 5L)
+    val shortsType = TestClothingTypes.entry("Shorts").copy(id = 6L)
+    val hoodieType = TestClothingTypes.entry("Hoodies").copy(id = 7L)
+    val pantsType = TestClothingTypes.entry("Pants").copy(id = 8L)
+    val dressType = TestClothingTypes.entry("Dresses").copy(id = 9L)
+    val capType = TestClothingTypes.entry("Caps").copy(id = 10L)
+    val sneakerType = TestClothingTypes.entry("Sneakers").copy(id = 11L)
+    val scarfType = TestClothingTypes.entry("Scarves").copy(id = 12L)
+    val longsleeveType = TestClothingTypes.entry("Longsleeves").copy(id = 13L)
+    val vestType = TestClothingTypes.entry("Vests").copy(id = 14L)
+    val blazerType = TestClothingTypes.entry("Blazers").copy(id = 15L)
+    val coatType = TestClothingTypes.entry("Coats").copy(id = 16L)
+    val skirtType = TestClothingTypes.entry("Skirts").copy(id = 17L)
+    val leggingsType = TestClothingTypes.entry("Leggings").copy(id = 18L)
+    val joggersType = TestClothingTypes.entry("Joggers").copy(id = 19L)
+    val bootsType = TestClothingTypes.entry("Boots").copy(id = 20L)
+    val rainBootsType = TestClothingTypes.entry("Rain Boots").copy(id = 21L)
+    val beanieType = TestClothingTypes.entry("Beanies").copy(id = 22L)
+    val hatType = TestClothingTypes.entry("Hats").copy(id = 23L)
+    val beltType = TestClothingTypes.entry("Belts").copy(id = 24L)
+    val tieType = TestClothingTypes.entry("Ties").copy(id = 25L)
+    val scarvesType = TestClothingTypes.entry("Scarves").copy(id = 26L)
+    val glovesType = TestClothingTypes.entry("Gloves").copy(id = 27L)
+    val sunglassesType = TestClothingTypes.entry("Sunglasses").copy(id = 28L)
 
     val types = listOf(teeType, shirtType, sweaterType, jacketType, jeansType, shortsType)
 
@@ -45,6 +60,22 @@ internal object SurveyHistoryFixtures {
             capType,
             sneakerType,
             scarfType,
+            longsleeveType,
+            vestType,
+            blazerType,
+            coatType,
+            skirtType,
+            leggingsType,
+            joggersType,
+            bootsType,
+            rainBootsType,
+            beanieType,
+            hatType,
+            beltType,
+            tieType,
+            scarvesType,
+            glovesType,
+            sunglassesType,
         )
 
     @Suppress("LongParameterList") // test fixture builder with named defaults

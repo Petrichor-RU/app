@@ -33,8 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.datetime.LocalDate
+import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.forecastDates
+import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
@@ -49,6 +51,8 @@ import nl.petrichor.app.ui.background.AppWeatherState
 @Composable
 fun RecommendationScreen(
     weatherState: AppWeatherState,
+    wardrobeRepository: WardrobeRepository? = null,
+    outfitLogRepository: OutfitLogRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     if (LocalInspectionMode.current) {
@@ -56,7 +60,16 @@ fun RecommendationScreen(
         return
     }
 
-    val controller = viewModel { RecommendationController() }
+    val controller =
+        viewModel {
+            RecommendationController(
+                sources =
+                    RecommendationSources.fromRepositories(
+                        wardrobe = wardrobeRepository ?: WardrobeRepository(),
+                        outfits = outfitLogRepository ?: OutfitLogRepository(),
+                    ),
+            )
+        }
     val weather = weatherState.weather
     LaunchedEffect(controller, weather) { controller.setWeather(weather) }
     val state by controller.uiState.collectAsStateWithLifecycle()

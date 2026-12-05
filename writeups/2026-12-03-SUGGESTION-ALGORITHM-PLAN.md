@@ -1,8 +1,9 @@
 # Petrichor: Personalised On-the-Fly Suggestion Algorithm Plan
 
 Plan date: 3 December 2026  
+Last updated: 5 December 2026 (added `PET-56-Improve-clothing-categories` rebase & alignment plan)  
 Branch: `PET-49-Suggestion-algo-improvement`  
-Status: **Implemented and verified (including all Section 5 follow-up fixes & hardening)**
+Status: **Sections 1–5 and Section 6 pre-rebase preparation implemented and verified; awaiting `PET-56` rebase for `ClothingTypeWithSupertype` and Room `v5` (`MIGRATION_4_5`)**
 
 ---
 
@@ -15,7 +16,7 @@ Replace the current 3-mode recommendation infrastructure (`FALLBACK` / `HEURISTI
   - **Personal thermal profile:** learns whether the user runs hot or cold, their personal temperature slope, rain sensitivity, and upper/lower body warmth balance.
   - **Content-based filtering (CBF) type & material priors:** jointly learns per-type and per-material rating and warmth adjustments so **newly added, unseen garments** immediately inherit the user's preferences (e.g. preferring cotton hoodies over wool sweaters, or finding wool warmer/itchier than default).
   - **Per-garment actual warmth & preference:** learns piece-specific feeling and thermal corrections on top of type/material priors (e.g. discovering that a particular cotton jacket behaves like a heavy winter parka).
-- **Eliminates ML infrastructure complexity:** no `multik-kotlin` dependency, no `ModelState` database table (removed in Room schema v3 using `fallbackToDestructiveMigration(true)` since the app has not shipped to users yet), no JSON schema versioning, no asynchronous training coordinator, and no stale-model races after edits, deletions, or weather backfills.
+- **Eliminates ML infrastructure complexity:** no `multik-kotlin` dependency, no `ModelState` database table (initially removed in Room schema v3 on `dev`; upgraded to a data-preserving **Room schema v5** via explicit `MIGRATION_4_5` once rebased onto `PET-56`, see Section 6.3), no JSON schema versioning, no asynchronous training coordinator, and no stale-model races after edits, deletions, or weather backfills.
 - **Runs cleanly across all KMP targets** (`jvm`, `android`, `ios`, `wasmJs`) in pure Kotlin in `< 1 ms` per fit.
 
 ---
@@ -35,10 +36,11 @@ On `PET-45-Implement-a-default-dataset`, `tools/default-dataset/fit_population_p
    - Extra personal features — CBF clothing type indicators, CBF material indicators, and per-garment indicators — are appended after index `9` and **zero-padded in `w_prior`**.
    - On Day 0 (0 usable surveys), `FittedComfortModel.fromPrior(prior)` scores every candidate directly from the 10-feature prior. Once `PET-45` merges, swapping `DefaultComfortPrior.prior` for `PopulationPrior.prior` requires changing a single default parameter.
 2. **Default wardrobe compatibility hooks preserved:**
-   - Retain the optional `augmentPool` parameter on `CandidateGenerator.generate(...)` so `DefaultWardrobeCatalogue` can inject virtual pieces (`piece.id < 0L`) when a user's wardrobe is empty or partial.
+   - Retain the optional `augmentPool` parameter on `CandidateGenerator.generate(...)` so `DefaultWardrobeCatalogue` can inject virtual pieces (`piece.id < 0L`) when a user's wardrobe is empty or partial (updated to `Map<Long, ClothingTypeWithSupertype>` on rebase onto `PET-56`).
    - Ignore virtual piece IDs (`piece.id < 0L`) when selecting active personal garments, CBF type/material counts, and training rows.
-3. **Weather alignment note:**
+3. **Weather & category alignment notes (for `PET-45` follow-up):**
    - `PET-45`'s `fit_population_prior.py` currently fits on `temperature_c` (in °C), while runtime scoring prefers `feelsLikeC` (also in °C, folding wind chill and humidity into an effective temperature). Because both share the same °C scale, `PopulationPrior` transfers smoothly on Day 0, and personal logs adapt any residual offset from Survey #1. (If desired later, `fit_population_prior.py` can also use `feels_like_c` where available in the synthetic dataset.)
+   - Once `PET-49` rebases onto `PET-56`, `PET-45` will also port `DefaultWardrobeCatalogue` / `DefaultGarmentTemplates` to `ClothingTypeWithSupertype` and sync `fit_population_prior.py` with `BuiltInClothingTypes` and warm-accessory extremities warmth (see Section 6.5).
 
 ---
 
@@ -285,10 +287,170 @@ The core algorithm and removal of `multik-kotlin` / `ModelState` / `Recommendati
 
 ---
 
-## 6. Verification Plan
+## 6. Rebase & Alignment Plan for `PET-56-Improve-clothing-categories`
 
-1. Run shared JVM unit tests covering `data/recommendation`, `data/outfit`, `data/database`, and `ui/recommendation`.
-2. Run JVM Compose UI tests (`shared/test@jvm/ui/recommendation`).
-3. Run `./tools/lint.sh .` (ktlint + detekt) to verify formatting, KDoc consistency, and complexity rules.
-4. Build targets (`jvm`, `android`, `wasmJs` as available) to verify clean removal of `multik-kotlin` and Room v3 compilation.
-5. Update the plan status header once all Section 5 items pass verification.
+`PET-56-Improve-clothing-categories` introduces a database-first clothing category model, expands the built-in catalogue from 12 to 25 types, enables Room data preservation with explicit migrations (`v2 → v3 → v4`), and adds a shared `WardrobeRepository` in `App.kt`. Assuming any minor pending fixes in `PET-56` are dealt with on that branch, this section specifies how `PET-49-Suggestion-algo-improvement` will rebase cleanly onto `PET-56` and address the three review recommendations (#1, #2, #11) across `PET-49` and `PET-45`.
+
+### 6.1 Architectural Delta (`PET-49` vs `PET-56`)
+
+| Area | Current `PET-49` (based on `dev`) | `PET-56-Improve-clothing-categories` | Target after rebasing `PET-49` onto `PET-56` |
+| --- | --- | --- | --- |
+| Supertypes & zones | `ClothingSupertype` enum; `CoverageZone` in `data/recommendation/WarmthEncoding.kt`; `zonesFor` / `groupZoneFor` | `ClothingSupertype` is a fixed seeded Room `@Entity` (`id` 1..6) with `coveredZones: Set<CoverageZone>` and derived `groupZone`; `CoverageZone` moved to `data/wardrobe/CoverageZone.kt` | Use `nl.petrichor.app.data.wardrobe.CoverageZone` and `type.supertype.coveredZones` / `type.supertype.groupZone` everywhere; remove enum/helper duplicates |
+| Clothing types & warmth | `ClothingType` holds `(id, name, supertype)`; warmth lives in `WarmthEncoding.typeWarmthByName` / `supertypeFallbackWarmth` | `ClothingType` carries `supertypeId`, `searchTerm`, `warmth`, `minOfferTempC`, `maxOfferTempC`, `suitableWhenWet`, `recommendedCount`; joined rows are `ClothingTypeWithSupertype` via `WardrobeRepository.getClothingTypeCatalog()` | Thread `typeById: Map<Long, ClothingTypeWithSupertype>` through engine, model, feature extractor, candidate generator, slate selector, controller, and UI; read `type.warmth` from DB rows |
+| Built-in catalogue | 12 built-in types | 25 built-in types (adds `Longsleeves`, `Vests`, `Blazers`, `Coats`, `Skirts`, `Leggings`, `Joggers`, `Boots`, `Rain Boots`, `Beanies`, `Hats`, `Belts`, `Scarves`, `Gloves`, `Sunglasses`; note spelling `"Scarves"`) | Extend `upperRole` to all 9 `UPPER_BODY` types plus property-based fallback for custom DB types; raise `MAX_ACTIVE_TYPES` from `12` to `20` |
+| Database schema | `v3`, drops `ModelState`, uses `fallbackToDestructiveMigration(true)` | `v4`, keeps `ModelState`, adds `ClothingSupertype` & `search_term` via `MIGRATION_2_3` + `MIGRATION_3_4`, **removes** `fallbackToDestructiveMigration` across all 4 platforms | **`v5`**, drops `ModelState` via explicit data-preserving **`MIGRATION_4_5`** registered in all 4 platform builders (`android`, `ios`, `jvm`, `wasmJs`) + `Migration45Test.kt` |
+| Repository sharing | Each screen instantiates its own `WardrobeRepository()` / `OutfitLogRepository()` | `App.kt` creates one `wardrobeRepository` for `AffiliateFeed` + `WardrobeScreen`, but `RecommendationController` and `JournalViewModel` still create separate instances | Pass `App.kt`'s single `wardrobeRepository` (and one shared `outfitLogRepository`) to `WardrobeScreen`, `RecommendationScreen`, and `JournalScreen` (Recommendation #11) |
+| Detekt rules | `SuspendFunSwallowedCancellation: false` | `SuspendFunSwallowedCancellation: true` | Keep `true`; verify all `PET-49` suspend functions pass `./tools/lint.sh .` |
+
+### 6.2 Addressing `PET-56` Review Recommendations (#1, #2, #11)
+
+#### Recommendation #1: Zero outfit recommendations due to hard temperature cut-offs (`PET-49`)
+- **Problem on `PET-56`:** `PET-56`'s `CandidateGenerator.topKOptions` hard-filters the user's own wardrobe using the affiliate advert bounds (`minOfferTempC` / `maxOfferTempC`), which can empty `UPPER` or `LOWER` and yield **zero** outfits (e.g. `T-Shirts` blocked below 18 °C even as base layers; `Shorts`/`Skirts`/`Leggings`/`Joggers` leaving `LOWER` empty; `Hoodies`/`Sweaters`/`Jackets`/`Vests`/`Blazers` offered up to 18.9 °C yet leaving top-only wardrobes empty at 19 °C+).
+- **Plan for `PET-49`:**
+  1. **Decouple shopping advert bounds from wardrobe outfit filtering:** Do **not** port `PET-56`'s `minOfferTempC` / `maxOfferTempC` hard filter into `PET-49`'s `CandidateGenerator.buildLayerOptions` for core body zones (`UPPER`, `LOWER`, `FULL_BODY`) or footwear/headwear. Leave `minOfferTempC` and `maxOfferTempC` on `ClothingType` for `AffiliateModels.kt` / `ShoppingContext` (plus optional-zone accessory gating under Recommendation #2 below).
+  2. **Preserve `PET-49`'s warmth- and layer-driven selection:**
+     - `T-Shirts`, `Shirts`, and `Longsleeves` (`UpperRole.BASE`) remain available at every temperature (including winter base layers under sweaters/coats and single-piece fallback when the user owns no warm layers).
+     - All `LOWER` types (`Jeans`, `Pants`, `Shorts`, `Skirts`, `Leggings`, `Joggers`) remain eligible at all temperatures and are ranked by `WarmthEncoding` + `ComfortModel.predict`, so users with narrow wardrobes always receive a valid outfit while warmer/cooler bottoms win naturally when available.
+     - `MID` (`Sweaters`, `Hoodies`, `Vests`, `Blazers`) and `OUTER` (`Jackets`, `Coats`) remain governed by `PET-49`'s layering policy (`offerLayered` below `14 °C`, `< 22 °C` when rainy, or `idealWarmth > 1.10`), with the existing fallbacks when `basesPool.isEmpty()` or `basesPool.isEmpty() && midsPool.isEmpty()` so users who only own hoodies/sweaters/jackets still receive outfits at 19 °C+.
+  3. **Warmth calibration note (`Shorts`):** `PET-56` currently seeds `Shorts` with `warmth = 0.50` (nearly equal to `Pants` at `0.55`), whereas `PET-49` and `PET-45` use `0.20`. Confirm whether `PET-56`'s small fixes lower `Shorts.warmth` back to `0.20`; if not, align `Shorts.warmth` consistently across `BuiltInClothingTypes`, `MIGRATION_2_3`, and `PET-45`'s `fit_population_prior.py` so `ComfortModel` clearly distinguishes shorts from trousers on hot vs cool days.
+
+#### Recommendation #2: Warm accessories (`Scarves`, `Gloves`) never recommended & `Rain Boots` on dry days (`PET-49` + `PET-45`)
+- **Problem on `PET-56` (and current `PET-49`):**
+  - `ACCESSORIES` has `coveredZones = emptySet()` and `ZONE_SHARE[ACCESSORIES] = 0.0`, while `CandidateGenerator` ranks accessories by `abs(warmth - 0.0)` with `TOP_K_ACCESSORIES = 1`. Thus zero-warmth `Belts` / `Ties` (`warmth = 0.0`) always beat `Scarves` (`0.20`) and `Gloves` (`0.30`) even at 0 °C, scarves and gloves can never be recommended together, and `FeatureExtractor.extractRaw` ignores accessory warmth completely.
+  - `Rain Boots` (`warmth = 0.90`, `suitableWhenWet = true`) is warmer than regular `Boots` (`0.80`), and `CandidateGenerator` never checks `suitableWhenWet`, so `Rain Boots` can beat regular boots/trainers on cold **dry** days.
+- **Plan for `PET-49`:**
+  1. **Gate wet-only footwear on `input.isRainy` (`CandidateGenerator.kt`):**
+     - Partition `CoverageZone.FEET` pieces by `type.suitableWhenWet`.
+     - When `!isRainy`: exclude wet-only footwear (`type.suitableWhenWet == true`, i.e. `Rain Boots`) from constructed candidates so rain boots are never suggested on dry days (because `FEET` is optional in `combinationsOf`, excluding them never causes an empty recommendation slate even if rain boots are the user's only footwear).
+     - When `isRainy`: prefer `suitableWhenWet` footwear (rank wet-suitable footwear ahead of standard footwear and allow `TOP_K_FEET = 2` on rainy days so both wet-suitable footwear and the best standard footwear can compete under `ComfortModel`), and give a mild tie-break preference to `suitableWhenWet` `OUTER` layers (`Jackets`, `Coats`) during rainy candidate pruning.
+  2. **Cold-weather selection & multi-accessory bundles (`CandidateGenerator.kt` & `WarmthEncoding.kt`):**
+     - Split `CoverageZone.ACCESSORIES` into **thermal accessories** (`type.warmth > 0.0`, e.g. `Scarves`, `Gloves`) and **non-thermal accessories** (`type.warmth == 0.0`, e.g. `Belts`, `Ties`, `Sunglasses`).
+     - **Eligibility:**
+       - Thermal accessories are eligible only when cold enough: `tempC < (type.maxOfferTempC ?: DEFAULT_WARM_ACCESSORY_MAX_TEMP_C)` (using `DEFAULT_WARM_ACCESSORY_MAX_TEMP_C = 15.0`, matching `Scarves` at `< 15.0 °C` and `Gloves` at `< 10.0 °C`).
+       - Warm-weather non-thermal accessories that specify `minOfferTempC` (e.g. `Sunglasses` at `>= 18.0 °C`) are eligible only when `!isRainy && tempC >= type.minOfferTempC`. Unconstrained non-thermal accessories (`Belts`, `Ties`) remain eligible at any temperature.
+     - **Ranking & pairing (up to `MAX_ACCESSORIES_PER_OUTFIT = 2`):**
+       - Group eligible thermal accessories by `typeId` and pick the best piece per type by **higher warmth + `pieceAffinity`** (e.g. ranking against a cold-weather target `maxOf(0.25, ideal * 0.20)` rather than `0.0`), so `Belts`/`Ties` never beat `Scarves`/`Gloves` in cold weather and duplicate scarves/gloves are never stacked.
+       - Take up to 2 distinct thermal accessory types (e.g. best scarf and best gloves) and generate compact accessory bundles: `emptyList()`, each single thermal accessory (`[scarf]`, `[gloves]`), and their pair (`[scarf, gloves]`) when 2 distinct thermal types are eligible — plus at most 1 top non-thermal accessory option (ranked by `pieceAffinity`) when no thermal accessories apply (or as an alternative bundle), keeping total `accessoryOptions.size <= 4` so `combinationsOf` stays well within `MAX_CONSTRUCTED_CANDIDATES = 120`.
+  3. **Warmth contribution in `FeatureExtractor.kt` & `DefaultComfortPrior.kt` (zero schema change for `PET-45`):**
+     - Add a reusable helper `WarmthEncoding.accessoryWarmth(pieces, typeById)` summing `warmth(piece, type)` over pieces with `type.supertype.groupZone == CoverageZone.ACCESSORIES && type.warmth > 0.0`.
+     - Fold `accessoryWarmth` into `RawOutfitSignals.warmthHeadAndFeet` (extremities & accessories warmth: `HEAD + FEET + warm ACCESSORIES`) inside `FeatureExtractor.extractRaw`. This preserves the exact 10-feature `ComfortPrior` / `PET-45` `PopulationPrior` vector layout (`CORE_FEATURE_COUNT = 10`) without changing a single index.
+     - In `DefaultComfortPrior`, give `defaultThermalWeights[5]` (`headFeet_std`) a small positive weight (e.g. `0.15`, matching `PET-45` `PopulationPrior`'s `+0.136551`) so on cold days at Day 0, adding a beanie, boots, scarf, and/or gloves measurably improves `thermalComfort` and `combinedScore` when body warmth alone is slightly under target. Because `Scoring.modelIdealWarmth` holds `warmthHeadAndFeet` at `scaler.warmthHeadAndFeetMean` (`headFeet_std == 0.0`), the ideal-warmth zero-crossing scan stays analytically identical.
+     - Update `PET-45`'s `tools/default-dataset/fit_population_prior.py` later to include warm accessories in `warmth_head_and_feet` when refitting `PopulationPrior` (see Section 6.5).
+
+#### Recommendation #11: Single shared `WardrobeRepository` across all tabs (`PET-49`)
+- **Problem on `PET-56`:** `App.kt` creates `val wardrobeRepository = remember { WardrobeRepository() }` for `AffiliateFeed` and `WardrobeScreen`, but `RecommendationScreen` → `RecommendationController` → `RecommendationSources.fromRepositories()` and `JournalScreen` → `JournalViewModel` each instantiate separate `WardrobeRepository()` objects. Because `WardrobeRepository.laundryVersion` (and `OutfitLogRepository.laundryVersion`) are instance-scoped `MutableStateFlow`s, marking or clearing laundry in one tab does not notify the other tabs, and the built-in type seed runs redundantly.
+- **Plan for `PET-49`:**
+  1. Share one `wardrobeRepository` (and one `outfitLogRepository` alongside it, for consistent outfit-level `laundryVersion` updates between Journal and Suggestions) in `App.kt` and include both in `TabDependencies`.
+  2. Update `AppTabContent` to pass `dependencies.wardrobeRepository` (and `dependencies.outfitLogRepository`) to `RecommendationScreen`, `WardrobeScreen`, and `JournalScreen`.
+  3. Update `RecommendationScreen` to accept `wardrobeRepository: WardrobeRepository` and `outfitLogRepository: OutfitLogRepository` (defaulted for preview/test ergonomics) and construct `viewModel { RecommendationController(RecommendationSources.fromRepositories(wardrobe = wardrobeRepository, outfits = outfitLogRepository)) }`.
+  4. Update `RecommendationSources.fromRepositories(wardrobe: WardrobeRepository = WardrobeRepository(), outfits: OutfitLogRepository = OutfitLogRepository())` so production callers share the shell instances while default invocations still work.
+  5. Update `JournalScreen` to accept `wardrobeRepository: WardrobeRepository` and `outfitLogRepository: OutfitLogRepository` and forward them to `viewModel { JournalViewModel(repository = outfitLogRepository, wardrobeRepository = wardrobeRepository) }`.
+
+### 6.3 Database Migration (`v4 → v5`, Data-Preserving)
+
+Because `PET-56` ships `v3` (`MIGRATION_2_3`) and `v4` (`MIGRATION_3_4`) and removes `fallbackToDestructiveMigration` across all platforms, removing `ModelState` on `PET-49` must preserve user data:
+
+1. **`shared/src/data/database/PetrichorDatabase.kt`:**
+   - Keep `ClothingSupertype::class` in `@Database(entities = [...])`, remove `ModelState::class`, and bump **`version = 5`**.
+   - Update KDoc to document version 5 (`MIGRATION_4_5` removes the unused `model_state` table while preserving all wardrobe and journal data).
+2. **`shared/src/data/database/PetrichorMigrations.kt`:**
+   - Add `MIGRATION_4_5` (`Migration(4, 5)`):
+     ```kotlin
+     val MIGRATION_4_5 =
+         object : Migration(4, 5) {
+             override suspend fun migrate(connection: SQLiteConnection) {
+                 connection.execSql("DROP TABLE IF EXISTS `model_state`")
+             }
+         }
+     ```
+3. **Platform database builders (`android`, `ios`, `jvm`, `wasmJs`):**
+   - Update `PetrichorDatabase.android.kt`, `PetrichorDatabase.ios.kt`, `PetrichorDatabase.jvm.kt`, and `PetrichorDatabase.wasmJs.kt` to register `.addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)` — keeping data preservation enabled (never re-add `fallbackToDestructiveMigration`).
+4. **Migration test:**
+   - Add `shared/test@jvm/data/database/Migration45Test.kt` (matching `Migration23Test.kt` and `Migration34Test.kt` conventions) verifying that upgrading a populated `v4` database (with rows in `clothing_supertypes`, `clothing_types`, `clothing`, `outfit_entries`, `outfit_entry_pieces`, and `model_state`) to `v5` drops `model_state` and preserves all wardrobe and journal rows intact.
+
+### 6.4 File-by-File Rebase & Conflict Resolution Map
+
+#### Overlapping files (14 files touched by both `PET-49` and `PET-56`)
+
+| File | Conflict cause | Resolution when rebasing `PET-49` onto `PET-56` |
+| --- | --- | --- |
+| `shared/src/App.kt` | `PET-56` adds `wardrobeRepository` & streaming `affiliateFeed.fetch(...).collect`; `PET-49` removes `ensureModelFresh()` | Keep `PET-56`'s `wardrobeRepository` and streaming pre-warm; drop `ensureModelFresh()`; add shared `outfitLogRepository` and forward both repositories to `RecommendationScreen` and `JournalScreen` (#11) |
+| `shared/src/data/database/PetrichorDatabase.kt` | `PET-56` has `ClothingSupertype` + `ModelState` at `v4`; `PET-49` drops `ModelState` at `v3` | Keep `ClothingSupertype`, remove `ModelState`, bump to `version = 5` with `MIGRATION_4_5` |
+| `shared/src/data/outfit/OutfitLogRepository.kt` | `PET-56` edited `retrain()`; `PET-49` deleted `retrain()` & training coordinator | Take `PET-49`'s version (`retrain()` is gone) |
+| `shared/src/data/recommendation/WarmthEncoding.kt` | `PET-56` switched to DB-driven `ClothingTypeWithSupertype` + `data.wardrobe.CoverageZone`; `PET-49` added `UpperRole` + removed `featureVector` | Keep `PET-56`'s DB-driven `WarmthEncoding` (`type.warmth`, `type.supertype.coveredZones`), drop legacy `featureVector`, add `accessoryWarmth(...)`, and port `upperRole` to `ClothingTypeWithSupertype` (see `upperRole` rule below) |
+| `shared/src/data/recommendation/CandidateGenerator.kt` | `PET-56` switched to `ClothingTypeWithSupertype` + added `minOfferTempC`/`maxOfferTempC` filter; `PET-49` rewrote candidate generation | Keep `PET-49`'s architecture ported to `Map<Long, ClothingTypeWithSupertype>`; do **not** adopt `PET-56`'s hard temperature filter (#1); add wet-only footwear gating and thermal/paired accessory selection (#2) |
+| `shared/src/data/recommendation/RecommendationEngine.kt` | `PET-56` changed `RecommendationInput` to `typeById: Map<Long, ClothingTypeWithSupertype>`; `PET-49` unified engine | Keep `PET-49`'s unified engine and switch `RecommendationInput`, `RecommendationScoringContext`, and `groupsFor` to `typeById: Map<Long, ClothingTypeWithSupertype>` (`type.supertype.groupZone`) |
+| `shared/src/data/recommendation/Scoring.kt` | `PET-56` changed `typeById` type; `PET-49` unified scoring | Take `PET-49`'s version (`context.typeById` automatically becomes `Map<Long, ClothingTypeWithSupertype>`) |
+| `shared/src/data/recommendation/TemperatureDistance.kt` | `PET-56` updated deleted functions; `PET-49` simplified to `entryTemperature` (feels-like) + `temperaturePenalty` | Take `PET-49`'s version cleanly |
+| `shared/src/ui/recommendation/CandidatePager.kt` | `PET-56` changed `clothingTypes` → `typeById: Map<Long, ClothingTypeWithSupertype>`; `PET-49` updated suggestion wrapping | Combine both: `typeById: Map<Long, ClothingTypeWithSupertype>` plus `PET-49`'s wrapping fix |
+| `shared/src/ui/recommendation/RecommendationController.kt` | `PET-56` switched to `typeCatalog: Flow<ClothingTypeCatalog>` + `typeById`; `PET-49` removed `surveyedCount`/`modelState` + made `recommend` suspending | Combine both (`typeCatalog` + `typeById`, no `surveyedCount`/`modelState`, suspending `recommend`), and parameterise `fromRepositories(wardrobe, outfits)` (#11) |
+| `shared/test/data/recommendation/RecommendationEngineTest.kt` | Both modified engine tests | Keep `PET-49`'s test suite ported to `typeById: Map<Long, ClothingTypeWithSupertype>` + `TestClothingTypes` |
+| `shared/test/data/recommendation/WarmthEncodingTest.kt` | `PET-56` tests DB-driven types; `PET-49` removed `featureVector` test | Keep `PET-56`'s `TestClothingTypes` / `BuiltInClothingTypes` assertions, omit removed `featureVector` test, add `upperRole` (all 9 upper types + custom fallback) and `accessoryWarmth` tests |
+| `shared/test/ui/recommendation/RecommendationControllerTest.kt` | `PET-56` switched to `typeCatalog`; `PET-49` removed `surveyedCount`/`modelState` | Combine both (`typeCatalog`, no `surveyedCount`/`modelState`) |
+| `shared/test@jvm/ui/recommendation/RecommendationContentTest.kt` | `PET-56` switched to `typeById`; `PET-49` added partial-wardrobe test | Combine both (`typeById` backed by `TestClothingTypes` + `PET-49`'s partial-wardrobe test) |
+
+#### Additional files needing adaptation (no git conflict, but required for compilation & recommendations)
+
+- **Upper-body role classification (`WarmthEncoding.kt`):**
+  - Update `upperRole(piece, typeById: Map<Long, ClothingTypeWithSupertype>)` for `PET-56`'s 9 `UPPER_BODY` built-in types **and** future database-inserted types:
+    - `OUTER`: `name in setOf("Jackets", "Coats")` or `type.suitableWhenWet || type.warmth >= 0.95`.
+    - `MID`: `name in setOf("Sweaters", "Hoodies", "Vests", "Blazers")` or `type.warmth >= 0.60`.
+    - `BASE`: `T-Shirts`, `Shirts`, `Longsleeves`, and lighter custom types (`warmth < 0.60`).
+- **Recommendation core (`PET-49`-only files):**
+  - `FeatureExtractor.kt`: switch `typeById` to `Map<Long, ClothingTypeWithSupertype>`; import `nl.petrichor.app.data.wardrobe.CoverageZone`; fold `WarmthEncoding.accessoryWarmth(pieces, typeById)` into `warmthHeadAndFeet` (#2); raise `MAX_ACTIVE_TYPES` from `12` to `20` (`d <= 61`, still `< 1 ms`) to accommodate the 25-type catalogue.
+  - `ComfortPrior.kt`: set `defaultThermalWeights[5]` (`headFeet_std`) to `0.15` (#2) and check KDoc warmth-range note against final `Shorts.warmth`.
+  - `ComfortModel.kt`: change `fit(entries, typeById: Map<Long, ClothingTypeWithSupertype>, prior)` and `predict(..., typeById: Map<Long, ClothingTypeWithSupertype>)`.
+  - `SlateSelector.kt`: switch `typeById` to `Map<Long, ClothingTypeWithSupertype>`, import `data.wardrobe.CoverageZone`, and use `typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES`.
+- **Database migrations & platform builders:**
+  - `PetrichorMigrations.kt` (add `MIGRATION_4_5`), `PetrichorDatabase.{android,ios,jvm,wasmJs}.kt` (register `MIGRATION_4_5`), and new `shared/test@jvm/data/database/Migration45Test.kt`.
+- **Tab wiring (#11):**
+  - `RecommendationScreen.kt`, `JournalScreen.kt`, `JournalViewModel.kt` (accept shell-shared `wardrobeRepository` & `outfitLogRepository` from `App.kt`).
+- **Tests (`PET-49`-only test files):**
+  - `SurveyHistoryFixtures.kt`: replace `ClothingType(id, name, supertype)` builders with `ClothingTypeWithSupertype` fixtures built on `PET-56`'s `TestClothingTypes` (updating `"Scarfs"` → `"Scarves"` and exposing `typeById: Map<Long, ClothingTypeWithSupertype>` plus helpers for `Boots`, `Rain Boots`, `Gloves`, `Belts`, `Sunglasses`, `Coats`, `Beanies`, `Skirts`, `Leggings`, `Joggers`, `Vests`, `Blazers`, `Longsleeves`).
+  - Port `CandidateGeneratorTest.kt`, `ComfortModelTest.kt`, `GarmentResidualsTest.kt`, `SlateSelectorTest.kt`, and `EvaluationHarness.kt` to `typeById: Map<Long, ClothingTypeWithSupertype>`.
+
+### 6.5 Recommended Rebase Workflow & Deferred `PET-45` Alignment
+
+#### Rebase sequence for `PET-49-Suggestion-algo-improvement`
+1. Wait for (or assume) `PET-56-Improve-clothing-categories` to settle its remaining small fixes and merge or finalise its base commit.
+2. Rebase `PET-49-Suggestion-algo-improvement` onto `PET-56-Improve-clothing-categories` (squashing/cleaning `PET-49` commits first if desired to avoid replaying conflict resolutions across multiple historical commits — `git diff dev..HEAD` is a clean single logical feature set).
+3. Resolve the 14 overlapping files per Section 6.4, add `MIGRATION_4_5` + platform builder registrations (Section 6.3), port the `PET-49`-only files to `ClothingTypeWithSupertype`, and apply Recommendations #1, #2, and #11 (Section 6.2).
+4. Add the new regression tests in Section 6.6 and run the full Section 7 verification plan.
+
+#### What belongs later in `PET-45-Implement-a-default-dataset` (once rebased on `PET-49` + `PET-56`)
+1. **`DefaultWardrobeCatalogue.kt` & `DefaultGarmentTemplates.kt`:**
+   - Port `effectiveTypeMap`, `fallbackTypeById`, and `augmentConstructedPool` from `ClothingType` / `ClothingSupertype` enum to `ClothingTypeWithSupertype` backed by `BuiltInClothingTypes.supertypes` / `BuiltInClothingTypes.types` (matching `CandidateGenerator.generate`'s updated `augmentPool` hook).
+   - Ensure `isWeatherEligibleSample` only filters virtual default pieces (never real wardrobe pieces) and always leaves at least one eligible virtual base/lower piece so empty wardrobes never yield zero candidates (#1).
+   - Optionally add default virtual templates for cold/rainy staples introduced by `PET-56` (e.g. `Beanies`, `Boots`, `Coats`) if artwork is provided.
+2. **`tools/default-dataset/fit_population_prior.py` & `PopulationPrior.kt`:**
+   - Sync `TYPE_WARMTH_BY_NAME` in `fit_population_prior.py` with `BuiltInClothingTypes.types` (adding all 13 new `PET-56` built-in types and reconciling `Shorts.warmth` between `0.20` and `0.50`).
+   - Update `fit_population_prior.py`'s `warmth_head_and_feet` calculation to include warm accessories (`Scarves`, `Gloves`), matching `FeatureExtractor.extractRaw` (#2).
+   - Re-run `fit_population_prior.py` and update `PopulationPrior.kt` — the 10-feature `ComfortPrior` schema stays unchanged, so it remains a single-line drop-in replacement for `DefaultComfortPrior.prior`.
+3. **UI artwork compatibility:**
+   - Verify `DefaultClothingArtwork`, `DefaultClothingIcons`, and `ClothingCard` remain cleanly aligned with `PET-56`'s `PhotoPlaceholderIcon` and `ProductPlaceholderIcon` changes.
+
+### 6.6 Post-Rebase Tests to Add (Compliant With `AGENTS.md`)
+
+1. **Recommendation #1 regression tests (`CandidateGeneratorTest.kt` & `RecommendationEngineTest.kt`):**
+   - T-shirt-only upper wardrobe at `5 °C` and `12 °C` still produces complete outfits (and T-shirts remain eligible as base layers under sweaters/jackets/coats below `18 °C`).
+   - Leggings-only or joggers-only lower wardrobe at `22 °C`, and shorts-only lower wardrobe at `20 °C`, still produce complete outfits.
+   - Hoodie/sweater/jacket-only upper wardrobe at `21 °C` still produces complete outfits rather than zero candidates.
+2. **Recommendation #2 regression tests (`CandidateGeneratorTest.kt`, `WarmthEncodingTest.kt`, `RecommendationEngineTest.kt`):**
+   - Cold dry day (`2 °C`, `isRainy = false`): `Rain Boots` are excluded while regular `Boots` or `Sneakers` are selected; when `isRainy = true`, `Rain Boots` are eligible and prioritised.
+   - Cold day (`4 °C`): `Scarves` and `Gloves` beat zero-warmth `Belts` / `Ties`, both a scarf and gloves can appear together in the same outfit, and adding them increases `warmthHeadAndFeet` and cold-day `combinedScore`.
+   - Warm day (`26 °C`, dry): `Scarves` and `Gloves` are omitted, while `Sunglasses` remain eligible; on a cold or rainy day, `Sunglasses` are omitted.
+   - `upperRole` classifies all 9 `PET-56` `UPPER_BODY` built-in types (`T-Shirts`, `Shirts`, `Longsleeves` → `BASE`; `Sweaters`, `Hoodies`, `Vests`, `Blazers` → `MID`; `Jackets`, `Coats` → `OUTER`) plus custom DB types via property fallback.
+3. **Recommendation #11 test (`RecommendationControllerTest.kt`):**
+   - Verify `RecommendationSources.fromRepositories(wardrobe = sharedWardrobe, outfits = sharedOutfits)` observes `laundryVersion` increments triggered on the shared repository instance.
+4. **Database migration test (`shared/test@jvm/data/database/Migration45Test.kt`):**
+   - Verify `MIGRATION_4_5` drops `model_state` from a seeded `v4` schema while preserving `clothing_supertypes`, `clothing_types`, `clothing`, `outfit_entries`, and `outfit_entry_pieces`.
+
+---
+
+## 7. Verification Plan
+
+1. Run shared JVM unit tests covering `data/recommendation`, `data/outfit`, `data/wardrobe`, `data/database` (including `Migration23Test`, `Migration34Test`, and `Migration45Test`), and `ui/recommendation`.
+2. Run JVM Compose UI tests (`shared/test@jvm/ui/recommendation`, `shared/test@jvm/ui/wardrobe`, `shared/test@jvm/ui/journal`).
+3. Run `./tools/lint.sh .` (ktlint + detekt, including `PET-56`'s newly enabled `SuspendFunSwallowedCancellation` rule) to verify formatting, KDoc consistency, and complexity rules.
+4. Build targets (`jvm`, `android`, `wasmJs` as available) to verify clean compilation of Room `v5` migrations across all platform builders.
+5. Update the plan status header once the `PET-56` rebase and Section 6 verification pass.

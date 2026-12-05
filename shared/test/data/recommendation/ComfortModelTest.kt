@@ -24,7 +24,7 @@ class ComfortModelTest {
     @Test
     fun `zero observations match ComfortPrior exactly and produce monotonic warming and cooling`() {
         val prior = DefaultComfortPrior.prior
-        val fittedEmpty = ComfortModel.fit(emptyList(), types, prior)
+        val fittedEmpty = ComfortModel.fit(emptyList(), typeById, prior)
         assertEquals(0, fittedEmpty.observationCount)
         assertEquals(FeatureExtractor.CORE_FEATURE_COUNT, fittedEmpty.dimension)
         assertTrue(fittedEmpty.ratingWeights.contentEquals(prior.ratingWeights))
@@ -64,7 +64,7 @@ class ComfortModelTest {
     @Test
     fun `weather reversal favours warm outfit at 4C and light outfit at 26C`() {
         val history = SurveyHistoryFixtures.buildRichHistory(wardrobe)
-        val model = ComfortModel.fit(history, types)
+        val model = ComfortModel.fit(history, typeById)
 
         val winterOutfit = listOf(jacket, sweater, jeans)
         val summerOutfit = listOf(tee, shorts)
@@ -93,8 +93,8 @@ class ComfortModelTest {
         val coldEntry = listOf(SurveyHistoryFixtures.surveyedEntry(1L, 0, 15.0, outfit, score = 2, verdict = WarmthVerdict.TOO_COLD))
         val warmEntry = listOf(SurveyHistoryFixtures.surveyedEntry(2L, 0, 15.0, outfit, score = 2, verdict = WarmthVerdict.TOO_WARM))
 
-        val coldModel = ComfortModel.fit(coldEntry, types)
-        val warmModel = ComfortModel.fit(warmEntry, types)
+        val coldModel = ComfortModel.fit(coldEntry, typeById)
+        val warmModel = ComfortModel.fit(warmEntry, typeById)
 
         val coldSensation = ComfortModel.predict(coldModel, 15.0, isRainy = false, outfit, typeById).thermalSensation
         val warmSensation = ComfortModel.predict(warmModel, 15.0, isRainy = false, outfit, typeById).thermalSensation
@@ -109,9 +109,9 @@ class ComfortModelTest {
         val warmDataset = SyntheticPersonas.generate(PersonaKind.WARM_RUNNING, seed = 17)
         val rainDataset = SyntheticPersonas.generate(PersonaKind.RAIN_AVERSE, seed = 17)
 
-        val coldModel = ComfortModel.fit(coldDataset.entries, coldDataset.types)
-        val warmModel = ComfortModel.fit(warmDataset.entries, warmDataset.types)
-        val rainModel = ComfortModel.fit(rainDataset.entries, rainDataset.types)
+        val coldModel = ComfortModel.fit(coldDataset.entries, coldDataset.types.associateBy { it.id })
+        val warmModel = ComfortModel.fit(warmDataset.entries, warmDataset.types.associateBy { it.id })
+        val rainModel = ComfortModel.fit(rainDataset.entries, rainDataset.types.associateBy { it.id })
 
         val coldIdeal15 = Scoring.modelIdealWarmth(coldModel, 15.0, isRainy = false)
         val warmIdeal15 = Scoring.modelIdealWarmth(warmModel, 15.0, isRainy = false)
@@ -140,7 +140,7 @@ class ComfortModelTest {
 
         scores += ComfortModel.predict(FittedComfortModel.fromPrior(), 12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
         for (n in 1..dataset.entries.size) {
-            val model = ComfortModel.fit(dataset.entries.take(n), dataset.types)
+            val model = ComfortModel.fit(dataset.entries.take(n), dataset.types.associateBy { it.id })
             scores += ComfortModel.predict(model, 12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
         }
 
@@ -192,8 +192,8 @@ class ComfortModelTest {
                 verdict = WarmthVerdict.TOO_COLD,
             )
 
-        val modelA = ComfortModel.fit(listOf(oldLow, newHigh), types)
-        val modelB = ComfortModel.fit(listOf(oldHigh, newLow), types)
+        val modelA = ComfortModel.fit(listOf(oldLow, newHigh), typeById)
+        val modelB = ComfortModel.fit(listOf(oldHigh, newLow), typeById)
 
         for (i in modelA.ratingWeights.indices) {
             assertEquals(modelA.ratingWeights[i], modelB.ratingWeights[i], 1e-10)
@@ -211,7 +211,7 @@ class ComfortModelTest {
             }
 
         for (entries in listOf(single, collinear)) {
-            val model = ComfortModel.fit(entries, types)
+            val model = ComfortModel.fit(entries, typeById)
             for (extremeTemp in listOf(-30.0, 50.0)) {
                 val pred = ComfortModel.predict(model, extremeTemp, isRainy = true, outfit, typeById)
                 assertTrue(pred.predictedRating.isFinite() && pred.predictedRating in 1.0..5.0)
@@ -232,8 +232,8 @@ class ComfortModelTest {
             )
 
         // Day 0: exact prior drop-in.
-        val zeroDefault = ComfortModel.fit(emptyList(), types, DefaultComfortPrior.prior)
-        val zeroCustom = ComfortModel.fit(emptyList(), types, customPrior)
+        val zeroDefault = ComfortModel.fit(emptyList(), typeById, DefaultComfortPrior.prior)
+        val zeroCustom = ComfortModel.fit(emptyList(), typeById, customPrior)
         val zeroDefaultPred = ComfortModel.predict(zeroDefault, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
         val zeroCustomPred = ComfortModel.predict(zeroCustom, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
         assertTrue(zeroDefaultPred.predictedRating > zeroCustomPred.predictedRating)
@@ -244,8 +244,8 @@ class ComfortModelTest {
             listOf(
                 SurveyHistoryFixtures.surveyedEntry(1L, 0, 15.0, listOf(shirt, jeans), score = 4, verdict = WarmthVerdict.PERFECT),
             )
-        val defaultModel = ComfortModel.fit(single, types, DefaultComfortPrior.prior)
-        val customModel = ComfortModel.fit(single, types, customPrior)
+        val defaultModel = ComfortModel.fit(single, typeById, DefaultComfortPrior.prior)
+        val customModel = ComfortModel.fit(single, typeById, customPrior)
         val defaultPred = ComfortModel.predict(defaultModel, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
         val customPred = ComfortModel.predict(customModel, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
         assertTrue(defaultPred.predictedRating > customPred.predictedRating)
@@ -265,9 +265,9 @@ class ComfortModelTest {
         val editedHistory = initial.toMutableList().apply { this[3] = editedEntry }
         val deletedHistory = editedHistory.filterNot { it.entry.id == 10L }
 
-        val initialModel = ComfortModel.fit(initial, types)
-        val editedModel = ComfortModel.fit(editedHistory, types)
-        val deletedModel = ComfortModel.fit(deletedHistory, types)
+        val initialModel = ComfortModel.fit(initial, typeById)
+        val editedModel = ComfortModel.fit(editedHistory, typeById)
+        val deletedModel = ComfortModel.fit(deletedHistory, typeById)
 
         assertEquals(initial.size, initialModel.observationCount)
         assertEquals(editedHistory.size, editedModel.observationCount)
@@ -297,7 +297,7 @@ class ComfortModelTest {
                 SurveyHistoryFixtures.surveyedEntry(2L, 1, 15.0, outfit, score = 1, verdict = null),
             )
         val prior = DefaultComfortPrior.prior
-        val model = ComfortModel.fit(entries, types, prior)
+        val model = ComfortModel.fit(entries, typeById, prior)
 
         assertEquals(2, model.observationCount)
         assertFalse(model.ratingWeights.copyOf(FeatureExtractor.CORE_FEATURE_COUNT).contentEquals(prior.ratingWeights))
@@ -327,9 +327,9 @@ class ComfortModelTest {
             )
         }
 
-        val windChillModel = ComfortModel.fit(pair(1L, tempC = 18.0, feelsLikeC = 4.0), types)
-        val coldAirModel = ComfortModel.fit(pair(3L, tempC = 4.0, feelsLikeC = 4.0), types)
-        val mildAirModel = ComfortModel.fit(pair(5L, tempC = 18.0, feelsLikeC = 18.0), types)
+        val windChillModel = ComfortModel.fit(pair(1L, tempC = 18.0, feelsLikeC = 4.0), typeById)
+        val coldAirModel = ComfortModel.fit(pair(3L, tempC = 4.0, feelsLikeC = 4.0), typeById)
+        val mildAirModel = ComfortModel.fit(pair(5L, tempC = 18.0, feelsLikeC = 18.0), typeById)
 
         for (i in windChillModel.ratingWeights.indices) {
             assertEquals(coldAirModel.ratingWeights[i], windChillModel.ratingWeights[i], 1e-12)
