@@ -39,6 +39,17 @@ class BuiltInClothingTypesTest {
     }
 
     @Test
+    fun `clothing types have non-blank distinct store search terms`() {
+        val terms = BuiltInClothingTypes.types.map { it.searchTerm }
+
+        assertTrue(terms.all { it.isNotBlank() })
+        assertEquals(terms.size, terms.toSet().size)
+        // The term is what the affiliate adapters search the store for, e.g. T-Shirts.
+        assertEquals("t-shirts", BuiltInClothingTypes.types.single { it.name == "T-Shirts" }.searchTerm)
+        assertEquals("rain boots", BuiltInClothingTypes.types.single { it.name == "Rain Boots" }.searchTerm)
+    }
+
+    @Test
     fun `supertype zone mappings are carried by the supertype rows`() {
         fun supertype(name: String) = BuiltInClothingTypes.supertypes.single { it.name == name }
 

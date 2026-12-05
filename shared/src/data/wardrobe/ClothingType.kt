@@ -10,13 +10,15 @@ import androidx.room3.Relation
 /**
  * Room row of the `clothing_types` table — the single app-wide clothing type. The table, its
  * columns and the id-based foreign key from `clothing.typeId` are kept; [name] is what the UI
- * shows and what affiliate adapters turn into a store search term, so a name is effectively
- * persisted API — renaming a row orphans stored references. All per-type data lives on the row
- * itself, so adding a clothing type is a database insert (see BuiltInClothingTypes for the
- * built-in seed) and the Room flows make it directly available across the app:
+ * shows, so a name is effectively persisted API — renaming a row orphans stored references. All
+ * per-type data lives on the row itself, so adding a clothing type is a database insert (see
+ * BuiltInClothingTypes for the built-in seed) and the Room flows make it directly available
+ * across the app:
  *
  * - [supertypeId] links to the fixed built-in [ClothingSupertype] row carrying the coverage
  *   zones (supertypes are seeded, never added at runtime).
+ * - [searchTerm] is the term affiliate adapters search the store for (the display [name] is not
+ *   used for searching anymore).
  * - [warmth] is the type's W_T warmth weight used by the recommendation engine.
  * - [maxOfferTempC] / [minOfferTempC] bound the temperatures at which recommendations offer the
  *   type (outer layers only below, summer layers only above); null means unbounded.
@@ -39,6 +41,7 @@ import androidx.room3.Relation
 data class ClothingType(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
+    @ColumnInfo(name = "search_term") val searchTerm: String,
     @ColumnInfo(name = "supertype_id") val supertypeId: Long,
     val warmth: Double,
     @ColumnInfo(name = "min_offer_temp_c") val minOfferTempC: Double? = null,
@@ -53,6 +56,7 @@ data class ClothingType(
 data class ClothingTypeWithSupertype(
     @ColumnInfo(name = "id") val id: Long,
     val name: String,
+    @ColumnInfo(name = "search_term") val searchTerm: String,
     @ColumnInfo(name = "supertype_id") val supertypeId: Long,
     val warmth: Double,
     @ColumnInfo(name = "min_offer_temp_c") val minOfferTempC: Double? = null,
@@ -70,6 +74,7 @@ data class ClothingTypeWithSupertype(
         ClothingType(
             id = id,
             name = name,
+            searchTerm = searchTerm,
             supertypeId = supertypeId,
             warmth = warmth,
             minOfferTempC = minOfferTempC,

@@ -18,7 +18,8 @@ import nl.petrichor.app.data.wardrobe.ClothingType
  * Room database for the whole app (wardrobe and outfit journal).
  * Uses Room's multiplatform support with SQLite bundled.
  * Version 2 adds the outfit journal entities; version 3 makes clothing types database-first
- * (new clothing_supertypes table, per-type data columns on clothing_types) via MIGRATION_2_3.
+ * (new clothing_supertypes table, per-type data columns on clothing_types) via MIGRATION_2_3;
+ * version 4 adds the per-type store search term (search_term) via MIGRATION_3_4.
  * Data preservation is on: the platform builders no longer use
  * fallbackToDestructiveMigration, so every future schema change needs an explicit migration
  * added to the builder's addMigrations call.
@@ -32,7 +33,7 @@ import nl.petrichor.app.data.wardrobe.ClothingType
         OutfitEntryPiece::class,
         ModelState::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @ConstructedBy(PetrichorDatabaseConstructor::class)

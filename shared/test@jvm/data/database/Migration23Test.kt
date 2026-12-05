@@ -51,12 +51,13 @@ class Migration23Test {
                 raw.execSQL("PRAGMA user_version = 2")
             }
 
-            // Open through Room at v3 with the migration: runs the migration and validates the schema.
+            // Open through Room at v4 with the migration chain: runs both migrations and
+            // validates the final schema.
             val db =
                 Room
                     .databaseBuilder<PetrichorDatabase>(name = file.absolutePath)
                     .setDriver(BundledSQLiteDriver())
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .build()
             val types = db.clothingDao().getTypesWithSupertypes().first()
             assertEquals(12, types.size)
@@ -75,6 +76,11 @@ class Migration23Test {
             assertTrue(ties.supertype.coveredZones.isEmpty())
             // The mapped values mirror the seed rows, including Dresses' zero recommended count.
             assertEquals(0, types.single { it.name == "Dresses" }.recommendedCount)
+            // MIGRATION_3_4 then backfilled the search term from the name (lowercased, trailing
+            // "s" dropped, dashes to spaces), preserving the pre-v4 search behaviour.
+            assertEquals("t shirt", types.single { it.name == "T-Shirts" }.searchTerm)
+            assertEquals("jacket", jackets.searchTerm)
+            assertEquals("tie", types.single { it.name == "Ties" }.searchTerm)
             // The clothing row survived with its typeId intact.
             val pieces = db.clothingDao().getAll().first()
             assertEquals(1, pieces.size)

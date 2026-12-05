@@ -17,7 +17,6 @@ import nl.petrichor.app.data.affiliate.currencySymbol
 import nl.petrichor.app.data.affiliate.extractJsonObject
 import nl.petrichor.app.data.affiliate.getHtml
 import nl.petrichor.app.data.affiliate.scrapeJson
-import nl.petrichor.app.data.affiliate.typeNameToSearchTerm
 import nl.petrichor.app.data.wardrobe.ClothingType
 
 /**
@@ -41,9 +40,10 @@ internal class FlipkartAdapter(
         // Nothing to look up for this type (e.g. its row's recommendedCount is 0): skip the
         // store entirely rather than search for zero items.
         if (maxItems <= 0) return emptyList()
-        // One search per wanted type; the results are tagged with [type] — we assume the store
-        // query for its search term returns only that type. A failing search degrades to empty.
-        val term = typeNameToSearchTerm(type)
+        // One search per wanted type, using the row's own search term; the results are tagged
+        // with [type] — we assume the store query for its search term returns only that type.
+        // A failing search degrades to empty.
+        val term = type.searchTerm
         val items =
             runCatching { fetchTerm(term, type, maxItems) }
                 .onFailure {

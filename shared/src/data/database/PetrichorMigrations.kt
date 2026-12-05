@@ -102,3 +102,32 @@ val MIGRATION_2_3 =
             JOIN `clothing_supertypes` `s` ON `s`.`name` = `t`.`supertype`
             """.trimIndent()
     }
+
+/**
+ * Version 3 → 4: clothing types carry their own store search term.
+ *
+ * Adds the `search_term` column to `clothing_types` — the term affiliate adapters search the
+ * store for, no longer derived from the display name in code — and backfills existing rows with
+ * the same name-derived term the app computed before (lowercased, one trailing "s" dropped,
+ * dashes turned into spaces), so migrated installs keep the exact searches they performed at
+ * version 3. Rows seeded later by BuiltInClothingTypes carry their explicit seed terms.
+ */
+val MIGRATION_3_4 =
+    object : Migration(3, 4) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSql(ADD_SEARCH_TERM)
+            connection.execSql(BACKFILL_SEARCH_TERMS)
+        }
+
+        private val ADD_SEARCH_TERM =
+            "ALTER TABLE `clothing_types` ADD COLUMN `search_term` TEXT NOT NULL DEFAULT ''"
+
+        // The pre-version-4 in-code transformation of the name. SQLite's LIKE is ASCII
+        // case-insensitive, so `LIKE '%s'` matches what lowercase-then-removeSuffix("s") strips.
+        private val BACKFILL_SEARCH_TERMS =
+            """
+            UPDATE `clothing_types`
+            SET `search_term` =
+                lower(replace(CASE WHEN `name` LIKE '%s' THEN substr(`name`, 1, length(`name`) - 1) ELSE `name` END, '-', ' '))
+            """.trimIndent()
+    }

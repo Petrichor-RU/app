@@ -4,7 +4,8 @@ import nl.petrichor.app.data.wardrobe.ClothingType
 
 /**
  * The store adapter. Adapters are thick: each decides its own query strategy for its store and
- * searches it for the wanted [ClothingType] (via the type's search term). The adapter ASSUMES
+ * searches it for the wanted [ClothingType] (via the type's [ClothingType.searchTerm] column).
+ * The adapter ASSUMES
  * the store query returns only that type and tags every returned item with it — no store-text
  * mapping anymore. It returns only https product links already carrying the store's affiliate
  * code (the adapter injects it itself — store-specific tagging is the adapter's job, not the
@@ -63,10 +64,3 @@ internal fun buildAffiliateItem(
             type = type,
         )
     }
-
-/** Store search term for a [ClothingType], derived from its display name. */
-internal fun typeNameToSearchTerm(type: ClothingType): String =
-    type.name
-        .lowercase()
-        .removeSuffix("s")
-        .replace("-", " ")

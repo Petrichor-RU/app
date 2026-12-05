@@ -9,7 +9,8 @@ package nl.petrichor.app.data.wardrobe
  * explicit ids 1..6 so the type rows can reference them up front; the MIGRATION_2_3 inserts the
  * same supertypes in the same order, keeping ids consistent across fresh and migrated installs.
  *
- * Value meanings: [ClothingType.warmth] is the W_T weight of the recommendation engine;
+ * Value meanings: [ClothingType.searchTerm] is the store search term affiliate adapters query
+ * for the type; [ClothingType.warmth] is the W_T weight of the recommendation engine;
  * [ClothingType.minOfferTempC]/[ClothingType.maxOfferTempC] bound the temperatures at which the
  * type is offered (outer layers only below, summer layers only above); suitableWhenWet keeps
  * rain gear recommended in the rain; recommendedCount is the base number of sponsored items to
@@ -64,6 +65,7 @@ object BuiltInClothingTypes {
         listOf(
             ClothingType(
                 name = "T-Shirts",
+                searchTerm = "t-shirt",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.30,
                 minOfferTempC = 18.0,
@@ -71,6 +73,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Hoodies",
+                searchTerm = "hoodie",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.85,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -78,6 +81,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Sweaters",
+                searchTerm = "sweater",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.75,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -85,12 +89,14 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Shirts",
+                searchTerm = "shirt",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.40,
                 recommendedCount = 2,
             ),
             ClothingType(
                 name = "Jackets",
+                searchTerm = "jacket",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 1.00,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -99,18 +105,21 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Jeans",
+                searchTerm = "jeans",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.60,
                 recommendedCount = 2,
             ),
             ClothingType(
                 name = "Pants",
+                searchTerm = "trousers",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.55,
                 recommendedCount = 2,
             ),
             ClothingType(
                 name = "Shorts",
+                searchTerm = "shorts",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.50,
                 minOfferTempC = 24.0,
@@ -118,33 +127,39 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Dresses",
+                searchTerm = "dress",
                 supertypeId = supertypeId("FULL_BODY"),
                 warmth = 0.90,
                 recommendedCount = 0,
             ),
             ClothingType(
                 name = "Sneakers",
+                searchTerm = "sneakers",
                 supertypeId = supertypeId("FOOTWEAR"),
                 warmth = 0.30,
             ),
             ClothingType(
                 name = "Caps",
+                searchTerm = "cap",
                 supertypeId = supertypeId("HEADWEAR"),
                 warmth = 0.30,
             ),
             ClothingType(
                 name = "Ties",
+                searchTerm = "tie",
                 supertypeId = supertypeId("ACCESSORIES"),
                 warmth = 0.0,
             ),
             ClothingType(
                 name = "Longsleeves",
+                searchTerm = "longsleeve",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.55,
                 recommendedCount = 2,
             ),
             ClothingType(
                 name = "Vests",
+                searchTerm = "vest",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.60,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -152,6 +167,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Blazers",
+                searchTerm = "blazer",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 0.65,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -159,6 +175,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Coats",
+                searchTerm = "coat",
                 supertypeId = supertypeId("UPPER_BODY"),
                 warmth = 1.00,
                 maxOfferTempC = COLD_LAYER_MAX_TEMP_C,
@@ -167,6 +184,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Skirts",
+                searchTerm = "skirt",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.45,
                 minOfferTempC = 16.0,
@@ -174,6 +192,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Leggings",
+                searchTerm = "legging",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.55,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -181,6 +200,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Joggers",
+                searchTerm = "joggers",
                 supertypeId = supertypeId("LOWER_BODY"),
                 warmth = 0.70,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -188,6 +208,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Boots",
+                searchTerm = "boots",
                 supertypeId = supertypeId("FOOTWEAR"),
                 warmth = 0.80,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -195,6 +216,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Rain Boots",
+                searchTerm = "rain boots",
                 supertypeId = supertypeId("FOOTWEAR"),
                 warmth = 0.90,
                 maxOfferTempC = OUTER_LAYER_MAX_TEMP_C,
@@ -203,6 +225,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Beanies",
+                searchTerm = "beanie",
                 supertypeId = supertypeId("HEADWEAR"),
                 warmth = 0.70,
                 maxOfferTempC = COLD_LAYER_MAX_TEMP_C,
@@ -210,18 +233,21 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Hats",
+                searchTerm = "hat",
                 supertypeId = supertypeId("HEADWEAR"),
                 warmth = 0.40,
                 recommendedCount = 2,
             ),
             ClothingType(
                 name = "Belts",
+                searchTerm = "belt",
                 supertypeId = supertypeId("ACCESSORIES"),
                 warmth = 0.0,
                 recommendedCount = 1,
             ),
             ClothingType(
                 name = "Scarves",
+                searchTerm = "scarve",
                 supertypeId = supertypeId("ACCESSORIES"),
                 warmth = 0.20,
                 maxOfferTempC = 15.0,
@@ -229,6 +255,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Gloves",
+                searchTerm = "gloves",
                 supertypeId = supertypeId("ACCESSORIES"),
                 warmth = 0.30,
                 maxOfferTempC = 10.0,
@@ -236,6 +263,7 @@ object BuiltInClothingTypes {
             ),
             ClothingType(
                 name = "Sunglasses",
+                searchTerm = "sunglasses",
                 supertypeId = supertypeId("ACCESSORIES"),
                 warmth = 0.0,
                 minOfferTempC = 18.0,

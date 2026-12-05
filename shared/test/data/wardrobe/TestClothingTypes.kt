@@ -12,6 +12,7 @@ object TestClothingTypes {
             ClothingTypeWithSupertype(
                 id = index + 1L,
                 name = type.name,
+                searchTerm = type.searchTerm,
                 supertypeId = type.supertypeId,
                 warmth = type.warmth,
                 minOfferTempC = type.minOfferTempC,

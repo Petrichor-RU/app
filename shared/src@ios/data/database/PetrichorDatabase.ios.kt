@@ -29,7 +29,7 @@ actual object PetrichorDatabaseProvider {
             .setQueryCoroutineContext(Dispatchers.IO)
             // Data preservation is on: no destructive fallback, schema changes need
             // explicit migrations via addMigrations.
-            .addMigrations(MIGRATION_2_3)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 
