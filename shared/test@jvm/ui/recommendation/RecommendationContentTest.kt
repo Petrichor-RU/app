@@ -129,10 +129,11 @@ class RecommendationContentTest {
                 }
             }
 
-            onNodeWithText(virtualTee.name!!).assertIsDisplayed()
-            onNodeWithContentDescription(virtualTee.name!!).assertIsDisplayed()
+            val virtualName = requireNotNull(virtualTee.name)
+            onNodeWithText(virtualName).assertIsDisplayed()
+            onNodeWithContentDescription(virtualName).assertIsDisplayed()
             onNodeWithText(realJeans.name!!).assertIsDisplayed()
-            onAllNodesWithContentDescription("Mark ${virtualTee.name} in laundry", useUnmergedTree = true).assertCountEquals(0)
+            onAllNodesWithContentDescription("Mark $virtualName in laundry", useUnmergedTree = true).assertCountEquals(0)
             onNodeWithContentDescription("Mark ${realJeans.name} in laundry")
                 .assertIsDisplayed()
                 .assertHasClickAction()

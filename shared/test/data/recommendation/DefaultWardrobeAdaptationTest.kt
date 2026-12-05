@@ -222,6 +222,52 @@ class DefaultWardrobeAdaptationTest {
         }
 
     @Test
+    fun `sample shorts are withheld in cold weather and cool rain while staying eligible when warm`() {
+        val coldDry = RecommendationEngine.recommendOutfits(coldStartInput(12.0, isRainy = false))
+        assertTrue(coldDry.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 12C dry")
+        assertTrue("Jeans" in defaultTypeNames(coldDry.first()))
+
+        val coolRainy = RecommendationEngine.recommendOutfits(coldStartInput(15.0, isRainy = true))
+        assertTrue(coolRainy.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 15C rainy")
+
+        val mildRainy = RecommendationEngine.recommendOutfits(coldStartInput(20.0, isRainy = true))
+        assertTrue(mildRainy.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 20C rainy")
+    }
+
+    @Test
+    fun `rainy mild forecast offers a sample jacket when wardrobe has a sweater but no outer layer`() {
+        val wardrobe = listOf(realTee, realSweater, realJeans)
+        val types = listOf(teeType, sweaterType, jeansType, jacketType)
+        val typeMap = types.associateBy { it.id }
+        val rainyInput = coldStartInput(16.0, wardrobe, types, isRainy = true)
+        val context = RecommendationEngine.prepareContext(rainyInput, PopulationPrior.prior)
+        val augmentedPool =
+            DefaultWardrobeCatalogue.augmentConstructedPool(
+                context.pool,
+                context.typeById,
+                16.0,
+                isRainy = true,
+                idealWarmth = context.idealWarmth,
+            )
+        val addedTypes =
+            augmentedPool
+                .filter { it.isDefaultPiece }
+                .map { typeMap[it.typeId]?.name ?: DefaultWardrobeCatalogue.fallbackTypeById.getValue(it.typeId).name }
+                .toSet()
+        assertEquals(setOf("Jackets"), addedTypes)
+
+        val withRealJacket =
+            DefaultWardrobeCatalogue.augmentConstructedPool(
+                context.pool + realJacket,
+                context.typeById,
+                16.0,
+                isRainy = true,
+                idealWarmth = context.idealWarmth,
+            )
+        assertTrue(withRealJacket.none { it.isDefaultPiece })
+    }
+
+    @Test
     fun `all-archived wardrobe falls back to sample outfits without sample headwear once populated`() {
         val archivedCap = piece(9, capType.id, archived = true)
         val archivedOnly = coldStartInput(20.0, listOf(archivedCap), listOf(capType))

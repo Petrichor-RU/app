@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline population prior fitter for Petrichor's schema v3 recommender.
+"""Offline population prior fitter for Petrichor's hierarchical comfort recommender.
 
 Reads the 1,000 synthetic outfit reviews from `merge_kit.zip` and `browser_reviews/jsons/`,
 enforces the strict Day-0 feature boundary (temperature, rain, and WarmthEncoding signals only),
@@ -39,19 +39,38 @@ MATERIAL_WARMTH: dict[str, float] = {
     "LINEN": 0.20,
 }
 
+# Keep in sync with BuiltInClothingTypes.kt and FeatureExtractor.kt.
 TYPE_WARMTH_BY_NAME: dict[str, float] = {
-    "Jackets": 1.00,
+    "T-Shirts": 0.30,
     "Hoodies": 0.85,
     "Sweaters": 0.75,
+    "Shirts": 0.40,
+    "Jackets": 1.00,
     "Jeans": 0.60,
     "Pants": 0.55,
     "Shorts": 0.20,
-    "Shirts": 0.40,
-    "T-Shirts": 0.30,
     "Dresses": 0.90,
     "Sneakers": 0.30,
     "Caps": 0.30,
+    "Ties": 0.0,
+    "Longsleeves": 0.55,
+    "Vests": 0.60,
+    "Blazers": 0.65,
+    "Coats": 1.00,
+    "Skirts": 0.45,
+    "Leggings": 0.55,
+    "Joggers": 0.70,
+    "Boots": 0.80,
+    "Rain Boots": 0.90,
+    "Beanies": 0.70,
+    "Hats": 0.40,
+    "Belts": 0.0,
+    "Scarves": 0.20,
+    "Gloves": 0.30,
+    "Sunglasses": 0.0,
 }
+
+FOOTWEAR_WARMTH_WEIGHT = 0.20
 
 SUPERTYPE_FALLBACK_WARMTH: dict[str, float] = {
     "UPPER_BODY": 0.50,
@@ -270,6 +289,7 @@ def extract_raw_signals(walk: dict) -> RawOutfitSignals:
     warmth_lower = 0.0
     warmth_head = 0.0
     warmth_feet = 0.0
+    warmth_accessories = 0.0
     layer_count_upper = 0
 
     for item in walk["outfit"]:
@@ -289,13 +309,15 @@ def extract_raw_signals(walk: dict) -> RawOutfitSignals:
             warmth_head += piece_w
         if "FEET" in zones:
             warmth_feet += piece_w
+        if supertype == "ACCESSORIES" and type_w > 0.0:
+            warmth_accessories += piece_w
 
     return RawOutfitSignals(
         temp_c=temp_c,
         is_rainy=is_rainy,
         warmth_upper=warmth_upper,
         warmth_lower=warmth_lower,
-        warmth_head_and_feet=warmth_head + warmth_feet,
+        warmth_head_and_feet=warmth_head + FOOTWEAR_WARMTH_WEIGHT * warmth_feet + warmth_accessories,
         layer_count_upper=float(layer_count_upper),
     )
 

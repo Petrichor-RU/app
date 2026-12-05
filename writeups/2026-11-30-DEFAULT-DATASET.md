@@ -1,86 +1,98 @@
-# PET-45 default dataset and first outfit recommendations
+# PET-45: Default Dataset and First Outfit Recommendations
 
-## Decision
+Branch: `PET-45-Implement-a-default-dataset` (rebased onto `PET-49-Suggestion-algo-improvement` at `90be16e` and `PET-56-Improve-clothing-categories`, Room schema `v5`)  
+Last updated: 5 December 2026  
+Status: **Implemented and verified on `PET-45-Implement-a-default-dataset`** (offline re-fit of `PopulationPrior.kt` with updated `fit_population_prior.py` remains the only external-data follow-up)
 
-Keep PET-49’s recommendation algorithm. PET-45 supplies a population estimate of comfort before the wearer gives feedback, and illustrated garments for roles the available wardrobe cannot fill. These solve independent problems. A person with a full wardrobe and zero surveys needs the prior. A person with survey history and a missing jacket may still need a sample jacket.
+---
 
-The project owner confirmed that the population prior should remain the starting point for PET-49’s personal ridge fit after the first usable survey. The wearer’s own ratings and thermal verdicts then adjust that fit. The owner also confirmed that owning a complete outfit should still allow a sample layer when the forecast calls for one.
+## 1. Decision and Architecture
 
-## What the branch comparison establishes
+Keep PET-49’s hierarchical recommendation algorithm intact. PET-45 adds two independent capabilities on top of it:
 
-Reviewed PET-45 at `53b753a` against its ancestor PET-49 at `c4c68cf`. The two additions fit PET-49’s design. Some PET-45 changes also alter which personal outfits can reach the scorer. Those changes need narrowing before accepting the branch.
+1. **A population comfort prior (`PopulationPrior`)** used as the Day-0 starting point for PET-49’s on-the-fly prior-centred ridge fit. A wearer with a full wardrobe and zero surveys benefits immediately, and from the first usable survey their own ratings and thermal verdicts shift that same prior smoothly.
+2. **In-memory virtual sample garments (`DefaultGarmentTemplates` & `DefaultWardrobeCatalogue`)** that fill missing body or weather roles during constructed candidate generation. A wearer with an empty wardrobe gets wearable outfits immediately, while a wearer with survey history and a missing layer (e.g. no jacket in the rain) still gets that missing role backfilled without disturbing their owned outfits.
 
-| Area | PET-49 baseline | PET-45 implementation and assessment |
+Sample garments (`id < 0L`) never enter Room storage, the wardrobe tab, journal outfit logs, logged laundry replacements, Slot 3 novelty bonuses, or personal model training (`FeatureExtractor` and `ComfortModel.fit` filter `piece.id >= 0L`).
+
+---
+
+## 2. What Is Implemented in This Branch
+
+### 2.1 PET-49 Preservation (Confirmed Against `90be16e`)
+
+`PET-49-Suggestion-algo-improvement` (`90be16e`) is a direct ancestor of this branch. None of PET-49’s algorithm or PET-56 rebase changes were lost during rebasing:
+
+- Pure-Kotlin Cholesky prior-centred ridge fit (`LinearAlgebra.kt`, `ComfortModel.kt`) with equal sample weighting and hierarchical features (`FeatureExtractor.kt`: 10 core features + up to 20 CBF types, 7 materials, 24 garment residuals, `FOOTWEAR_WARMTH_WEIGHT = 0.20`, and warm accessories).
+- Feels-like temperature preference (`DayWeather.kt`, `TemperatureDistance.kt`, `EntryWeatherSnapshot.kt`).
+- Modular candidate generation (`CandidateGenerator.kt`, `LoggedCandidateBuilder.kt`, `ConstructedCandidateBuilder.kt`, `ZoneOptionRules.kt`) with 3-role upper layering, weather-bounded footwear (`Rain Boots` rain-gated, `Boots` vs `Sneakers` at `10 °C`), and paired cold-weather thermal accessories (`Scarves`, `Gloves`).
+- Database-first `ClothingTypeWithSupertype`, `MIGRATION_4_5` (`v5`, dropping `model_state` and aligning `Shorts` warmth to `0.20`), and shared `WardrobeRepository` / `OutfitLogRepository` in `App.kt`.
+- Earlier `53b753a` PET-45 restrictions that interfered with personal wardrobes (filtering personal shorts in the cold, suppressing full-body or shorter stacks, forcing footwear when samples were present, the `0.02` virtual penalty, and the fewer-samples tie-breaker) have all been removed.
+
+### 2.2 PET-45 Additions and Integrations
+
+| Component | Files | Behaviour implemented |
 | --- | --- | --- |
-| Comfort | Both recommendation entry points already support an injectable prior. The in-memory ridge fit combines predicted rating with thermal comfort and can rank outfits at zero surveys. | Both production entry points now supply `PopulationPrior.prior`. Its scaler and two ten-element weight vectors fit the existing interface. Keep this integration through personalisation. |
-| Candidate construction | Clean personal garments feed separate logged and constructed paths. Base, mid and outer layers, full-body alternatives and distinct body combinations already exist. | `DefaultWardrobeCatalogue` augments only the constructed pool when temperature is available. That boundary keeps sample garments out of logged outfits and laundry replacements. Keep it. |
-| Ranking | PET-49 estimates ideal warmth, scores the available combinations and selects up to three deterministically. | PET-45 changes the warmth scan, filters shorts in the cold, can require three upper layers and suppress full-body alternatives, and requires available footwear when the augmented pool contains a sample. These decisions can remove outfits before personal preferences are scored. |
-| Presentation | The existing pager renders grouped pieces and weather advice. | PET-45 adds the forecast summary to the first result after selection at zero usable surveys. Sample cards use eight bundled PNGs derived from SVGs, carry a sample badge and omit the laundry action. Reuse this flow. |
+| Population prior | `PopulationPrior.kt`, `tools/default-dataset/fit_population_prior.py` | Supplies a fitted `FeatureScaler` and two 10-element core weight vectors (`ratingWeights`, `thermalWeights`) matching `ComfortPrior`. Both `RecommendationEngine.recommendOutfits` and `recommendOutfitsSuspending` use `PopulationPrior.prior` as default. |
+| Sample garment templates | `DefaultGarmentTemplates.kt`, `shared/composeResources/drawable/default_*.png`, `tools/default-dataset/prepare_default_svgs.py` | Defines 8 in-memory negative-ID templates (`-1L..-8L`: `T-Shirt`, `Shirt`, `Sweater`, `Hoodie`, `Jacket`, `Jeans`, `Shorts`, `Cap`) backed by 8 bundled transparent PNGs. Resolves persisted Room `typeId`s when seeded and falls back to stable negative `ClothingTypeWithSupertype` entries (`-101L..-108L`) built directly from `BuiltInClothingTypes` before seeding completes. |
+| Role-coverage backfill | `DefaultWardrobeCatalogue.kt`, `RecommendationEngine.kt`, `ConstructedCandidateBuilder.kt`, `WarmthEncoding.kt` | Augments only the constructed pool when `tempC != null` via `CandidateGenerator.generate`'s `augmentPool` hook. Shares PET-49’s layering thresholds (`needsMidOrOuterLayer`, `needsHeavyUpperStack`), withholds sample `Shorts` below `14.0 °C` and in cool/mild rain (`< 22.0 °C`), and backfills a sample `Jacket` in rain (`< 22.0 °C`) whenever no real outer layer is available. |
+| Ideal-warmth scan & first-use summary | `Scoring.kt`, `SlateSelector.kt` | `Scoring.modelIdealWarmth` adjusts upper warmth while holding lower warmth at `min(warmthLowerMean, w / 2.0)` and stops at the upward zero-crossing (`prev <= 0 && curr >= 0`, returning `minW` when already warm at `w = minW`), avoiding spurious downward crossings from `PopulationPrior`'s negative `total_std^2` term. `SlateSelector.withPriorSummary` attaches `bandSuggestion` to Slot 1 only when `observationCount == 0 && tempC != null` (after scoring and deduplication). |
+| Sample card UI | `DefaultClothingIcons.kt`, `DefaultClothingArtwork.kt`, `ClothingCard.kt`, `CandidateGroupRow.kt` | Renders `"default:<slug>"` drawables with a compact `"Sample"` badge (`DefaultPieceBadge`) and suppresses the laundry action on virtual pieces (`onLaundryClick = if (piece.isDefaultPiece) null else onMarkLaundry`). Keeps the single app-wide `MaterialSymbolsRenderingScope` in `App.kt`. |
+| Verification suite | `PopulationPriorColdStartTest.kt`, `DefaultWardrobeAdaptationTest.kt`, `EvaluationHarness.kt`, `SyntheticPersonas.kt`, `LegacyAdditiveModel.kt`, `RecommendationContentTest.kt` | Covers cold-start monotonicity, role backfill and retirement, personal-wardrobe preservation, virtual ID exclusion from training and novelty, sync/async parity, first-use summary gating, chronological persona adaptation, and mixed-outfit UI rendering. |
 
-The old plan prescribed a Bayesian trainer, persisted model state, explicit recommendation modes and a new slate selector. PET-49 already supplies the required fitting, scoring and selection behaviour. Its analytical prior also already accounts for temperature and rain, and its warmth encoding includes shorts. The old verification totals refer to revision `7b2df6a` on a different history.
+### 2.3 Role-Coverage Backfill Rules
 
-## Implementation plan
+After filtering out archived garments and garments currently in the laundry (`tempC != null`), constructed candidates follow these rules:
 
-### 1. Keep one population starting point
-
-Use the existing offline fitter to join the 1,000 synthetic walk reviews to their source outfits. Keep matched comparisons together in the seed-42 split. Fit the scaler on training data and select regularisation and the ordinal thermal threshold on validation data. The inputs available to the app on day one are temperature, rain, garment warmth by body zone and upper layer count. Ship the scaler, direct rating weights and thermal weights with the analytical thermal baseline and threshold conversion folded in. Personal identifiers and synthetic observations stay outside the app.
-
-Run both the synchronous and suspending engine paths with this prior. At zero usable surveys, it supplies the whole prediction. After feedback, PET-49 fits deviations about the same prior using its existing eligibility, regularisation and feature selection rules. A usable observation has known pieces, a usable temperature and a feeling score. A thermal verdict contributes to the thermal fit when present. The displayed first-use summary depends on the count of usable observations.
-
-### 2. Fill missing roles using the available wardrobe
-
-Use the forecast and PET-49’s layer eligibility rules to identify missing roles after filtering out archived garments and garments still in the laundry. With a known temperature, apply the following rules to constructed outfits.
-
-| Available garments | Expected behaviour |
+| Clean wardrobe state | Backfill behaviour |
 | --- | --- |
-| None, including an entirely unavailable wardrobe | Offer the eight sample pieces to the generator. Resolve their garment types even before built-in types have loaded. Rank complete outfits for the weather. |
-| One personal top | Keep that top as the base and supply sample bottoms. Retire both sample base tops. |
-| Personal top and trousers | Keep the owned outfit eligible. Offer a sample mid or outer layer where the forecast calls for one. When both layers are appropriate and one is owned, fill the missing role. |
-| A full-body piece | Count it as upper and lower coverage. Keep eligible personal split outfits and weather-appropriate layers available to the scorer. |
-| All weather-relevant roles covered | Generate from personal garments alone. Sample headwear is optional in the empty catalogue and need not be added to a populated wardrobe. |
+| Empty (or all pieces archived / in laundry) | Offers all weather-eligible sample pieces (`Shorts` withheld below `14 °C` and in rain below `22 °C`; `Cap` included as optional headwear). Resolves fallback types even before Room seeds built-in types. |
+| Personal top only | Keeps the owned top as base and supplies sample bottoms (`Jeans`, plus `Shorts` at `>= 14 °C` dry or `>= 22 °C` rainy). Retires sample base tops and sample headwear. |
+| Personal top and trousers | Keeps the owned outfit eligible. Adds sample `UPPER_MID` + `UPPER_OUTER` when layering is needed and neither is owned; adds sample `UPPER_OUTER` in rain (`< 22 °C`) when no outer layer is owned; adds whichever of `UPPER_MID` / `UPPER_OUTER` is missing when a heavy 3-layer stack is needed (`< 8 °C` or `idealWarmth > 1.55`). |
+| Full-body piece (`Dresses`) | Counts as both upper-base and lower coverage. Still backfills weather-appropriate mid/outer layers if missing. |
+| All weather-relevant roles covered | Returns the personal pool unchanged (zero sample pieces injected; identical candidates to unaugmented PET-49). |
+| Missing forecast (`tempC == null`) | Skips sample augmentation entirely and preserves PET-49’s logged-outfit and textual fallback behaviour. |
 
-Use the eight existing negative-ID templates and the existing drawable mapping. Keep their lifetime within recommendations. Wardrobe storage, journal selection, logged laundry replacements and personal garment learning use genuine pieces. With missing temperature, preserve PET-49’s logged-outfit and textual fallback behaviour.
+---
 
-### 3. Preserve PET-49’s choices for the wearer
+## 3. Offer-Temperature Bounds Audit
 
-Restore PET-49’s candidate options before measuring the effect of the fitted prior. Specifically, keep shorter stacks, shorts and eligible full-body outfits available under PET-49’s existing rules. A sample elsewhere in the pool should leave footwear optional. Use the existing warmth scan as the comparison point for the changed lower-body assumption and zero-crossing rule. If a day-one outfit is unsuitable, first establish whether the alternative reached scoring, what score it received and whether it survived the candidate budget. Correct the demonstrated cold-start issue without imposing a new rule on all personal wardrobes.
+`BuiltInClothingTypes.kt` stores `minOfferTempC` and `maxOfferTempC` on the database `clothing_types` rows. Because PET-49 decoupled core outfit construction from affiliate shopping bounds, these columns are **not** all enforced in the same places:
 
-Prefer personal garments through role coverage. Test mixed slates with and without the branch’s 0.02 penalty per sample and its fewer-samples tie-break. A penalty can favour an outfit missing the layer that backfill was meant to supply. Retain a sample preference only where it improves mixed slates and preserves the ordering among personal candidates. Keep the existing selector, logged outfit treatment, diversity and novelty rules.
+| Zone / Consumer | Types with bounds in `BuiltInClothingTypes.kt` | Effect on outfit suggestions (`RecommendationEngine`) | Effect on sponsored shopping (`ShoppingContext`) |
+| --- | --- | --- | --- |
+| `UPPER` | `T-Shirts` (`min 18 °C`), `Hoodies`/`Sweaters`/`Jackets`/`Vests`/`Blazers` (`max 19 °C`), `Coats` (`max 12 °C`) | **Not enforced.** Core upper pieces are never blocked by `minOfferTempC`/`maxOfferTempC`. Layering is controlled by `ConstructedCandidateBuilder` / `DefaultWardrobeCatalogue` (`< 14 °C` dry, `< 22 °C` rainy, or `idealWarmth > 1.10`). | Enforced against `min(currentTemp, 5-day forecast min)`. `T-Shirts` (`min 18 °C`) is strict in temperate climates because overnight lows often sit below `18 °C`. |
+| `LOWER` | `Shorts` (`min 24 °C`), `Skirts` (`min 16 °C`), `Leggings`/`Joggers` (`max 19 °C`) | **Not enforced for personal garments.** Virtual sample `Shorts` are separately withheld below `14 °C` and in rain below `22 °C` in `DefaultWardrobeCatalogue`. | Enforced against the 5-day minimum temperature; `Shorts` (`min 24 °C`) rarely triggers outside tropical nights. |
+| `FULL_BODY` & `HEAD` | `Beanies` (`max 12 °C`); `Dresses`, `Caps`, `Hats` unbounded | **Not enforced.** `ComfortModel` handles warm-day penalties against bare head. | Enforced for `Beanies` (`< 12 °C`). |
+| `FEET` | `Boots` (`max 19 °C`), `Rain Boots` (`max 19 °C`, `suitableWhenWet = true`), `Sneakers` unbounded | **Enforced in `ZoneOptionRules.selectFootwear`.** `Boots` are omitted at `>= 19 °C` dry; `Rain Boots` are excluded when dry and allowed at any temperature when rainy. Never blocks an outfit because footwear is optional. | Enforced (`Rain Boots` offered when wet). |
+| `ACCESSORIES` | `Scarves` (`max 15 °C`), `Gloves` (`max 10 °C`), `Sunglasses` (`min 18 °C`); `Ties`, `Belts` unbounded | **Enforced in `ZoneOptionRules.buildAccessoryBundles`.** Thermal accessories appear below their `maxOfferTempC`; `Sunglasses` require `!isRainy && tempC >= 18.0`. Never blocks an outfit because accessories are optional. | Enforced. |
 
-### 4. Verify the added value against PET-49
+Key takeaways:
+- No `BuiltInClothingTypes` `minOfferTempC` / `maxOfferTempC` bound currently blocks core outfit recommendations.
+- Sample `Shorts` were previously offered in cool/mild rain (`14–21.9 °C`), which produced `Sweater + Jacket + Shorts` in `15 °C` rain; withholding sample `Shorts` when `isRainy && tempC < 22.0` fixes that while preserving 3+ distinct sample outfits across all temperatures (at `14–17.9 °C` dry, only 2 sample bases are eligible because `MID_OR_OUTER_MAX_TEMP_C = 14.0`, so keeping sample `Shorts` available from `14 °C` dry keeps 4 distinct cores available).
+- Note two calibration caveats for future tuning: (1) `PopulationPrior` currently has a slightly negative `lower_std` thermal weight (`-0.106`), so sample `Shorts` still outscore `Jeans` at `14–18 °C` dry until `PopulationPrior.kt` is re-fitted; (2) `MID_OR_OUTER_MAX_TEMP_C = 14.0` (inherited from PET-49) prevents mid/outer layers at `14–17 °C` dry even though `bandSuggestion` mentions a light sweater in `12–18 °C`. Both are left untouched here to preserve PET-49’s exact candidate behaviour.
 
-The existing shared JVM and Android test suites and repository lint passed on `53b753a`. The offline fitter also reproduced the checked-in scaler and both sets of weights to six decimal places. Of 834 independent groups, 584 went to training, 125 to validation and 125 to test, giving 700, 150 and 150 walks respectively.
+---
 
-| Fitter benchmark on 150 test walks | Rating MAE | Ordinal log loss | Brier score | One-layer pairs ranked correctly |
-| --- | ---: | ---: | ---: | ---: |
-| Population prior | 0.8542 | 0.6803 | 0.4218 | 8/10 |
-| Legacy hand-tuned formula | 1.5243 | 2.4533 | 0.9504 | 4/10 |
-| Neutral fallback proxy | 1.0400 | 1.0986 | 0.6667 | 0/10 |
+## 4. Offline Holdout Benchmark and Follow-Up
 
-Log loss and Brier score describe the offline fitter’s ordinal probabilities. The app ranks candidates using a continuous thermal comfort score.
+### 4.1 Held-Out Synthetic Walk Comparison (150 Test Walks, 125 Groups, Seed 42)
 
-#### Direct comparison on the same held-out outfits
+Using the offline fitter’s leak-free `stratified_group_split` (834 independent groups: 584 train / 125 validation / 125 test; 700 / 150 / 150 walks), both priors were evaluated on the exact same 150 held-out outfits at zero personal surveys:
 
-Both priors scored the same 150 synthetic walks in 125 held-out groups from the fitter’s seed-42 split. For each walk, the JVM production scorer received the original temperature, rain flag and garments with their recorded types, supertypes and materials. Each model started with zero personal observations and its own checked-in scaler and weights. PET-49’s analytical prior and the scoring implementation are identical at `c4c68cf` and `53b753a`. This comparison holds the outfit fixed so that candidate generation and slate selection cannot affect the result.
-
-| Zero-survey result | PET-49 analytical prior | Population prior |
+| Zero-survey metric on 150 held-out walks | PET-49 analytical prior | Population prior |
 | --- | ---: | ---: |
 | Mean absolute rating error (1–5 scale, lower is better) | 1.5626 | **0.8542** |
 | Correct thermal verdicts | 104/150 (69.3%) | 106/150 (70.7%) |
 | One-layer pairs ranked correctly | 9/10 | 8/10 |
 | Precipitation pairs ranked correctly | 4/5 | 5/5 |
 
-The population prior reduced mean absolute error by **0.7084 rating points (45.3%)**. A paired bootstrap that resampled whole comparison groups gave a 95% percentile interval of 0.50 to 0.91 points for that reduction (10,000 resamples, seed 42). This supports using the population prior for first-use rating predictions on outfits like these.
+The population prior reduced Day-0 rating MAE by **0.7084 points (45.3%)** (95% paired group-bootstrap CI `0.50..0.91`, 10,000 resamples, seed 42). On the same test split, the fitter’s ordinal probabilities gave log loss `0.6803` and Brier score `0.4218` (vs `2.4533` / `0.9504` for the legacy hand-tuned formula and `1.0986` / `0.6667` for the neutral proxy).
 
-Thermal accuracy improved by two walks overall. Correct verdicts rose from 38 to 40 of 59 comfortable walks and from 39 to 41 of 53 overly warm walks, but fell from 27 to 25 of 38 overly cold walks. The two pair categories moved in opposite directions, leaving both priors at 13/15 overall. These data give no clear winner for ranking outfit alternatives.
+### 4.2 Offline Fitter Sync Follow-Up
 
-To reproduce the comparison, take the test partition from the fitter’s `stratified_group_split` and call `ComfortModel.predict` on each outfit with `FittedComfortModel.fromPrior` for each prior. Compare the predicted rating with the review’s feeling score. Classify thermal sensation below −0.45 as too cold, above +0.45 as too warm, and the inclusive middle band as comfortable. For each matched pair with different observed ratings, count a success when the production combined score orders the walks in the same direction. Across all 150 walks, Python calculations using the fitter’s feature encoding and the checked-in coefficients reproduced the JVM rating, sensation and combined score for both priors to within 10⁻¹².
+`tools/default-dataset/fit_population_prior.py` has been updated to match PET-49 + PET-56’s production feature extraction:
+- All 27 built-in types from `BuiltInClothingTypes.kt` are now listed in `TYPE_WARMTH_BY_NAME`.
+- `extract_raw_signals` now applies `FOOTWEAR_WARMTH_WEIGHT = 0.20` and includes warm `ACCESSORIES` (`Scarves`, `Gloves`) in `warmth_head_and_feet`, matching `FeatureExtractor.extractRaw`.
 
-#### Remaining acceptance checks
-
-1. **Isolate catalogue and ranking changes.** Fix the prior, weather, history and wardrobe. With full role coverage, compare the personal candidate sets and ordered recommendations against PET-49 using that same prior. With missing roles, verify the table above. Exercise both engine entry points, the first-slot summary, missing weather and logged laundry replacements.
-2. **Check weather and diversity.** Use the existing empty, 24-piece and dress-inclusive fixtures at 4, 15 and 28 °C, dry and rainy. Measure first-slot body warmth and inspect the actual layers. Expect lighter winners as conditions warm in these fixtures and distinct body combinations where available. Record a pruning or scoring discrepancy if the cold fixture loses its warm option. Keep the checks specific to wardrobes with meaningful alternatives.
-3. **Check adaptation.** Run the same chronological history through ridge fits explicitly given each prior. The existing evaluation harness uses the analytical default for its personalised ridge policy and ignores history in its fixed population policy. Neither measures the production combination by itself. Score each observation before fitting it. Report sparse- and rich-history rating error and thermal accuracy. Use the existing cold- and warm-sensitive fixtures to check the direction of change after 1, 2, 3, 5 and 10 surveys relative to day zero. Repeated feedback can reasonably select the same garments.
-4. **Verify the user flow.** Exercise a mixed recommendation in the JVM Compose suite. Check the personal garment’s laundry callback, sample artwork and absence of a sample laundry action. Keep the app-level rendering scope in App.kt. Run the shared JVM and Android suites, desktop and Android builds, WebAssembly release build and repository lint on the implementation revision. Record the revision, failures and target coverage alongside the results.
-
-Keep the population prior as the first-use rating baseline. Use the chronological comparison to establish how well PET-49 adapts from that starting point after personal feedback. Accept the catalogue when weather-appropriate gaps are filled and personal roles take over as they become available. Synthetic walks can establish reproducibility and expose ranking regressions. Real wearer feedback is needed to judge comfort outside those scenarios.
+Because the raw `merge_kit.zip` and `browser_reviews/jsons/` files stay outside the repository, `PopulationPrior.kt` still carries the coefficients fitted before `FOOTWEAR_WARMTH_WEIGHT = 0.20` was introduced (`warmthHeadAndFeetMean = 0.253843`, which sits ~`2.1σ` above a runtime sneaker-only outfit). Re-running `python3 tools/default-dataset/fit_population_prior.py --merge-kit <path> --reviews-dir <path>` locally and pasting the updated constants into `PopulationPrior.kt` will align `warmthHeadAndFeetMean` and re-verify the holdout metrics under the v5 feature scale.

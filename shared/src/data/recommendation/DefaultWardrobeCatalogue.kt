@@ -52,7 +52,7 @@ internal object DefaultWardrobeCatalogue {
     ): List<ClothingPiece> =
         if (realPool.isEmpty()) {
             DefaultGarmentTemplates.specs
-                .filter { isWeatherEligibleSample(it, tempC) }
+                .filter { isWeatherEligibleSample(it, tempC, isRainy) }
                 .map { spec -> DefaultGarmentTemplates.instantiate(spec, typeById) }
         } else {
             val coverage = measureCoverage(realPool, typeById)
@@ -62,7 +62,7 @@ internal object DefaultWardrobeCatalogue {
             } else {
                 realPool +
                     DefaultGarmentTemplates.specs
-                        .filter { it.role in neededRoles && isWeatherEligibleSample(it, tempC) }
+                        .filter { it.role in neededRoles && isWeatherEligibleSample(it, tempC, isRainy) }
                         .map { spec -> DefaultGarmentTemplates.instantiate(spec, typeById) }
             }
         }
@@ -84,7 +84,8 @@ internal object DefaultWardrobeCatalogue {
     private fun isWeatherEligibleSample(
         spec: DefaultPieceSpec,
         tempC: Double,
-    ): Boolean = spec.typeName != "Shorts" || tempC >= MID_OR_OUTER_MAX_TEMP_C
+        isRainy: Boolean,
+    ): Boolean = spec.typeName != "Shorts" || (tempC >= MID_OR_OUTER_MAX_TEMP_C && (!isRainy || tempC >= RAINY_OUTER_MAX_TEMP_C))
 
     private fun measureCoverage(
         realPool: List<ClothingPiece>,
@@ -144,6 +145,9 @@ internal object DefaultWardrobeCatalogue {
         }
         if (needsMidOrOuterLayer(tempC, isRainy, idealWarmth) && !coverage.hasRealUpperMid && !coverage.hasRealUpperOuter) {
             roles.add(DefaultGarmentRole.UPPER_MID)
+            roles.add(DefaultGarmentRole.UPPER_OUTER)
+        }
+        if (isRainy && tempC < RAINY_OUTER_MAX_TEMP_C && !coverage.hasRealUpperOuter) {
             roles.add(DefaultGarmentRole.UPPER_OUTER)
         }
         if (needsHeavyUpperStack(tempC, idealWarmth) && coverage.hasRealUpperMid != coverage.hasRealUpperOuter) {
