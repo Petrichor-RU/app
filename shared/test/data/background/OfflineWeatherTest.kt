@@ -62,7 +62,7 @@ class OfflineWeatherTest {
         }
 
     @Test
-    fun `cached weather shows while the fresh load runs, then is replaced`() =
+    fun `cached weather shows while the fresh load runs then is replaced`() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             val controller =

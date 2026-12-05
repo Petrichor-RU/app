@@ -39,7 +39,7 @@ class DayWeatherTest {
     )
 
     @Test
-    fun `a likely snowfall does not count as rain a likely shower under clouds does`() {
+    fun `a likely snowfall does not count as rain but a likely shower under clouds does`() {
         val snow = listOf(slot(tomorrow, 11, -1.0, pop = 0.9, conditionId = 601))
         val showerUnderClouds = listOf(slot(tomorrow, 11, 8.0, pop = 0.7, conditionId = 804))
 
