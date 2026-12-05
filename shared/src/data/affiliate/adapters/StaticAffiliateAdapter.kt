@@ -83,22 +83,3 @@ data class StaticAffiliateEntry(
     val typeName: String,
     val alwaysShow: Boolean = false,
 )
-
-/**
- * The hand-picked recommendations, in display order. Add entries here to pin more products;
- * restrict their visibility per country via the entry's [AffiliateStore.supportedCountries].
- */
-internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
-    listOf(
-        StaticAffiliateEntry(
-            store = AffiliateStore.HM,
-            name = "H&M Jeans",
-            url = "https://sovrn.co/6d09ikj",
-            imageUrl = null,
-            imageBase64 = HM_JEANS_IMAGE_BASE64,
-            price = "€22.50",
-            description = null,
-            typeName = "Jeans",
-            alwaysShow = true,
-        ),
-    )

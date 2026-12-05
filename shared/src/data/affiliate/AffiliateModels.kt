@@ -16,6 +16,11 @@ enum class AffiliateStore(
 ) {
     FLIPKART("Flipkart", setOf("IN")),
     HM("H&M", null),
+
+    // Myntra ships within India only; UNIQLO operates worldwide (the EarnKaro bitli.in links
+    // point at uniqlo.com/nl, but the store itself serves countries on four continents).
+    MYNTRA("Myntra", setOf("IN")),
+    UNIQLO("UNIQLO", null),
     ;
 
     /** True when this store serves [countryCode]; null (unresolved) is served only by worldwide stores. */
