@@ -8,7 +8,7 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
  * The store the affiliate feed uses; revealed on the detail screen, not on the card.
  * [supportedCountries] gates the sponsored items: only users whose resolved country is in the
  * set see this store's recommendations. Null means worldwide — the store serves any resolved
- * country and even an unresolved one; restrict it later by setting a set, e.g. `setOf("NL")`.
+ * country and even an unresolved one.
  */
 enum class AffiliateStore(
     val displayName: String,
@@ -17,10 +17,9 @@ enum class AffiliateStore(
     FLIPKART("Flipkart", setOf("IN")),
     HM("H&M", null),
 
-    // Myntra ships within India only; UNIQLO operates worldwide (the EarnKaro bitli.in links
-    // point at uniqlo.com/nl, but the store itself serves countries on four continents).
-    MYNTRA("Myntra", setOf("IN")),
-    UNIQLO("UNIQLO", null),
+    // The EarnKaro bitli.in links point at uniqlo.com/nl, so UNIQLO is offered in the
+    // Netherlands only.
+    UNIQLO("UNIQLO", setOf("NL")),
     ;
 
     /** True when this store serves [countryCode]; null (unresolved) is served only by worldwide stores. */

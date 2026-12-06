@@ -317,14 +317,14 @@ class StaticAffiliateAdapterTest {
         runTest {
             val adapters = staticAdapters(STATIC_ENTRIES, types = { TestClothingTypes.types })
             val nl = feed(adapters, "NL", maxItems = 50).fetchAll(amsterdam)
-            assertTrue(nl.any { it.store == AffiliateStore.UNIQLO }, "UNIQLO is worldwide")
-            assertTrue(nl.none { it.store == AffiliateStore.MYNTRA }, "Myntra must be gated out for NL")
+            assertTrue(nl.any { it.store == AffiliateStore.UNIQLO }, "UNIQLO serves NL")
+            assertTrue(nl.any { it.store == AffiliateStore.HM }, "H&M is worldwide")
             val india = feed(adapters, "IN", maxItems = 50).fetchAll(amsterdam)
-            assertTrue(india.any { it.store == AffiliateStore.MYNTRA }, "Myntra serves IN")
-            assertTrue(india.any { it.store == AffiliateStore.UNIQLO }, "UNIQLO also serves IN")
+            assertTrue(india.none { it.store == AffiliateStore.UNIQLO }, "UNIQLO is gated to NL only")
+            assertTrue(india.any { it.store == AffiliateStore.HM }, "H&M still serves IN")
             val unresolved = feed(adapters, null, maxItems = 50).fetchAll(amsterdam)
-            assertTrue(unresolved.none { it.store == AffiliateStore.MYNTRA }, "unresolved country: only worldwide stores")
-            assertTrue(unresolved.any { it.store == AffiliateStore.UNIQLO })
+            assertTrue(unresolved.none { it.store == AffiliateStore.UNIQLO }, "unresolved country: only worldwide stores")
+            assertTrue(unresolved.any { it.store == AffiliateStore.HM })
         }
 
     // --- multiple stores in the static list: each store's entries follow that store's countries ---

@@ -6,14 +6,14 @@ import nl.petrichor.app.data.affiliate.AffiliateStore
  * The hand-picked recommendations, in display order. Add entries here to pin more products;
  * restrict their visibility per country via the entry's [AffiliateStore.supportedCountries].
  *
- * The EarnKaro entries below are short links (myntr.it / bitli.in) that already carry the
- * EarnKaro affiliate redirect, so they are used exactly as listed and must never be crawled —
- * each resolves to a product page on its store's site (myntra.com or uniqlo.com/nl). The stores
- * gate the entries by country: [AffiliateStore.MYNTRA] serves India only (Myntra ships within
- * India), [AffiliateStore.UNIQLO] is worldwide. Every entry is gated to its best-fitting
- * clothing-type row ([StaticAffiliateEntry.typeName]) rather than always shown, so the feed
- * offers it when the weather suits that type; photos are bundled in EarnKaroAffiliateImages
- * where the store's image could be fetched, otherwise the card falls back to the placeholder.
+ * The EarnKaro entries below are bitli.in short links that already carry the EarnKaro
+ * affiliate redirect, so they are used exactly as listed and must never be crawled — each
+ * resolves to a product page on uniqlo.com/nl. The stores gate the entries by country:
+ * [AffiliateStore.UNIQLO] serves the Netherlands only. Every entry is gated to its
+ * best-fitting clothing-type row ([StaticAffiliateEntry.typeName]) rather than always shown,
+ * so the feed offers it when the weather suits that type; photos are bundled in the
+ * EarnKaro*Images files where the store's image could be fetched, otherwise the card falls
+ * back to the placeholder.
  */
 internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
     listOf(
@@ -28,38 +28,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             typeName = "Jeans",
             alwaysShow = true,
         ),
-        // Hoodies — myntr.it links resolve to myntra.com
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "H&M Men Black Relaxed Fit Hoodie",
-            url = "https://myntr.it/9nQMS97",
-            imageUrl = null,
-            imageBase64 = MYNTRA_15193748_IMAGE_BASE64,
-            price = null,
-            description = null,
-            typeName = "Hoodies",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "Nobero Men Oversized Printed Cotton Fleece Hooded Sweatshirt",
-            url = "https://myntr.it/Z4zKEQS",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Hoodies",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "Mast & Harbour Men Colourblocked Hooded Sweatshirt",
-            url = "https://myntr.it/wshykD1",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Hoodies",
-        ),
-        // Sweatshirts — no direct type row, best fit is Sweaters; bitli.in links resolve to uniqlo.com
+        // Sweatshirts — no direct type row, best fit is Sweaters; bitli.in links resolve to uniqlo.com/nl
         StaticAffiliateEntry(
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Unisex Oversized Sweatshirt",
@@ -80,47 +49,6 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             description = null,
             typeName = "Sweaters",
         ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "H&M Men Loose Fit Sweatshirt",
-            url = "https://myntr.it/71hNB9A",
-            imageUrl = null,
-            imageBase64 = MYNTRA_36060803_IMAGE_BASE64,
-            price = null,
-            description = null,
-            typeName = "Sweaters",
-        ),
-        // Puffer jackets — no direct type row, best fit is Jackets
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "StyleCast x Revolte Men Hooded Puffer Jacket",
-            url = "https://myntr.it/bgW8bvq",
-            imageUrl = null,
-            imageBase64 = MYNTRA_31011309_IMAGE_BASE64,
-            price = null,
-            description = null,
-            typeName = "Jackets",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "StyleCast x Revolte Men Hooded Puffer Jacket",
-            url = "https://myntr.it/1356Rsq",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Jackets",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "Highlander Men Lightweight Puffer Jacket",
-            url = "https://myntr.it/f2dLicl",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Jackets",
-        ),
         // Rain jackets — Jackets is the wet-weather type (suitableWhenWet)
         StaticAffiliateEntry(
             store = AffiliateStore.UNIQLO,
@@ -132,16 +60,6 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             description = null,
             typeName = "Jackets",
         ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "Columbia Watertight II Rain Jacket",
-            url = "https://myntr.it/Tr1W6sy",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Jackets",
-        ),
         // Trousers — best fit is Pants (whose search term is "trousers")
         StaticAffiliateEntry(
             store = AffiliateStore.UNIQLO,
@@ -149,26 +67,6 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             url = "https://bitli.in/Kmg6Ep6",
             imageUrl = null,
             imageBase64 = UNIQLO_E473791_IMAGE_BASE64,
-            price = null,
-            description = null,
-            typeName = "Pants",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "House of Chikankari Women Black Cotton Afghani Pant",
-            url = "https://myntr.it/38AcTIE",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Pants",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "The Roadster Life Co Women Loose Fit Trouser",
-            url = "https://myntr.it/3nLG6gh",
-            imageUrl = null,
-            imageBase64 = null,
             price = null,
             description = null,
             typeName = "Pants",
@@ -224,46 +122,5 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             price = null,
             description = null,
             typeName = "Sweaters",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "H&M Rib Knit Cardigan",
-            url = "https://myntr.it/1p4tB78",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "Sweaters",
-        ),
-        // Polo t-shirts — best fit is T-Shirts
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "SZN Men Polo Collar T-Shirt",
-            url = "https://myntr.it/OrFONno",
-            imageUrl = null,
-            imageBase64 = MYNTRA_45542218_IMAGE_BASE64,
-            price = null,
-            description = null,
-            typeName = "T-Shirts",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "Verosmart Men Premium Supima Cotton Polo T-Shirt",
-            url = "https://myntr.it/wrLoJyg",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "T-Shirts",
-        ),
-        StaticAffiliateEntry(
-            store = AffiliateStore.MYNTRA,
-            name = "SZN Women Polo Collar T-Shirt",
-            url = "https://myntr.it/bGYywWt",
-            imageUrl = null,
-            imageBase64 = null,
-            price = null,
-            description = null,
-            typeName = "T-Shirts",
         ),
     )

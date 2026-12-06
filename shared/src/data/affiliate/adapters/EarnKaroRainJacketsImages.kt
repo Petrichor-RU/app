@@ -2,7 +2,7 @@ package nl.petrichor.app.data.affiliate.adapters
 
 /**
  * Bundled product photos for the EarnKaro static entries (see [STATIC_ENTRIES]): card-sized
- * (683x1024) JPEG derivatives of the store originals (image.uniqlo.com / assets.myntassets.com),
+ * (683x1024) JPEG derivatives of the store originals (image.uniqlo.com),
  * downloaded once and bundled so the sponsored card renders with no network request at all (works
  * offline and on WASM, where remote image fetches are usually blocked by CORS). Each string is
  * chunked into short literals because a single literal would exceed the JVM constant-pool limit;
