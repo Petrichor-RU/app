@@ -1,8 +1,11 @@
 package nl.petrichor.app.ui.recommendation
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,35 +13,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
-import kotlinx.coroutines.launch
 import nl.petrichor.app.data.recommendation.OutfitGroup
 import nl.petrichor.app.data.recommendation.isDefaultPiece
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.ui.wardrobe.ClothingCard
 
+/** Width of the active piece card in a zone row. */
+private val GROUP_CARD_WIDTH = 140.dp
+
 /**
- * One labeled horizontal swipeable row of ClothingCards for an outfit group.
- * Each card has a laundry action that regenerates the suggestions.
+ * One labelled clothing zone inside an outfit card.
+ * Single-piece zones show a centred [ClothingCard]; multi-piece zones add tappable dimmed
+ * side previews and centre-tap cycling with no inner horizontal drag handler so outfit swipes
+ * work anywhere across the card.
  */
 @Composable
 internal fun CandidateGroupRow(
@@ -46,18 +45,30 @@ internal fun CandidateGroupRow(
     onMarkLaundry: (ClothingPiece) -> Unit,
 ) {
     val pieces = group.pieces
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pieces.size.coerceAtLeast(1) })
-    val coroutineScope = rememberCoroutineScope()
+    if (pieces.isEmpty()) return
 
-    LaunchedEffect(pieces) {
-        pagerState.scrollToPage(0)
+    var currentIndex by remember(group.zone, pieces) { mutableIntStateOf(0) }
+    var lastDirection by remember(group.zone, pieces) { mutableIntStateOf(1) }
+    val safeIndex = currentIndex.coerceIn(0, pieces.lastIndex)
+
+    fun goPrevious() {
+        if (safeIndex > 0) {
+            lastDirection = -1
+            currentIndex = safeIndex - 1
+        }
     }
 
-    fun step(delta: Int) {
+    fun goNext() {
+        if (safeIndex < pieces.lastIndex) {
+            lastDirection = 1
+            currentIndex = safeIndex + 1
+        }
+    }
+
+    fun advanceFromCentre() {
         if (pieces.size > 1) {
-            coroutineScope.launch {
-                pagerState.animateScrollToPage((pagerState.currentPage + delta + pieces.size) % pieces.size)
-            }
+            lastDirection = 1
+            currentIndex = (safeIndex + 1) % pieces.size
         }
     }
 
@@ -65,113 +76,125 @@ internal fun CandidateGroupRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        ZoneHeader(label = group.label, activeIndex = safeIndex, count = pieces.size)
+        Spacer(Modifier.height(6.dp))
+        if (pieces.size == 1) {
+            val solePiece = pieces[0]
+            ClothingCard(
+                clothing = solePiece,
+                onClick = {},
+                onLaundryClick = laundryCallback(solePiece, onMarkLaundry),
+                modifier = Modifier.width(GROUP_CARD_WIDTH),
+            )
+        } else {
+            MultiPieceSwitcher(
+                pieces = pieces,
+                activeIndex = safeIndex,
+                lastDirection = lastDirection,
+                groupLabel = group.label,
+                onPrevious = ::goPrevious,
+                onNext = ::goNext,
+                onAdvance = ::advanceFromCentre,
+                onMarkLaundry = onMarkLaundry,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZoneHeader(
+    label: String,
+    activeIndex: Int,
+    count: Int,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            text = group.label,
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(6.dp))
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().height(150.dp).nestedScroll(consumeHorizontalScroll),
-        ) { page ->
-            val piece = pieces.getOrNull(page)
-            if (piece != null) {
-                GroupCard(
-                    piece = piece,
-                    onClick = { step(1) },
-                    onMarkLaundry = { onMarkLaundry(piece) },
-                )
-            }
-        }
-        if (pieces.size > 1) {
-            Spacer(Modifier.height(2.dp))
-            GroupPagerControls(
-                pagerState = pagerState,
-                pageCount = pieces.size,
-                label = group.label,
-                onStep = ::step,
+        if (count > 1) {
+            Text(
+                text = "· ${activeIndex + 1} / $count",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
 @Composable
-private fun GroupCard(
-    piece: ClothingPiece,
-    onClick: () -> Unit,
-    onMarkLaundry: () -> Unit,
-) {
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        ClothingCard(
-            clothing = piece,
-            onClick = onClick,
-            onLaundryClick = if (piece.isDefaultPiece) null else onMarkLaundry,
-            modifier = Modifier.width(GROUP_CARD_WIDTH),
-        )
-    }
-}
-
-/** Width of one piece card in a group row. */
-private val GROUP_CARD_WIDTH = 140.dp
-
-/** The arrows sit just outside the card on either side, not at the screen edges. */
-private val GROUP_CONTROLS_WIDTH = GROUP_CARD_WIDTH + 64.dp
-
-@Composable
-private fun GroupPagerControls(
-    pagerState: PagerState,
-    pageCount: Int,
-    label: String,
-    onStep: (Int) -> Unit,
+@Suppress("LongParameterList") // keeps the 3-slot switcher stateless and easy to read
+private fun MultiPieceSwitcher(
+    pieces: List<ClothingPiece>,
+    activeIndex: Int,
+    lastDirection: Int,
+    groupLabel: String,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onAdvance: () -> Unit,
+    onMarkLaundry: (ClothingPiece) -> Unit,
 ) {
     Row(
-        modifier = Modifier.width(GROUP_CONTROLS_WIDTH).height(32.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { onStep(-1) }, modifier = Modifier.size(32.dp)) {
-            MaterialSymbol(
-                iconName = MaterialSymbols.CHEVRON_LEFT,
-                contentDescription = "Previous $label",
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            repeat(pageCount.coerceAtMost(5)) { index ->
-                val isActive = index == pagerState.currentPage
-                val dotWidth by animateDpAsState(
-                    targetValue = if (isActive) 12.dp else 5.dp,
-                    label = "group_dot_width",
-                )
-                val dotColor by animateColorAsState(
-                    targetValue =
-                        if (isActive) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                        },
-                    label = "group_dot_color",
-                )
-                Box(
-                    Modifier
-                        .width(dotWidth)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
+            if (activeIndex > 0) {
+                SidePiecePreview(
+                    piece = pieces[activeIndex - 1],
+                    direction = StepDirection.PREVIOUS,
+                    groupLabel = groupLabel,
+                    onClick = onPrevious,
                 )
             }
         }
-        IconButton(onClick = { onStep(1) }, modifier = Modifier.size(32.dp)) {
-            MaterialSymbol(
-                iconName = MaterialSymbols.CHEVRON_RIGHT,
-                contentDescription = "Next $label",
-            )
+        AnimatedContent(
+            targetState = activeIndex,
+            transitionSpec = {
+                val enterOffset = { fullWidth: Int -> (fullWidth / 4) * lastDirection }
+                val exitOffset = { fullWidth: Int -> -(fullWidth / 4) * lastDirection }
+                (slideInHorizontally(initialOffsetX = enterOffset) + fadeIn()) togetherWith
+                    (slideOutHorizontally(targetOffsetX = exitOffset) + fadeOut())
+            },
+            label = "group_piece_transition",
+        ) { targetIndex ->
+            val piece = pieces.getOrNull(targetIndex)
+            if (piece != null) {
+                ClothingCard(
+                    clothing = piece,
+                    onClick = onAdvance,
+                    onLaundryClick = laundryCallback(piece, onMarkLaundry),
+                    modifier = Modifier.width(GROUP_CARD_WIDTH),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (activeIndex < pieces.lastIndex) {
+                SidePiecePreview(
+                    piece = pieces[activeIndex + 1],
+                    direction = StepDirection.NEXT,
+                    groupLabel = groupLabel,
+                    onClick = onNext,
+                )
+            }
         }
     }
+}
+
+private fun laundryCallback(
+    piece: ClothingPiece,
+    onMarkLaundry: (ClothingPiece) -> Unit,
+): (() -> Unit)? {
+    if (piece.isDefaultPiece) return null
+    return { onMarkLaundry(piece) }
 }

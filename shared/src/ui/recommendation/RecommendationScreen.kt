@@ -41,6 +41,10 @@ import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
+import nl.petrichor.app.ui.centredWithMaxWidth
+
+/** Widest the Suggestions calendar, option selector, and peeking carousel grow on wide windows. */
+internal val SUGGESTION_MAX_WIDTH = 560.dp
 
 /**
  * Suggestions tab: the calendar stays on top and the screen opens scrolled
@@ -172,7 +176,6 @@ internal fun RecommendationContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = ScreenHorizontalMargin)
                 .nestedScroll(headerPull.connection)
                 .testTag("recommendation_list"),
         state = listState,
@@ -184,6 +187,10 @@ internal fun RecommendationContent(
                 selectedDate = selectedDate,
                 today = uiState.today,
                 onDateSelected = onDateSelected,
+                modifier =
+                    Modifier
+                        .centredWithMaxWidth(SUGGESTION_MAX_WIDTH)
+                        .padding(horizontal = ScreenHorizontalMargin),
                 forecastDates = uiState.weather?.forecastDates(uiState.today).orEmpty(),
                 headerVisible = headerPull.headerVisible,
             )
@@ -193,12 +200,20 @@ internal fun RecommendationContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LocationNote(locationName = uiState.locationName, dayWeather = dayWeather)
+                LocationNote(
+                    locationName = uiState.locationName,
+                    dayWeather = dayWeather,
+                    modifier =
+                        Modifier
+                            .centredWithMaxWidth(SUGGESTION_MAX_WIDTH)
+                            .padding(horizontal = ScreenHorizontalMargin),
+                )
                 Spacer(Modifier.height(16.dp))
                 CandidatePager(
                     candidates = uiState.candidates,
                     typeById = uiState.typeById,
                     hasForecast = dayWeather.tempC != null,
+                    selectedDate = selectedDate,
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
             }

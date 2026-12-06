@@ -1,5 +1,6 @@
 package nl.petrichor.app.ui.recommendation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import nl.petrichor.app.data.recommendation.DayWeather
 internal fun LocationNote(
     locationName: String,
     dayWeather: DayWeather,
+    modifier: Modifier = Modifier,
 ) {
     val tempSuffix =
         if (dayWeather.maxTemperature != null && dayWeather.minTemperature != null) {
@@ -24,7 +26,11 @@ internal fun LocationNote(
         } else {
             ""
         }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         MaterialSymbol(
             iconName = MaterialSymbols.LOCATION_ON,
             contentDescription = null,
