@@ -5,16 +5,14 @@ import kotlin.math.min
 
 /**
  * Unified candidate scoring:
- * - Whenever forecast temperature exists (`tempC != null`), complete garment candidates
- *   (`candidate.pieces.isNotEmpty() && candidate.generalSuggestion == null`) are scored via
- *   [ComfortModel.predict]'s `combinedScore` using the on-the-fly [FittedComfortModel] (which
- *   falls back cleanly to [ComfortPrior] at zero surveys), without subtracting
- *   [temperaturePenalty] to avoid double-penalisation.
+ * - Whenever forecast temperature exists (`tempC != null`), garment candidates
+ *   (`candidate.pieces.isNotEmpty()`) are scored via [ComfortModel.predict]'s `combinedScore`
+ *   using the on-the-fly [FittedComfortModel] (which falls back cleanly to [ComfortPrior] at
+ *   zero surveys), without subtracting [temperaturePenalty] to avoid double-penalisation.
  * - Selfie-only logged candidates (empty piece list) compete using their past survey feeling
  *   score (default `3.0`) minus [temperaturePenalty].
- * - Missing-weather runs (`tempC == null`) and suggestion-bearing fallback candidates (including
- *   partial-wardrobe fallbacks) rank via [fallbackRank] so logged outfits appear above textual
- *   advice.
+ * - Missing-weather runs (`tempC == null`) rank via [fallbackRank] so logged outfits stay ordered
+ *   ahead of any non-logged entries.
  */
 internal object Scoring {
     private const val DEFAULT_IDEAL_WARMTH = 1.05
@@ -28,7 +26,7 @@ internal object Scoring {
         val input = context.input
         val tempC = input.tempC
         return when {
-            tempC == null || candidate.generalSuggestion != null -> {
+            tempC == null -> {
                 EvaluatedCandidate(
                     candidate = candidate,
                     score = fallbackRank(candidate),
@@ -68,13 +66,8 @@ internal object Scoring {
         candidate: OutfitCandidate,
     ): Double = evaluateCandidate(context, candidate).score
 
-    /** Missing-weather / suggestion-bearing fallback ranking: logged outfits rank above textual advice. */
-    fun fallbackRank(candidate: OutfitCandidate): Double =
-        when {
-            candidate.loggedEntry != null -> 2.0
-            candidate.generalSuggestion != null -> 1.0
-            else -> 0.0
-        }
+    /** Missing-weather fallback ranking: logged outfits rank above non-logged entries. */
+    fun fallbackRank(candidate: OutfitCandidate): Double = if (candidate.loggedEntry != null) 2.0 else 0.0
 
     private fun selfieHistoryScore(candidate: OutfitCandidate): Double =
         candidate.loggedEntry

@@ -38,6 +38,7 @@ import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
 import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.icons.LaundryIcon
@@ -318,6 +319,14 @@ private fun ClothingDetails(
                 icon = MaterialSymbols.DESCRIPTION,
                 label = "Material",
                 value = material.displayName,
+            )
+        }
+
+        clothing.warmthLevel?.let(WarmthLevel::label)?.let { warmthLabel ->
+            DetailRow(
+                icon = MaterialSymbols.THERMOSTAT,
+                label = "Warmth",
+                value = warmthLabel,
             )
         }
 

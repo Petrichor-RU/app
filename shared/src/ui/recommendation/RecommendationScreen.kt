@@ -36,6 +36,7 @@ import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.forecastDates
+import nl.petrichor.app.data.recommendation.tempC
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
@@ -197,6 +198,7 @@ internal fun RecommendationContent(
                 CandidatePager(
                     candidates = uiState.candidates,
                     typeById = uiState.typeById,
+                    hasForecast = dayWeather.tempC != null,
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
             }

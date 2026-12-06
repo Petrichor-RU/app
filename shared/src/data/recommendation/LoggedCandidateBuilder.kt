@@ -36,12 +36,12 @@ internal object LoggedCandidateBuilder {
             }
 
             entryWithPieces.pieces.isEmpty() -> {
-                OutfitCandidate(entryWithPieces, emptyList(), entry.photoPath, null)
+                OutfitCandidate(entryWithPieces, emptyList(), entry.photoPath)
             }
 
             else -> {
                 resolvePieces(context, entryWithPieces)
-                    ?.let { OutfitCandidate(entryWithPieces, it, entry.photoPath, null) }
+                    ?.let { OutfitCandidate(entryWithPieces, it, entry.photoPath) }
             }
         }
     }
@@ -105,7 +105,7 @@ internal object LoggedCandidateBuilder {
             }
         return topK.maxByOrNull { replacement ->
             val trialPieces = alreadyResolved + replacement
-            val trialCandidate = OutfitCandidate(entryWithPieces, trialPieces, entryWithPieces.entry.photoPath, null)
+            val trialCandidate = OutfitCandidate(entryWithPieces, trialPieces, entryWithPieces.entry.photoPath)
             Scoring.scoreCandidate(context, trialCandidate)
         }
     }

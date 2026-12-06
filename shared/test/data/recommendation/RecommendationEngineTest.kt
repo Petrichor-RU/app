@@ -78,7 +78,7 @@ class RecommendationEngineTest {
     // --- Day-0 prior scoring ---
 
     @Test
-    fun `day-0 recommendations use ComfortPrior directly with a forecast summary when wardrobe is complete`() {
+    fun `day-0 recommendations use ComfortPrior directly when wardrobe is complete`() {
         val linenTee = SurveyHistoryFixtures.piece(1, teeType.id, Material.LINEN)
         val woolSweater = SurveyHistoryFixtures.piece(2, sweaterType.id, Material.WOOL)
         val woolJacket = SurveyHistoryFixtures.piece(3, jacketType.id, Material.WOOL)
@@ -91,8 +91,6 @@ class RecommendationEngineTest {
 
         assertTrue(coldResult.isNotEmpty())
         assertTrue(hotResult.isNotEmpty())
-        assertTrue(coldResult.first().generalSuggestion != null && coldResult.drop(1).all { it.generalSuggestion == null })
-        assertTrue(hotResult.first().generalSuggestion != null && hotResult.drop(1).all { it.generalSuggestion == null })
         assertTrue(
             outfitWarmth(coldResult.first().pieces, typeById) > outfitWarmth(hotResult.first().pieces, typeById),
             "Day-0 cold top pick should be warmer than hot top pick",
@@ -106,7 +104,7 @@ class RecommendationEngineTest {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id)
         val logged = withPieces(entry(1), listOf(tee, jeans))
-        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), entries = listOf(logged), tempC = 15.0))
+        val result = RecommendationEngine.recommendOutfits(input(pieces = listOf(tee, jeans), entries = listOf(logged), tempC = 20.0))
         assertTrue(result.any { it.loggedEntry?.entry?.id == 1L && it.pieces.map { p -> p.id } == listOf(1L, 2L) })
     }
 
@@ -115,10 +113,10 @@ class RecommendationEngineTest {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id)
         val laundryEntry = withPieces(entry(1, laundryUntil = now + 10_000), listOf(tee))
         val selfieLaundry = withPieces(entry(2, laundryUntil = now + 10_000, photoPath = "/tmp/selfie.jpg"), emptyList())
-        val cleanSelfie = withPieces(entry(3, photoPath = "/tmp/ok.jpg"), emptyList())
+        val cleanSelfie = withPieces(entry(3, tempC = 20.0, score = 5, photoPath = "/tmp/ok.jpg"), emptyList())
         val result =
             RecommendationEngine.recommendOutfits(
-                input(pieces = listOf(tee), entries = listOf(laundryEntry, selfieLaundry, cleanSelfie), tempC = 15.0),
+                input(pieces = listOf(tee), entries = listOf(laundryEntry, selfieLaundry, cleanSelfie), tempC = 20.0),
             )
         assertTrue(result.none { it.loggedEntry?.entry?.id == 1L })
         assertTrue(result.none { it.loggedEntry?.entry?.id == 2L })
@@ -161,32 +159,6 @@ class RecommendationEngineTest {
     }
 
     @Test
-    fun `band suggestion transitions cleanly across temperature thresholds and extends copy when rainy`() {
-        val cold = RecommendationEngine.bandSuggestion(4.9)
-        val coolLow = RecommendationEngine.bandSuggestion(5.0)
-        val coolHigh = RecommendationEngine.bandSuggestion(11.9)
-        val mild = RecommendationEngine.bandSuggestion(12.0)
-        val warm = RecommendationEngine.bandSuggestion(18.0)
-        val hot = RecommendationEngine.bandSuggestion(24.0)
-        val missingDry = RecommendationEngine.bandSuggestion(null, isRainy = false)
-        val missingRainy = RecommendationEngine.bandSuggestion(null, isRainy = true)
-
-        assertEquals(coolLow, coolHigh)
-        val distinctBands = listOf(cold, coolLow, mild, warm, hot, missingDry)
-        assertEquals(distinctBands.size, distinctBands.toSet().size)
-        assertTrue(distinctBands.all { it.isNotBlank() })
-        assertEquals(missingDry, missingRainy)
-
-        for (temp in listOf(2.0, 8.0, 15.0, 21.0, 28.0)) {
-            val dry = RecommendationEngine.bandSuggestion(temp, isRainy = false)
-            val rainy = RecommendationEngine.bandSuggestion(temp, isRainy = true)
-            assertTrue(rainy.startsWith(dry))
-            assertNotEquals(dry, rainy)
-            assertTrue(rainy.length > dry.length)
-        }
-    }
-
-    @Test
     fun `at most three candidates are returned`() {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id)
@@ -199,7 +171,7 @@ class RecommendationEngineTest {
     }
 
     @Test
-    fun `missing forecast ranks logged outfits above textual suggestion`() {
+    fun `missing forecast returns logged outfits only without constructing synthetic advice`() {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id)
         val logged = withPieces(entry(1, WarmthVerdict.PERFECT, tempC = 15.0, score = 5), listOf(tee, jeans))
@@ -207,34 +179,20 @@ class RecommendationEngineTest {
             RecommendationEngine.recommendOutfits(
                 input(pieces = listOf(tee, jeans), entries = listOf(logged), tempC = null),
             )
-        assertEquals(2, result.size)
-        assertEquals(1L, result[0].loggedEntry?.entry?.id)
-        assertNull(result[1].loggedEntry)
-        assertEquals(RecommendationEngine.bandSuggestion(null), result[1].generalSuggestion)
-    }
+        assertEquals(1, result.size)
+        val loggedId =
+            result
+                .single()
+                .loggedEntry
+                ?.entry
+                ?.id
+        assertEquals(1L, loggedId)
 
-    @Test
-    fun `partial-wardrobe fallback scores via fallbackRank below logged outfits and stays distinct`() {
-        val tee = SurveyHistoryFixtures.piece(1, teeType.id)
-        val logged = withPieces(entry(1, WarmthVerdict.PERFECT, tempC = 20.0, score = 5), listOf(tee))
-        val ctx = RecommendationEngine.prepareContext(input(pieces = listOf(tee), entries = listOf(logged), tempC = 20.0))
-        val partialFallback =
-            OutfitCandidate(
-                loggedEntry = null,
-                pieces = listOf(tee),
-                selfiePath = null,
-                generalSuggestion = RecommendationEngine.bandSuggestion(20.0),
+        val noLogged =
+            RecommendationEngine.recommendOutfits(
+                input(pieces = listOf(tee, jeans), entries = emptyList(), tempC = null),
             )
-        val evaluatedFallback = Scoring.evaluateCandidate(ctx, partialFallback)
-        assertEquals(Scoring.fallbackRank(partialFallback), evaluatedFallback.score, 1e-12)
-        assertNull(evaluatedFallback.comfort)
-
-        val evaluatedLogged = Scoring.evaluateCandidate(ctx, OutfitCandidate(logged, listOf(tee), null, null))
-        val result = SlateSelector.select(ctx, listOf(evaluatedFallback, evaluatedLogged))
-        assertEquals(2, result.size)
-        assertEquals(1L, result[0].loggedEntry?.entry?.id)
-        assertEquals(RecommendationEngine.bandSuggestion(20.0), result[1].generalSuggestion)
-        assertEquals(listOf(tee.id), result[1].pieces.map { it.id })
+        assertTrue(noLogged.isEmpty())
     }
 
     // --- temperature extraction & penalty ---
@@ -252,13 +210,13 @@ class RecommendationEngineTest {
     @Test
     fun `temperature penalty is zero within the margin and grows linearly beyond it`() {
         val logged = withPieces(entry(1, tempC = 10.0), listOf(SurveyHistoryFixtures.piece(1, teeType.id)))
-        val candidate = OutfitCandidate(logged, logged.pieces, null, null)
+        val candidate = OutfitCandidate(logged, logged.pieces, null)
         assertEquals(0.0, temperaturePenalty(candidate, 14.0), 1e-9)
         assertEquals(0.25 * 5.0, temperaturePenalty(candidate, 20.0), 1e-9)
         assertEquals(0.25 * 7.0, temperaturePenalty(candidate, 22.0), 1e-9)
-        val constructed = OutfitCandidate(null, emptyList(), null, null)
+        val constructed = OutfitCandidate(null, emptyList(), null)
         assertEquals(0.0, temperaturePenalty(constructed, 22.0), 1e-9)
-        val noWeather = OutfitCandidate(withPieces(entry(2, tempC = null), emptyList()), emptyList(), null, null)
+        val noWeather = OutfitCandidate(withPieces(entry(2, tempC = null), emptyList()), emptyList(), null)
         assertEquals(0.0, temperaturePenalty(noWeather, 22.0), 1e-9)
     }
 
@@ -278,7 +236,6 @@ class RecommendationEngineTest {
                 ),
             )
         assertNull(result.first().loggedEntry)
-        assertNull(result.first().generalSuggestion)
         val topPieceIds =
             result
                 .first()
@@ -301,8 +258,8 @@ class RecommendationEngineTest {
                     tempC = 22.0,
                 ),
             )
-        val loggedCandidate = OutfitCandidate(logged, listOf(tee, jeans), null, null)
-        val constructedCandidate = OutfitCandidate(null, listOf(tee, jeans), null, null)
+        val loggedCandidate = OutfitCandidate(logged, listOf(tee, jeans), null)
+        val constructedCandidate = OutfitCandidate(null, listOf(tee, jeans), null)
 
         assertEquals(
             Scoring.scoreCandidate(ctx, constructedCandidate),

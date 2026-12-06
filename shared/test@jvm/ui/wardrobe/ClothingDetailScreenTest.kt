@@ -165,4 +165,30 @@ class ClothingDetailScreenTest {
             }
         }
     }
+
+    @Test
+    fun `warmth detail row is displayed only when warmthLevel is set`() {
+        for ((level, expectedLabel) in listOf(null to null, 4 to "Warm")) {
+            runDesktopComposeUiTest(width = 360, height = 800) {
+                setContent {
+                    MaterialSymbolsRenderingScope {
+                        MaterialTheme {
+                            ClothingDetailScreen(
+                                clothing = clothing.copy(warmthLevel = level),
+                                clothingType = clothingType,
+                                onDismiss = {},
+                                onEdit = {},
+                                onDelete = {},
+                            )
+                        }
+                    }
+                }
+                if (expectedLabel != null) {
+                    onNodeWithText(expectedLabel).performScrollTo().assertIsDisplayed()
+                } else {
+                    onNodeWithText("Warm").assertDoesNotExist()
+                }
+            }
+        }
+    }
 }

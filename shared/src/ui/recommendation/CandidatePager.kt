@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,18 +40,24 @@ import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
  * Horizontal pager over the top-3 outfit candidates. Each page shows the
- * dynamic zone groups as swipeable card rows, a selfie card for logged selfie-only outfits, or
- * the textual fallback suggestion.
+ * dynamic zone groups as swipeable card rows or a selfie card for logged selfie-only outfits.
  */
 @Composable
 internal fun CandidatePager(
     candidates: List<OutfitCandidate>,
     typeById: Map<Long, ClothingTypeWithSupertype>,
+    hasForecast: Boolean,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     if (candidates.isEmpty()) {
+        val emptyMessage =
+            if (!hasForecast) {
+                "No forecast available — check the Weather tab"
+            } else {
+                "No suggestions yet — add pieces in the Wardrobe tab or log an outfit."
+            }
         BoxMessage(
-            message = "No suggestions yet — add pieces in the Wardrobe tab or log an outfit.",
+            message = emptyMessage,
             modifier = Modifier.fillMaxWidth(),
         )
         return
@@ -118,14 +123,8 @@ private fun CandidatePage(
         if (candidate.selfiePath != null) {
             SelfieCard(photoPath = candidate.selfiePath)
         }
-        candidate.generalSuggestion?.let { suggestion ->
-            RecommendationSlotCard(
-                suggestion = suggestion,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-            )
-        }
         val groups = RecommendationEngine.groupsFor(candidate.pieces, typeById)
-        if (groups.isEmpty() && candidate.generalSuggestion == null && candidate.selfiePath == null) {
+        if (groups.isEmpty() && candidate.selfiePath == null) {
             BoxMessage(
                 message = "No matching pieces in your wardrobe yet.",
                 modifier = Modifier.fillMaxWidth(),

@@ -47,6 +47,7 @@ import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
 import nl.petrichor.app.platform.isCameraAvailable
 import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.failureMessage
@@ -73,10 +74,14 @@ fun AddClothingDialog(
     var selectedMaterial by remember {
         mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
     }
+    var selectedWarmthLevel by remember {
+        mutableStateOf(clothing?.warmthLevel?.takeIf(WarmthLevel::isValid))
+    }
     var notes by remember { mutableStateOf(clothing?.notes.orEmpty()) }
     var isSaving by remember { mutableStateOf(false) }
     var showTypeMenu by remember { mutableStateOf(false) }
     var showMaterialMenu by remember { mutableStateOf(false) }
+    var showWarmthMenu by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var useNewImage by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -317,6 +322,50 @@ fun AddClothingDialog(
                     }
                 }
 
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("Warmth (optional):", style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier.fillMaxWidth().clickable {
+                                showWarmthMenu = true
+                            },
+                    ) {
+                        Text(
+                            text = selectedWarmthLevel?.let(WarmthLevel::optionLabel) ?: "Auto (from type & material)",
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { showWarmthMenu = true }) {
+                            MaterialSymbol(
+                                iconName = MaterialSymbols.ARROW_DROP_DOWN,
+                                contentDescription = "Select warmth",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showWarmthMenu,
+                            onDismissRequest = { showWarmthMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Auto (from type & material)") },
+                                onClick = {
+                                    selectedWarmthLevel = null
+                                    showWarmthMenu = false
+                                },
+                            )
+                            WarmthLevel.RANGE.forEach { level ->
+                                val optionText = WarmthLevel.optionLabel(level) ?: return@forEach
+                                DropdownMenuItem(
+                                    text = { Text(optionText) },
+                                    onClick = {
+                                        selectedWarmthLevel = level
+                                        showWarmthMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Notes field
                 OutlinedTextField(
                     value = notes,
@@ -376,6 +425,7 @@ fun AddClothingDialog(
                                     notes = notes.ifEmpty { null },
                                     imagePath = imagePath,
                                     thumbnailPath = imagePath,
+                                    warmthLevel = selectedWarmthLevel,
                                 ),
                             )
                             isSaving = false

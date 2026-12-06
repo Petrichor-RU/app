@@ -146,3 +146,11 @@ val MIGRATION_4_5 =
             )
         }
     }
+
+/** Version 5 → 6 adds the optional per-piece warmth_level (1..5) column to clothing. */
+val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSql("ALTER TABLE `clothing` ADD COLUMN `warmth_level` INTEGER")
+        }
+    }

@@ -79,7 +79,6 @@ class CandidateGeneratorTest {
         assertTrue(coldCandidates.any { it.pieces.map { p -> p.id }.toSet() == setOf(4L, 2L) })
         // Full-body never mixes with upper base or lower.
         assertFalse(coldCandidates.any { it.pieces.any { p -> p.id == 4L } && it.pieces.any { p -> p.id == 1L || p.id == 3L } })
-        assertTrue(coldCandidates.all { it.generalSuggestion == null })
 
         val warmContext = RecommendationEngine.prepareContext(input(pieces = wardrobe, tempC = 18.0, isRainy = false))
         val warmCandidates = CandidateGenerator.generate(warmContext)
@@ -140,24 +139,21 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    fun `augmentPool hook injects extra candidates and removes textual fallback when outfit becomes complete`() {
+    fun `augmentPool hook injects extra candidates when unaugmented wardrobe is empty`() {
         val virtualTee = SurveyHistoryFixtures.piece(-1L, teeType.id, Material.COTTON)
         val virtualShorts = SurveyHistoryFixtures.piece(-2L, shortsType.id, Material.COTTON)
         val emptyContext = RecommendationEngine.prepareContext(input(pieces = emptyList(), tempC = 24.0))
 
-        // Without augmentation, an empty wardrobe falls back to a textual suggestion candidate.
+        // Without augmentation, an empty wardrobe produces no candidates.
         val unaugmented = CandidateGenerator.generate(emptyContext)
-        assertEquals(1, unaugmented.size)
-        assertTrue(unaugmented.single().pieces.isEmpty())
-        assertEquals(RecommendationEngine.bandSuggestion(24.0, isRainy = false), unaugmented.single().generalSuggestion)
+        assertTrue(unaugmented.isEmpty())
 
-        // With augmentation supplying a complete outfit, candidates carry real/virtual pieces and no textual fallback.
+        // With augmentation supplying a complete outfit, candidates carry the supplied pieces.
         val augmented =
             CandidateGenerator.generate(emptyContext) { _, existingTypes ->
                 listOf(virtualTee, virtualShorts) to existingTypes
             }
         assertTrue(augmented.any { it.pieces.map { p -> p.id }.toSet() == setOf(-1L, -2L) })
-        assertTrue(augmented.all { it.generalSuggestion == null })
     }
 
     @Test
@@ -195,36 +191,29 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    fun `unaugmented generator supplies advice when the forecast or core garments are missing`() {
+    fun `unaugmented generator returns empty list when the forecast or core garments are missing`() {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id, Material.COTTON)
 
         fun generate(input: RecommendationInput) = CandidateGenerator.generate(RecommendationEngine.prepareContext(input))
 
-        // 1. Complete wardrobe + forecast -> no textual generalSuggestion.
+        // 1. Complete wardrobe + forecast -> constructed candidates.
         val complete = generate(input(pieces = listOf(tee, jeans), tempC = 20.0, isRainy = false))
         assertTrue(complete.isNotEmpty())
-        assertTrue(complete.all { it.generalSuggestion == null })
 
-        // 2. Missing forecast -> textual suggestion.
-        val noWeather = generate(input(pieces = listOf(tee, jeans), tempC = null))
-        assertEquals(RecommendationEngine.bandSuggestion(null), noWeather.single().generalSuggestion)
+        // 2. Missing forecast -> empty list.
+        assertTrue(generate(input(pieces = listOf(tee, jeans), tempC = null)).isEmpty())
 
-        // 3. All pieces in laundry (empty clean pool) -> textual suggestion with rain note when rainy.
+        // 3. All pieces in laundry (empty clean pool) -> empty list.
         val allDirty =
             listOf(
                 SurveyHistoryFixtures.piece(1, teeType.id, laundryUntil = now + 10_000),
                 SurveyHistoryFixtures.piece(2, jeansType.id, laundryUntil = now + 10_000),
             )
-        val emptyClean = generate(input(pieces = allDirty, tempC = 15.0, isRainy = true))
-        assertEquals(RecommendationEngine.bandSuggestion(15.0, isRainy = true), emptyClean.single().generalSuggestion)
-        assertTrue(emptyClean.single().pieces.isEmpty())
+        assertTrue(generate(input(pieces = allDirty, tempC = 15.0, isRainy = true)).isEmpty())
 
-        // 4. Partial wardrobe (upper only, missing lower and no full-body) -> includes best partial piece + textual advice.
-        val upperOnly = generate(input(pieces = listOf(tee), tempC = 20.0, isRainy = false))
-        assertEquals(1, upperOnly.size)
-        assertEquals(listOf(tee.id), upperOnly.single().pieces.map { it.id })
-        assertEquals(RecommendationEngine.bandSuggestion(20.0, isRainy = false), upperOnly.single().generalSuggestion)
+        // 4. Partial wardrobe (upper only, missing lower and no full-body) -> empty list.
+        assertTrue(generate(input(pieces = listOf(tee), tempC = 20.0, isRainy = false)).isEmpty())
     }
 
     @Test
@@ -384,7 +373,6 @@ class CandidateGeneratorTest {
         for (coldTemp in listOf(5.0, 12.0)) {
             val result = generate(listOf(tee, jeans), coldTemp)
             assertTrue(result.isNotEmpty())
-            assertTrue(result.all { it.generalSuggestion == null })
             assertTrue(result.first().pieces.any { it.id == tee.id })
         }
 
@@ -399,7 +387,6 @@ class CandidateGeneratorTest {
         for ((lower, tempC) in listOf(leggings to 22.0, joggers to 22.0, shorts to 20.0)) {
             val result = generate(listOf(tee, lower), tempC)
             assertTrue(result.isNotEmpty())
-            assertTrue(result.all { it.generalSuggestion == null })
             assertTrue(result.first().pieces.any { it.id == lower.id })
         }
 
@@ -409,7 +396,6 @@ class CandidateGeneratorTest {
         for (upper in listOf(hoodie, sweater, jacket)) {
             val result = generate(listOf(upper, jeans), 21.0)
             assertTrue(result.isNotEmpty())
-            assertTrue(result.all { it.generalSuggestion == null })
             assertTrue(result.first().pieces.any { it.id == upper.id })
         }
     }

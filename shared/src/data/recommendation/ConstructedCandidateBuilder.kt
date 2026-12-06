@@ -1,6 +1,5 @@
 package nl.petrichor.app.data.recommendation
 
-import nl.petrichor.app.data.recommendation.WarmthEncoding.zoneWarmth
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
@@ -9,9 +8,8 @@ import kotlin.math.abs
 /**
  * Constructs warmth-matched, preference-aware outfits from the clean wardrobe pool using 3-role
  * upper layering (`BASE`, `MID`, `OUTER`), mutually exclusive split vs full-body combinations,
- * weather-bounded footwear, and accessory bundles. Falls back to a textual [OutfitCandidate]
- * (with best available partial pieces) when forecast temperature is missing, the pool is empty,
- * or no complete core outfit can be formed.
+ * weather-bounded footwear, and accessory bundles. Returns an empty list when forecast temperature
+ * is missing, the pool is empty, or no complete core outfit can be formed.
  */
 internal object ConstructedCandidateBuilder {
     private const val TOP_K_UPPER_BASE = 2
@@ -43,7 +41,7 @@ internal object ConstructedCandidateBuilder {
         val tempC = context.input.tempC
         val isRainy = context.input.isRainy
         return if (tempC == null || pool.isEmpty()) {
-            listOf(suggestionCandidate(tempC, isRainy, emptyList()))
+            emptyList()
         } else {
             val rankingContext =
                 ZoneRankingContext(
@@ -54,17 +52,11 @@ internal object ConstructedCandidateBuilder {
                     idealWarmth = context.idealWarmth,
                 )
             val options = buildLayerOptions(rankingContext, pool)
-            val complete = combinationsOf(options, rankingContext)
-            if (complete.isNotEmpty()) {
-                complete
-                    .take(RecommendationEngine.MAX_CONSTRUCTED_CANDIDATES)
-                    .map { pieces ->
-                        OutfitCandidate(loggedEntry = null, pieces = pieces, selfiePath = null, generalSuggestion = null)
-                    }
-            } else {
-                val partial = bestPartialPieces(options, rankingContext)
-                listOf(suggestionCandidate(tempC, isRainy, partial))
-            }
+            combinationsOf(options, rankingContext)
+                .take(RecommendationEngine.MAX_CONSTRUCTED_CANDIDATES)
+                .map { pieces ->
+                    OutfitCandidate(loggedEntry = null, pieces = pieces, selfiePath = null)
+                }
         }
     }
 
@@ -160,27 +152,6 @@ internal object ConstructedCandidateBuilder {
         }
     }
 
-    /** Picks the best available partial pieces when no complete core outfit can be constructed. */
-    private fun bestPartialPieces(
-        options: LayerOptions,
-        context: ZoneRankingContext,
-    ): List<ClothingPiece> {
-        val upperTarget = context.idealWarmth * ZONE_SHARE.getValue(CoverageZone.UPPER)
-        val bestUpper =
-            buildUpperLayerStacks(options)
-                .minByOrNull { stack ->
-                    abs(zoneWarmth(stack, context.typeById, CoverageZone.UPPER) - upperTarget) -
-                        AFFINITY_TIE_SCALE * stack.sumOf(context.model::pieceAffinity)
-                }.orEmpty()
-        return listOfNotNull(options.heads.firstOrNull()) +
-            bestUpper +
-            listOfNotNull(
-                options.lowers.firstOrNull(),
-                options.feet.firstOrNull(),
-            ) +
-            options.accessoryBundles.firstOrNull().orEmpty()
-    }
-
     private fun rankZone(
         byZone: Map<CoverageZone, List<ClothingPiece>>,
         zone: CoverageZone,
@@ -192,18 +163,6 @@ internal object ConstructedCandidateBuilder {
             context = context,
             target = context.idealWarmth * ZONE_SHARE.getValue(zone),
             limit = limit,
-        )
-
-    private fun suggestionCandidate(
-        tempC: Double?,
-        isRainy: Boolean,
-        pieces: List<ClothingPiece>,
-    ): OutfitCandidate =
-        OutfitCandidate(
-            loggedEntry = null,
-            pieces = pieces,
-            selfiePath = null,
-            generalSuggestion = RecommendationEngine.bandSuggestion(tempC, isRainy),
         )
 }
 

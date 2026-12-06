@@ -10,7 +10,7 @@ import nl.petrichor.app.data.wardrobe.Material
 val ClothingPiece.isDefaultPiece: Boolean
     get() = id < 0L
 
-/** Static templates and fallback types for the 8 bundled sample garments. */
+/** Static templates and fallback types for the bundled sample garments. */
 internal object DefaultGarmentTemplates {
     const val IMAGE_PATH_PREFIX = "default:"
 
@@ -25,6 +25,7 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.UPPER,
                 role = DefaultGarmentRole.UPPER_BASE,
                 material = Material.COTTON,
+                warmthLevel = 1,
             ),
             DefaultPieceSpec(
                 id = -2L,
@@ -35,6 +36,7 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.UPPER,
                 role = DefaultGarmentRole.UPPER_BASE,
                 material = Material.COTTON,
+                warmthLevel = 2,
             ),
             DefaultPieceSpec(
                 id = -3L,
@@ -45,6 +47,7 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.UPPER,
                 role = DefaultGarmentRole.UPPER_MID,
                 material = Material.WOOL,
+                warmthLevel = 4,
             ),
             DefaultPieceSpec(
                 id = -4L,
@@ -55,16 +58,29 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.UPPER,
                 role = DefaultGarmentRole.UPPER_MID,
                 material = Material.COTTON,
+                warmthLevel = 3,
             ),
             DefaultPieceSpec(
                 id = -5L,
-                name = "Jacket",
+                name = "Light Jacket",
+                imageKey = "${IMAGE_PATH_PREFIX}jacket",
+                fallbackTypeId = -105L,
+                typeName = "Jackets",
+                groupZone = CoverageZone.UPPER,
+                role = DefaultGarmentRole.UPPER_OUTER,
+                material = Material.POLYESTER,
+                warmthLevel = 2,
+            ),
+            DefaultPieceSpec(
+                id = -9L,
+                name = "Winter Jacket",
                 imageKey = "${IMAGE_PATH_PREFIX}jacket",
                 fallbackTypeId = -105L,
                 typeName = "Jackets",
                 groupZone = CoverageZone.UPPER,
                 role = DefaultGarmentRole.UPPER_OUTER,
                 material = Material.WOOL,
+                warmthLevel = 5,
             ),
             DefaultPieceSpec(
                 id = -6L,
@@ -75,6 +91,7 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.LOWER,
                 role = DefaultGarmentRole.LOWER,
                 material = Material.COTTON,
+                warmthLevel = 3,
             ),
             DefaultPieceSpec(
                 id = -7L,
@@ -85,6 +102,7 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.LOWER,
                 role = DefaultGarmentRole.LOWER,
                 material = Material.COTTON,
+                warmthLevel = 1,
             ),
             DefaultPieceSpec(
                 id = -8L,
@@ -95,6 +113,7 @@ internal object DefaultGarmentTemplates {
                 groupZone = CoverageZone.HEAD,
                 role = DefaultGarmentRole.HEAD,
                 material = Material.COTTON,
+                warmthLevel = 1,
             ),
         )
 
@@ -137,6 +156,7 @@ internal object DefaultGarmentTemplates {
             notes = null,
             imagePath = spec.imageKey,
             thumbnailPath = spec.imageKey,
+            warmthLevel = spec.warmthLevel,
         )
     }
 }
@@ -158,4 +178,5 @@ internal data class DefaultPieceSpec(
     val groupZone: CoverageZone,
     val role: DefaultGarmentRole,
     val material: Material,
+    val warmthLevel: Int,
 )

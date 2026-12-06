@@ -4,6 +4,7 @@ import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
 
 /** Fixed display order and labels for outfit groups. */
 val groupDisplayOrder: List<CoverageZone> =
@@ -42,10 +43,12 @@ internal fun upperRole(
     typeById: Map<Long, ClothingTypeWithSupertype>,
 ): UpperRole {
     val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId] ?: return UpperRole.BASE
-    val typeWarmth = WarmthEncoding.typeWarmth(type)
+    val effectiveWarmth = maxOf(WarmthEncoding.typeWarmth(type), WarmthEncoding.warmth(piece, type))
     return when {
-        type.name in OUTER_TYPE_NAMES || type.suitableWhenWet || typeWarmth >= OUTER_WARMTH_THRESHOLD -> UpperRole.OUTER
-        type.name in MID_TYPE_NAMES || typeWarmth >= MID_WARMTH_THRESHOLD -> UpperRole.MID
+        type.name in OUTER_TYPE_NAMES || type.suitableWhenWet -> UpperRole.OUTER
+        type.name in MID_TYPE_NAMES -> UpperRole.MID
+        effectiveWarmth >= OUTER_WARMTH_THRESHOLD -> UpperRole.OUTER
+        effectiveWarmth >= MID_WARMTH_THRESHOLD -> UpperRole.MID
         else -> UpperRole.BASE
     }
 }
@@ -54,9 +57,21 @@ internal fun upperRole(
  * Warmth encoding for pieces and coverage zones.
  *
  * Material warmth weights (`W_M`) are tunable constants kept here, while per-type warmth weights
- * (`W_T`) live on database `ClothingType` rows (seeded by `BuiltInClothingTypes`).
+ * (`W_T`) live on database `ClothingType` rows (seeded by `BuiltInClothingTypes`). When a piece
+ * carries an explicit [ClothingPiece.warmthLevel] (`1..5`), a zone-calibrated lookup curve
+ * modulated by a gentle material nudge replaces `W_M * W_T` so thin and insulated variants of
+ * the same type + material separate cleanly.
  */
 object WarmthEncoding {
+    private const val NEUTRAL_MATERIAL_WARMTH = 0.50
+    private const val MATERIAL_NUDGE_STRENGTH = 0.16
+
+    // Zone-calibrated 1..5 base curves matching the numeric scale of unrated W_M * W_T values.
+    private val upperAndFullBodyCurve = doubleArrayOf(0.15, 0.35, 0.55, 0.80, 1.05)
+    private val lowerBodyCurve = doubleArrayOf(0.10, 0.23, 0.36, 0.52, 0.65)
+    private val headAndFeetCurve = doubleArrayOf(0.15, 0.32, 0.50, 0.70, 0.90)
+    private val accessoryCurve = doubleArrayOf(0.05, 0.12, 0.20, 0.28, 0.35)
+
     // Material warmth W_M.
     val materialWarmth: Map<Material, Double> =
         mapOf(
@@ -72,13 +87,41 @@ object WarmthEncoding {
 
     fun typeWarmth(type: ClothingTypeWithSupertype?): Double = type?.warmth ?: 0.0
 
-    /** Per-piece warmth: W_M(material) * W_T(type). */
+    /**
+     * Per-piece thermal warmth. Non-thermal types (`type.warmth <= 0.0`) always return `0.0`.
+     * Pieces without an explicit [ClothingPiece.warmthLevel] fall back to `W_M(material) * W_T(type)`;
+     * rated pieces (`1..5`) use a zone-calibrated curve with a ±8% material nudge.
+     */
     fun warmth(
         piece: ClothingPiece,
         type: ClothingTypeWithSupertype?,
-    ): Double = (materialWarmth[piece.material] ?: 0.5) * typeWarmth(type)
+    ): Double =
+        if (type == null || type.warmth <= 0.0) {
+            0.0
+        } else {
+            val matWarmth = materialWarmth[piece.material] ?: NEUTRAL_MATERIAL_WARMTH
+            val rawLevel = piece.warmthLevel
+            if (rawLevel == null) {
+                matWarmth * type.warmth
+            } else {
+                val levelIndex = rawLevel.coerceIn(WarmthLevel.MIN, WarmthLevel.MAX) - WarmthLevel.MIN
+                val curve =
+                    when (type.supertype.groupZone) {
+                        CoverageZone.UPPER, CoverageZone.FULL_BODY -> upperAndFullBodyCurve
+                        CoverageZone.LOWER -> lowerBodyCurve
+                        CoverageZone.HEAD, CoverageZone.FEET -> headAndFeetCurve
+                        CoverageZone.ACCESSORIES -> accessoryCurve
+                    }
+                val materialNudge = 1.0 + MATERIAL_NUDGE_STRENGTH * (matWarmth - NEUTRAL_MATERIAL_WARMTH)
+                curve[levelIndex] * materialNudge
+            }
+        }
 
-    /** Sum of warmth over the pieces covering [zone]. */
+    /**
+     * Sum of warmth over the pieces covering [zone]. Multi-zone pieces (e.g. `FULL_BODY` dresses
+     * covering `UPPER` and `LOWER`) split their warmth equally across their covered zones so total
+     * warmth is never double-counted.
+     */
     fun zoneWarmth(
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
@@ -86,7 +129,12 @@ object WarmthEncoding {
     ): Double =
         pieces.sumOf { piece ->
             val type = typeById[piece.typeId]
-            if (type != null && zone in type.supertype.coveredZones) warmth(piece, type) else 0.0
+            val coveredZones = type?.supertype?.coveredZones
+            if (type != null && coveredZones != null && zone in coveredZones) {
+                warmth(piece, type) / coveredZones.size
+            } else {
+                0.0
+            }
         }
 
     /** Sum of warmth over thermal accessories (`ACCESSORIES` pieces with positive type warmth, e.g. scarves and gloves). */

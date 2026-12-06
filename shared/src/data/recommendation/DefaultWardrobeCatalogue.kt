@@ -10,11 +10,15 @@ import nl.petrichor.app.data.wardrobe.CoverageZone
  * body or thermal roles.
  */
 internal object DefaultWardrobeCatalogue {
-    internal const val MID_OR_OUTER_MAX_TEMP_C = 14.0
+    internal const val MID_OR_OUTER_MAX_TEMP_C = 18.0
+    internal const val SHORTS_MIN_DRY_TEMP_C = 18.0
     internal const val RAINY_OUTER_MAX_TEMP_C = 22.0
     internal const val MID_OR_OUTER_MIN_IDEAL_WARMTH = 1.10
     internal const val HEAVY_STACK_MAX_TEMP_C = 8.0
     internal const val HEAVY_STACK_MIN_IDEAL_WARMTH = 1.55
+    internal const val HEAVY_OUTER_MAX_DRY_TEMP_C = 12.0
+    internal const val HEAVY_OUTER_MAX_RAINY_TEMP_C = 14.0
+    private const val HEAVY_OUTER_MIN_WARMTH_LEVEL = 5
 
     /** Stable negative fallback [ClothingTypeWithSupertype] entries used when Room has not seeded built-ins yet. */
     val fallbackTypeById: Map<Long, ClothingTypeWithSupertype>
@@ -85,7 +89,20 @@ internal object DefaultWardrobeCatalogue {
         spec: DefaultPieceSpec,
         tempC: Double,
         isRainy: Boolean,
-    ): Boolean = spec.typeName != "Shorts" || (tempC >= MID_OR_OUTER_MAX_TEMP_C && (!isRainy || tempC >= RAINY_OUTER_MAX_TEMP_C))
+    ): Boolean =
+        when {
+            spec.typeName == "Shorts" -> {
+                tempC >= SHORTS_MIN_DRY_TEMP_C && (!isRainy || tempC >= RAINY_OUTER_MAX_TEMP_C)
+            }
+
+            spec.role == DefaultGarmentRole.UPPER_OUTER && spec.warmthLevel >= HEAVY_OUTER_MIN_WARMTH_LEVEL -> {
+                tempC < HEAVY_OUTER_MAX_DRY_TEMP_C || (isRainy && tempC < HEAVY_OUTER_MAX_RAINY_TEMP_C)
+            }
+
+            else -> {
+                true
+            }
+        }
 
     private fun measureCoverage(
         realPool: List<ClothingPiece>,

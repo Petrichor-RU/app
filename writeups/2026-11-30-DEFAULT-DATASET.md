@@ -74,25 +74,28 @@ Key takeaways:
 
 ---
 
-## 4. Offline Holdout Benchmark and Follow-Up
+## 4. Offline Holdout Benchmark
 
-### 4.1 Held-Out Synthetic Walk Comparison (150 Test Walks, 125 Groups, Seed 42)
+### 4.1 v2 Stratified Synthetic Walk Comparison (330 Test Walks, Seed 42)
 
-Using the offline fitter’s leak-free `stratified_group_split` (834 independent groups: 584 train / 125 validation / 125 test; 700 / 150 / 150 walks), both priors were evaluated on the exact same 150 held-out outfits at zero personal surveys:
+Fitted via the pure-Kotlin JVM fitter (`PopulationPriorFitter.kt`, guarded by `PopulationPriorSyncTest.kt`) on the 2,200-walk v2 dataset (`shared/testResources@jvm/recommendation/population_prior_walks.json`) generated across 4 balanced temperature bands (`-10..5`, `5..14`, `14..22`, `22..35 °C`, 33.0% rainy), all 27 built-in types, explicit `app_material` + `warmthLevel` (`1..5`), and 4 counterfactual pair kinds. Using leak-free `stratifiedGroupSplit` (`train = 1,540`, `val = 330`, `test = 330`, selected `tau = 0.75`, `thermalReg = 1.0`, `ratingReg = 16.0`):
 
-| Zero-survey metric on 150 held-out walks | PET-49 analytical prior | Population prior |
-| --- | ---: | ---: |
-| Mean absolute rating error (1–5 scale, lower is better) | 1.5626 | **0.8542** |
-| Correct thermal verdicts | 104/150 (69.3%) | 106/150 (70.7%) |
-| One-layer pairs ranked correctly | 9/10 | 8/10 |
-| Precipitation pairs ranked correctly | 4/5 | 5/5 |
+| Zero-survey metric on 330 held-out walks | Neutral fallback | `DefaultComfortPrior` (hand-tuned) | `PopulationPrior` (v2) |
+| --- | ---: | ---: | ---: |
+| Mean absolute rating error (1–5 scale, lower is better) | 0.9000 | 1.2843 | **0.8647** |
+| Root mean squared rating error (lower is better) | 1.1133 | 1.6054 | **1.0292** |
+| Ordinal thermal log loss (lower is better) | 1.0986 | 0.9557 | **0.5936** |
+| Ordinal thermal Brier score (lower is better) | 0.6667 | 0.5330 | **0.3464** |
+| Correct thermal verdicts | 26.7% | 58.2% | **74.2%** |
+| Counterfactual concordance — `one_layer` | 0/16 (0.0%) | 15/16 (93.8%) | **15/16 (93.8%)** |
+| Counterfactual concordance — `warmth_level` | 0/13 (0.0%) | 8/13 (61.5%) | **11/13 (84.6%)** |
+| Counterfactual concordance — `material` | 0/12 (0.0%) | 8/12 (66.7%) | **10/12 (83.3%)** |
+| Counterfactual concordance — `precipitation` | 0/13 (0.0%) | 6/13 (46.2%) | **7/13 (53.8%)** |
 
-The population prior reduced Day-0 rating MAE by **0.7084 points (45.3%)** (95% paired group-bootstrap CI `0.50..0.91`, 10,000 resamples, seed 42). On the same test split, the fitter’s ordinal probabilities gave log loss `0.6803` and Brier score `0.4218` (vs `2.4533` / `0.9504` for the legacy hand-tuned formula and `1.0986` / `0.6667` for the neutral proxy).
+Key checks verified by `PopulationPriorSyncTest`:
+- `thermalWeights[lower_std] = +0.273450` (positive, confirming the `FULL_BODY` 50/50 warmth split resolved the legacy negative lower-body thermal weight).
+- `PopulationPrior.kt` is fitted directly through production `BuiltInClothingTypes`, `WarmthEncoding`, `FeatureExtractor`, and `LinearAlgebra`, eliminating offline/on-device feature drift.
 
-### 4.2 Offline Fitter Sync Follow-Up
+### 4.2 Earlier v1 Baseline (150 Test Walks, 125 Groups, Seed 42)
 
-`tools/default-dataset/fit_population_prior.py` has been updated to match PET-49 + PET-56’s production feature extraction:
-- All 27 built-in types from `BuiltInClothingTypes.kt` are now listed in `TYPE_WARMTH_BY_NAME`.
-- `extract_raw_signals` now applies `FOOTWEAR_WARMTH_WEIGHT = 0.20` and includes warm `ACCESSORIES` (`Scarves`, `Gloves`) in `warmth_head_and_feet`, matching `FeatureExtractor.extractRaw`.
-
-Because the raw `merge_kit.zip` and `browser_reviews/jsons/` files stay outside the repository, `PopulationPrior.kt` still carries the coefficients fitted before `FOOTWEAR_WARMTH_WEIGHT = 0.20` was introduced (`warmthHeadAndFeetMean = 0.253843`, which sits ~`2.1σ` above a runtime sneaker-only outfit). Re-running `python3 tools/default-dataset/fit_population_prior.py --merge-kit <path> --reviews-dir <path>` locally and pasting the updated constants into `PopulationPrior.kt` will align `warmthHeadAndFeetMean` and re-verify the holdout metrics under the v5 feature scale.
+For historical reference, the initial 1,000-walk v1 split (`700 / 150 / 150` walks) achieved Day-0 rating MAE `0.8542` vs `1.5626` for the analytical prior, `70.7%` vs `69.3%` thermal accuracy, log loss `0.6803` vs `2.4533`, Brier `0.4218` vs `0.9504`, `8/10` `one_layer`, and `5/5` `precipitation` concordance.

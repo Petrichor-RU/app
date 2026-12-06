@@ -14,26 +14,18 @@ private sealed interface CandidateDedupKey {
         val sortedPieceIds: List<Long>,
     ) : CandidateDedupKey
 
-    data class PartialSuggestion(
-        val sortedPieceIds: List<Long>,
-        val text: String,
-    ) : CandidateDedupKey
-
     data class SelfieOnly(
         val entryId: Long,
     ) : CandidateDedupKey
 
-    data class SuggestionOnly(
-        val text: String?,
-    ) : CandidateDedupKey
+    data object Empty : CandidateDedupKey
 }
 
 /**
  * Deterministic top-3 slate selector:
  * 1. Sorts descending by score with stable tie-breaking in favour of logged outfits, higher past
  *    survey score, newer wear date, and newer creation timestamp.
- * 2. Deduplicates piece-based candidates by sorted piece IDs, selfie-only entries by entry ID,
- *    and text-only suggestions by text.
+ * 2. Deduplicates piece-based candidates by sorted piece IDs and selfie-only entries by entry ID.
  * 3. Enforces core-body diversity (`UPPER`, `LOWER`, `FULL_BODY`) across Slots 1–3 so swapping
  *    only headwear or footwear does not occupy multiple slots.
  * 4. Applies a small deterministic novelty bonus ([SLOT3_NOVELTY_BONUS]) in Slot 3 for thermally
@@ -67,7 +59,7 @@ internal object SlateSelector {
             evaluated
                 .sortedWith(evaluatedRankOrder)
                 .distinctBy { dedupKey(it.candidate) }
-        if (dedupedSorted.size <= 1) return withPriorSummary(context, dedupedSorted.map { it.candidate })
+        if (dedupedSorted.size <= 1) return dedupedSorted.map { it.candidate }
 
         val typeById = context.typeById
         val slot1 = dedupedSorted.first()
@@ -87,18 +79,7 @@ internal object SlateSelector {
             val slot3 = selectSlot3(context, slot1, remainingAfterSlot2, usedCores)
             selected += slot3
         }
-        return withPriorSummary(context, selected.map { it.candidate })
-    }
-
-    private fun withPriorSummary(
-        context: RecommendationScoringContext,
-        candidates: List<OutfitCandidate>,
-    ): List<OutfitCandidate> {
-        val first = candidates.firstOrNull()
-        val coldStart = context.model.observationCount == 0 && context.input.tempC != null
-        if (!coldStart || first == null || first.generalSuggestion != null) return candidates
-        val summary = RecommendationEngine.bandSuggestion(context.input.tempC, context.input.isRainy)
-        return listOf(first.copy(generalSuggestion = summary)) + candidates.drop(1)
+        return selected.map { it.candidate }
     }
 
     internal fun coreBodyKey(
@@ -179,17 +160,6 @@ internal object SlateSelector {
 
     private fun dedupKey(candidate: OutfitCandidate): CandidateDedupKey =
         when {
-            candidate.generalSuggestion != null && candidate.pieces.isNotEmpty() -> {
-                CandidateDedupKey.PartialSuggestion(
-                    sortedPieceIds = candidate.pieces.map { it.id }.sorted(),
-                    text = candidate.generalSuggestion,
-                )
-            }
-
-            candidate.generalSuggestion != null -> {
-                CandidateDedupKey.SuggestionOnly(candidate.generalSuggestion)
-            }
-
             candidate.pieces.isNotEmpty() -> {
                 CandidateDedupKey.PieceSet(candidate.pieces.map { it.id }.sorted())
             }
@@ -199,7 +169,7 @@ internal object SlateSelector {
             }
 
             else -> {
-                CandidateDedupKey.SuggestionOnly(null)
+                CandidateDedupKey.Empty
             }
         }
 }

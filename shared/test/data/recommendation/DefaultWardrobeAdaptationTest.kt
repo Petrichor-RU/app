@@ -59,10 +59,14 @@ class DefaultWardrobeAdaptationTest {
         }
 
     @Test
-    fun `an empty wardrobe gets a jacket mid layer and jeans in slot one at four degrees`() {
-        val coldTypes = defaultTypeNames(RecommendationEngine.recommendOutfits(coldStartInput(4.0)).first())
+    fun `an empty wardrobe gets a winter jacket and jeans in slot one at four degrees`() {
+        val coldTop = RecommendationEngine.recommendOutfits(coldStartInput(4.0)).first()
+        val coldTypes = defaultTypeNames(coldTop)
         assertTrue("Jackets" in coldTypes && "Jeans" in coldTypes, "Cold outfit types: $coldTypes")
-        assertTrue(coldTypes.any { it == "Sweaters" || it == "Hoodies" }, "Cold outfit types: $coldTypes")
+        assertTrue(
+            coldTop.pieces.any { it.name == "Winter Jacket" } || coldTypes.any { it == "Sweaters" || it == "Hoodies" },
+            "Expected insulated winter outerwear or mid layer at 4C: ${coldTop.pieces.map { it.name }}",
+        )
     }
 
     @Test
@@ -189,7 +193,7 @@ class DefaultWardrobeAdaptationTest {
     }
 
     @Test
-    fun `synchronous and suspending entry points match and gate first-slot summary on usable surveys`() =
+    fun `synchronous and suspending entry points match and missing weather returns empty without samples`() =
         runTest {
             val wardrobe = listOf(realTee, realJeans, realJacket, realSweater)
             val types = listOf(teeType, jeansType, jacketType, sweaterType)
@@ -198,40 +202,38 @@ class DefaultWardrobeAdaptationTest {
             val syncSlate = RecommendationEngine.recommendOutfits(coldStart)
             val asyncSlate = RecommendationEngine.recommendOutfitsSuspending(coldStart)
             assertEquals(syncSlate, asyncSlate)
-            assertEquals(RecommendationEngine.bandSuggestion(15.0, isRainy = false), syncSlate.first().generalSuggestion)
-            assertTrue(syncSlate.drop(1).all { it.generalSuggestion == null })
+            assertTrue(syncSlate.isNotEmpty())
 
-            // Unusable survey (missing feeling score) still counts as zero usable observations.
-            val unusable =
-                OutfitEntryWithPieces(
-                    SurveyHistoryFixtures.entry(id = 10L, tempC = 15.0, score = null, verdict = null),
-                    listOf(realTee, realJeans),
-                )
-            val withUnusable = RecommendationEngine.recommendOutfits(coldStart.copy(entries = listOf(unusable)))
-            assertNotNull(withUnusable.first().generalSuggestion)
-
-            // First usable survey clears the first-use summary.
-            val usable = SurveyHistoryFixtures.surveyedEntry(11L, -1, 15.0, listOf(realTee, realJeans), 4, WarmthVerdict.PERFECT)
-            val afterSurvey = RecommendationEngine.recommendOutfits(coldStart.copy(entries = listOf(usable)))
-            assertNull(afterSurvey.first().generalSuggestion)
-
-            // Missing weather keeps logged/textual fallback without injecting sample pieces.
+            // Missing weather returns empty when no logged outfits exist, without injecting sample pieces.
             val noWeather = RecommendationEngine.recommendOutfits(coldStart.copy(tempC = null))
-            assertTrue(noWeather.flatMap { it.pieces }.none { it.isDefaultPiece })
-            assertEquals(RecommendationEngine.bandSuggestion(null), noWeather.first().generalSuggestion)
+            assertTrue(noWeather.isEmpty())
         }
 
     @Test
-    fun `sample shorts are withheld in cold weather and cool rain while staying eligible when warm`() {
-        val coldDry = RecommendationEngine.recommendOutfits(coldStartInput(12.0, isRainy = false))
-        assertTrue(coldDry.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 12C dry")
-        assertTrue("Jeans" in defaultTypeNames(coldDry.first()))
+    fun `sample shorts are withheld below 18C dry and in cool rain while light and winter jackets separate by temperature`() {
+        val coolDry16 = RecommendationEngine.recommendOutfits(coldStartInput(16.0, isRainy = false))
+        assertTrue(coolDry16.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 16C dry")
+        assertTrue("Jeans" in defaultTypeNames(coolDry16.first()))
+        assertTrue(
+            coolDry16.flatMap { it.pieces }.none { it.name == "Winter Jacket" },
+            "Winter Jacket should be withheld at 16C dry",
+        )
 
         val coolRainy = RecommendationEngine.recommendOutfits(coldStartInput(15.0, isRainy = true))
         assertTrue(coolRainy.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 15C rainy")
+        assertTrue(
+            coolRainy.flatMap { it.pieces }.none { it.name == "Winter Jacket" },
+            "Winter Jacket should be withheld at 15C rainy",
+        )
 
         val mildRainy = RecommendationEngine.recommendOutfits(coldStartInput(20.0, isRainy = true))
         assertTrue(mildRainy.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 20C rainy")
+
+        val coldDry = RecommendationEngine.recommendOutfits(coldStartInput(2.0, isRainy = false))
+        assertTrue(
+            coldDry.flatMap { it.pieces }.any { it.name == "Winter Jacket" },
+            "Expected Winter Jacket to appear in freezing cold slate at 2C",
+        )
     }
 
     @Test

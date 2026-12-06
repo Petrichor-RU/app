@@ -71,7 +71,6 @@ class SlateSelectorTest {
         score: Double,
         thermalComfort: Double = 0.9,
         logged: OutfitEntryWithPieces? = null,
-        generalSuggestion: String? = null,
     ): EvaluatedCandidate =
         EvaluatedCandidate(
             candidate =
@@ -79,11 +78,10 @@ class SlateSelectorTest {
                     loggedEntry = logged,
                     pieces = pieces,
                     selfiePath = logged?.entry?.photoPath,
-                    generalSuggestion = generalSuggestion,
                 ),
             score = score,
             comfort =
-                if (pieces.isEmpty() || generalSuggestion != null) {
+                if (pieces.isEmpty()) {
                     null
                 } else {
                     ComfortPrediction(
@@ -118,26 +116,6 @@ class SlateSelectorTest {
         assertEquals(3, selected.size)
         assertEquals(1L, selected[0].loggedEntry?.entry?.id)
         assertEquals(setOf(3L, 4L), selected.drop(1).mapNotNull { it.loggedEntry?.entry?.id }.toSet())
-    }
-
-    @Test
-    fun `suggestion-bearing partial fallback is not collapsed into a logged entry sharing the same piece`() {
-        val tee = SurveyHistoryFixtures.piece(1L, teeType.id)
-        val logged = loggedEntry(1L, listOf(tee), score = 4)
-
-        val selected =
-            SlateSelector.select(
-                context(entries = listOf(logged)),
-                listOf(
-                    evaluated(listOf(tee), score = 3.5, logged = logged),
-                    evaluated(listOf(tee), score = 1.0, generalSuggestion = RecommendationEngine.bandSuggestion(16.0)),
-                ),
-            )
-
-        assertEquals(2, selected.size)
-        assertEquals(1L, selected[0].loggedEntry?.entry?.id)
-        assertEquals(RecommendationEngine.bandSuggestion(16.0), selected[1].generalSuggestion)
-        assertEquals(listOf(tee.id), selected[1].pieces.map { it.id })
     }
 
     @Test

@@ -19,7 +19,6 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.recommendation.OutfitCandidate
-import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
@@ -66,10 +65,8 @@ class RecommendationContentTest {
                                 piece(6, "Sneakers", 15),
                             ),
                         selfiePath = null,
-                        generalSuggestion = null,
                     ),
-                    OutfitCandidate(null, listOf(piece(3, "Other tee", 10)), null, null),
-                    OutfitCandidate(null, emptyList(), null, "T-shirt or shirt"),
+                    OutfitCandidate(null, listOf(piece(3, "Other tee", 10)), null),
                 )
             setContent {
                 MaterialSymbolsRenderingScope {
@@ -107,7 +104,7 @@ class RecommendationContentTest {
         runDesktopComposeUiTest(width = 800, height = 600) {
             val virtualTee = piece(-1, "T-Shirt", -101).copy(imagePath = "default:t_shirt")
             val realJeans = piece(1, "My Jeans", 12L)
-            val candidate = OutfitCandidate(null, listOf(virtualTee, realJeans), null, null)
+            val candidate = OutfitCandidate(null, listOf(virtualTee, realJeans), null)
             val laundryMarks = mutableListOf<Pair<Long, Int>>()
             setContent {
                 MaterialSymbolsRenderingScope {
@@ -143,13 +140,8 @@ class RecommendationContentTest {
         }
 
     @Test
-    fun `fallback suggestion text is shown for a suggestion-only candidate`() =
+    fun `missing forecast with no candidates shows plain no-forecast message`() =
         runDesktopComposeUiTest(width = 800, height = 600) {
-            val suggestion = RecommendationEngine.bandSuggestion(10.0, isRainy = false)
-            val candidates =
-                listOf(
-                    OutfitCandidate(null, emptyList(), null, suggestion),
-                )
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
@@ -159,7 +151,7 @@ class RecommendationContentTest {
                                     locationName = "Amsterdam",
                                     weather = null,
                                     today = today,
-                                    candidates = candidates,
+                                    candidates = emptyList(),
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
@@ -171,45 +163,7 @@ class RecommendationContentTest {
             }
             waitForIdle()
 
-            onNodeWithText(suggestion).assertIsDisplayed()
-        }
-
-    @Test
-    fun `partial-wardrobe candidate displays both rainy suggestion and available piece card`() =
-        runDesktopComposeUiTest(width = 360, height = 640) {
-            val rainySuggestion = RecommendationEngine.bandSuggestion(4.0, isRainy = true)
-            val candidates =
-                listOf(
-                    OutfitCandidate(
-                        loggedEntry = null,
-                        pieces = listOf(piece(1, "Raincoat", 10)),
-                        selfiePath = null,
-                        generalSuggestion = rainySuggestion,
-                    ),
-                )
-            setContent {
-                MaterialSymbolsRenderingScope {
-                    MaterialTheme {
-                        RecommendationContent(
-                            uiState =
-                                RecommendationUiState(
-                                    locationName = "Amsterdam",
-                                    weather = null,
-                                    today = today,
-                                    candidates = candidates,
-                                    typeById = typeById,
-                                    laundryVersion = 0,
-                                ),
-                            onDateSelected = {},
-                            onMarkPieceLaundry = { _, _ -> },
-                        )
-                    }
-                }
-            }
-            waitForIdle()
-
-            onNodeWithText(rainySuggestion).assertIsDisplayed()
-            onNodeWithText("Raincoat").assertIsDisplayed()
+            onNodeWithText("No forecast available — check the Weather tab").assertIsDisplayed()
         }
 
     @Test
@@ -221,7 +175,6 @@ class RecommendationContentTest {
                     OutfitCandidate(
                         null,
                         listOf(piece(1, "Tee", 10), piece(2, "Jeans", 12), piece(5, "Cap", 14), piece(6, "Sneakers", 15)),
-                        null,
                         null,
                     ),
                 )

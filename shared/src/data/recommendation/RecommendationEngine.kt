@@ -13,7 +13,6 @@ data class OutfitCandidate(
     val loggedEntry: OutfitEntryWithPieces?,
     val pieces: List<ClothingPiece>,
     val selfiePath: String?,
-    val generalSuggestion: String?,
 )
 
 /** A labelled display group of pieces. */
@@ -53,10 +52,6 @@ object RecommendationEngine {
     const val MAX_LOGGED_CANDIDATES = 120
     const val MAX_CONSTRUCTED_CANDIDATES = 120
     private const val SCORING_YIELD_INTERVAL = 16
-    private const val COLD_BAND_MAX_C = 5.0
-    private const val COOL_BAND_MAX_C = 12.0
-    private const val MILD_BAND_MAX_C = 18.0
-    private const val WARM_BAND_MAX_C = 24.0
 
     fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, PopulationPrior.prior)
 
@@ -150,25 +145,5 @@ object RecommendationEngine {
                 }
             zonePieces.takeIf { it.isNotEmpty() }?.let { OutfitGroup(zone = zone, label = groupLabel(zone), pieces = it) }
         }
-    }
-
-    /**
-     * Textual temperature band used when no forecast is available, the clean wardrobe is empty,
-     * or no complete core outfit can be constructed.
-     */
-    fun bandSuggestion(
-        tempC: Double?,
-        isRainy: Boolean = false,
-    ): String {
-        if (tempC == null) return "No forecast available — check the Weather tab"
-        val base =
-            when {
-                tempC < COLD_BAND_MAX_C -> "Winter jacket, sweater and long trousers"
-                tempC < COOL_BAND_MAX_C -> "Sweater and long trousers"
-                tempC < MILD_BAND_MAX_C -> "Long-sleeved shirt or light sweater"
-                tempC < WARM_BAND_MAX_C -> "T-shirt or shirt"
-                else -> "T-shirt, shorts if you like"
-            }
-        return if (isRainy) "$base — bring a waterproof jacket or umbrella" else base
     }
 }
