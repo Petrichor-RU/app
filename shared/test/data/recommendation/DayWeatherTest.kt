@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DayWeatherTest {
@@ -22,13 +23,14 @@ class DayWeatherTest {
         date: LocalDate,
         hour: Int,
         temp: Double,
+        feelsLike: Double = temp - 2.0,
         pop: Double = 0.0,
         conditionId: Int = 800,
     ) = HourlySlot(
         epochSeconds = 0,
         localDateTime = LocalDateTime(date, LocalTime(hour, 0)),
         temperatureC = temp,
-        feelsLikeC = temp - 2,
+        feelsLikeC = feelsLike,
         precipitationChance = pop,
         precipitationMm = 0.0,
         windSpeedMs = 3.0,
@@ -37,7 +39,7 @@ class DayWeatherTest {
     )
 
     @Test
-    fun `a likely snowfall does not count as rain but a likely shower under clouds does`() {
+    fun `a likely snowfall does not count as rain a likely shower under clouds does`() {
         val snow = listOf(slot(tomorrow, 11, -1.0, pop = 0.9, conditionId = 601))
         val showerUnderClouds = listOf(slot(tomorrow, 11, 8.0, pop = 0.7, conditionId = 804))
 
@@ -48,6 +50,7 @@ class DayWeatherTest {
     private fun snapshot(
         hourly: List<HourlySlot>,
         current: Int = 5,
+        currentFeelsLike: Int = current - 2,
         description: String = "Clear sky",
         forecast: List<ForecastDay> =
             listOf(
@@ -57,7 +60,7 @@ class DayWeatherTest {
     ) = WeatherSnapshot(
         place = Place("Amsterdam", Coordinates(52.37, 4.89)),
         temperature = current,
-        feelsLike = current - 2,
+        feelsLike = currentFeelsLike,
         description = description,
         icon = "01d",
         conditionId = 800,
@@ -79,14 +82,42 @@ class DayWeatherTest {
         )
 
     @Test
-    fun `engine temperature is the mean over the wearing hours not the min-max midpoint`() {
+    fun `engine temperature prefers wearing-hours feels-like mean over air mean and min-max midpoint`() {
         val day = snapshot(coldMorningMildAfternoon).dayWeatherFor(tomorrow, today)
 
-        // Night slots (05:00 and 23:00) are left out: (3 + 9 + 11 + 9 + 6) / 5.
-        assertEquals(7.6, assertNotNull(day.tempC), 1e-9)
-        // The displayed range is still the whole day's.
+        // Air mean over 08:00..20:00: (3 + 9 + 11 + 9 + 6) / 5 = 7.6; feels-like is 2C colder: 5.6.
+        assertEquals(7.6, assertNotNull(day.wearingHoursTempC), 1e-9)
+        assertEquals(5.6, assertNotNull(day.wearingHoursFeelsLikeC), 1e-9)
+        assertEquals(5.6, assertNotNull(day.tempC), 1e-9)
+        // The displayed range is still the whole day's air min/max.
         assertEquals(1, day.minTemperature)
         assertEquals(11, day.maxTemperature)
+    }
+
+    @Test
+    fun `tempC fallback chain resolves feels-like then air mean then min-max midpoint then single bound`() {
+        assertEquals(
+            8.0,
+            DayWeather(
+                minTemperature = 2,
+                maxTemperature = 14,
+                wearingHoursTempC = 10.0,
+                wearingHoursFeelsLikeC = 8.0,
+            ).tempC,
+        )
+        assertEquals(
+            10.0,
+            DayWeather(
+                minTemperature = 2,
+                maxTemperature = 14,
+                wearingHoursTempC = 10.0,
+                wearingHoursFeelsLikeC = null,
+            ).tempC,
+        )
+        assertEquals(8.0, DayWeather(minTemperature = 2, maxTemperature = 14).tempC)
+        assertEquals(2.0, DayWeather(minTemperature = 2).tempC)
+        assertEquals(14.0, DayWeather(maxTemperature = 14).tempC)
+        assertNull(DayWeather().tempC)
     }
 
     @Test
@@ -101,12 +132,15 @@ class DayWeatherTest {
     }
 
     @Test
-    fun `today blends the current reading with the remaining wearing-hour slots`() {
-        val laterToday = listOf(slot(today, 14, 9.0), slot(today, 17, 7.0))
+    fun `today blends current feels-like with the remaining wearing-hour slots`() {
+        val laterToday = listOf(slot(today, 14, 9.0, feelsLike = 7.0), slot(today, 17, 7.0, feelsLike = 5.0))
 
-        val day = snapshot(laterToday, current = 5).dayWeatherFor(today, today)
+        val day = snapshot(laterToday, current = 5, currentFeelsLike = 3).dayWeatherFor(today, today)
 
-        assertEquals(7.0, assertNotNull(day.tempC), 1e-9)
+        // Air mean: (9 + 7 + 5) / 3 = 7.0; feels-like mean: (7 + 5 + 3) / 3 = 5.0.
+        assertEquals(7.0, assertNotNull(day.wearingHoursTempC), 1e-9)
+        assertEquals(5.0, assertNotNull(day.wearingHoursFeelsLikeC), 1e-9)
+        assertEquals(5.0, assertNotNull(day.tempC), 1e-9)
     }
 
     @Test
@@ -117,7 +151,7 @@ class DayWeatherTest {
     }
 
     @Test
-    fun `without wearing-hour slots the old min-max midpoint is used`() {
+    fun `without wearing-hour slots the min-max midpoint is used`() {
         // Late evening: only a night slot is left for today.
         val day = snapshot(listOf(slot(today, 23, 3.0)), current = 4).dayWeatherFor(today, today)
 

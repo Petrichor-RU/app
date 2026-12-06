@@ -89,7 +89,7 @@ val MIGRATION_2_3 =
                 CASE `t`.`name`
                     WHEN 'T-Shirts' THEN 0.30 WHEN 'Hoodies' THEN 0.85 WHEN 'Sweaters' THEN 0.75
                     WHEN 'Shirts' THEN 0.40 WHEN 'Jackets' THEN 1.00 WHEN 'Jeans' THEN 0.60
-                    WHEN 'Pants' THEN 0.55 WHEN 'Shorts' THEN 0.50 WHEN 'Dresses' THEN 0.90
+                    WHEN 'Pants' THEN 0.55 WHEN 'Shorts' THEN 0.20 WHEN 'Dresses' THEN 0.90
                     WHEN 'Sneakers' THEN 0.30 WHEN 'Caps' THEN 0.30 WHEN 'Ties' THEN 0.0
                     ELSE 0.5
                 END,
@@ -130,4 +130,19 @@ val MIGRATION_3_4 =
             SET `search_term` =
                 lower(replace(CASE WHEN `name` LIKE '%s' THEN substr(`name`, 1, length(`name`) - 1) ELSE `name` END, '-', ' '))
             """.trimIndent()
+    }
+
+/** Version 4 → 5 removes the unused model and aligns the built-in shorts warmth with the fresh catalogue. */
+val MIGRATION_4_5 =
+    object : Migration(4, 5) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSql("DROP TABLE IF EXISTS model_state")
+            connection.execSql(
+                """
+                UPDATE clothing_types SET warmth = 0.20
+                WHERE name = 'Shorts' AND warmth = 0.50
+                    AND supertype_id = (SELECT id FROM clothing_supertypes WHERE name = 'LOWER_BODY')
+                """.trimIndent(),
+            )
+        }
     }

@@ -1,57 +1,35 @@
 package nl.petrichor.app.data.outfit
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import kotlinx.serialization.json.Json
-import nl.petrichor.app.data.database.defaultClothingDao
 import nl.petrichor.app.data.database.defaultOutfitDao
 import nl.petrichor.app.data.media.MediaStorage
-import nl.petrichor.app.data.recommendation.LinearRegression
-import nl.petrichor.app.data.recommendation.WarmthEncoding
-import nl.petrichor.app.data.wardrobe.ClothingDao
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import kotlin.time.Clock
-
-/**
- * Application-level scope for background model retraining, owned by the repository layer
- * (consistent with the project's no-DI style).
- */
-internal val outfitAppScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /**
  * Repository for the outfit journal. Business boundary around [OutfitDao]:
- * stamps creation timestamps, computes laundry-until values, persists entries and piece links
- * in a transaction, and triggers background model retraining after survey changes.
+ * stamps creation timestamps, computes laundry-until values, and persists entries and piece links
+ * in a transaction.
  */
-@Suppress("TooManyFunctions") // repository business boundary around the DAOs
+@Suppress("TooManyFunctions") // repository business boundary around the DAO
 class OutfitLogRepository(
     private val outfitDao: OutfitDao = defaultOutfitDao(),
-    private val clothingDao: ClothingDao = defaultClothingDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val imageDeleter: suspend (String) -> Unit = { path -> MediaStorage.deleteImage(path) },
-    private val appScope: CoroutineScope = outfitAppScope,
 ) {
     val entries: Flow<List<OutfitEntryWithPieces>> = outfitDao.getAll()
-
-    val surveyedCount: Flow<Int> = outfitDao.countSurveyed()
-
-    /** Trained warmth-model state (null until the first retrain); drives MODEL-mode recommendations. */
-    val modelState: Flow<ModelState?> = outfitDao.observeModelState()
 
     private val _laundryVersion = MutableStateFlow(0)
 
@@ -91,7 +69,6 @@ class OutfitLogRepository(
         verdict: WarmthVerdict,
     ) = withContext(ioDispatcher) {
         outfitDao.setSurvey(entryId, score, verdict, Clock.System.now().toEpochMilliseconds())
-        scheduleRetrain()
     }
 
     suspend fun markOutfitLaundry(
@@ -113,14 +90,12 @@ class OutfitLogRepository(
         withContext(ioDispatcher) {
             outfitDao.deleteEntry(entry)
             entry.photoPath?.let { imageDeleter(it) }
-            scheduleRetrain() // deleting an entry shrinks the training data
         }
 
     /**
      * Fills in [snapshot] on [date]'s entries that were saved without weather (logged offline or
      * before the weather had loaded). Entries that already have weather are never touched, and an
-     * empty snapshot changes nothing. Retrains when a filled-in entry was already surveyed, since
-     * it has just become usable training data.
+     * empty snapshot changes nothing.
      *
      * @return the number of entries filled in.
      */
@@ -132,7 +107,6 @@ class OutfitLogRepository(
             if (!snapshot.hasTemperature) return@withContext 0
             val missing = outfitDao.getWithoutWeatherForDate(date)
             missing.forEach { outfitDao.updateEntry(it.withWeather(snapshot)) }
-            if (missing.any { it.surveyFeelingScore != null }) scheduleRetrain()
             missing.size
         }
 
@@ -149,52 +123,6 @@ class OutfitLogRepository(
         withContext(ioDispatcher) {
             outfitDao.getById(id)
         }
-
-    /**
-     * Retrains lazily at app start when the stored model is older than the newest survey.
-     * Call once from the app shell.
-     */
-    fun ensureModelFresh() {
-        appScope.launch(ioDispatcher) {
-            val state = outfitDao.getModelState()
-            val newestSurvey = outfitDao.getNewestSurveyEpochMs()
-            if (state == null || (newestSurvey != null && state.trainedAtEpochMs < newestSurvey)) {
-                retrain()
-            }
-        }
-    }
-
-    private fun scheduleRetrain() {
-        appScope.launch(ioDispatcher) { retrain() }
-    }
-
-    private suspend fun retrain() {
-        val typeById = clothingDao.getTypesWithSupertypes().first().associateBy { it.id }
-        val samples =
-            outfitDao.getTrainingEntries().mapNotNull { entryWithPieces ->
-                val entry = entryWithPieces.entry
-                val tempC =
-                    when {
-                        entry.minTempC != null && entry.maxTempC != null -> (entry.minTempC + entry.maxTempC) / 2
-                        else -> entry.temperatureC
-                    }
-                val score = entry.surveyFeelingScore
-                if (tempC != null && score != null) {
-                    WarmthEncoding.featureVector(tempC, entry.isRainy, entryWithPieces.pieces, typeById) to score.toDouble()
-                } else {
-                    null
-                }
-            }
-        if (samples.isEmpty()) return
-        val coefficients = LinearRegression.fit(samples)
-        outfitDao.insertModelState(
-            ModelState(
-                coefficientsJson = Json.encodeToString(coefficients.toList()),
-                trainedAtEpochMs = Clock.System.now().toEpochMilliseconds(),
-                sampleCount = samples.size,
-            ),
-        )
-    }
 
     companion object {
         fun laundryUntilEpochMs(

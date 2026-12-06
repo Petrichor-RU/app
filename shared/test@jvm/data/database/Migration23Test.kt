@@ -51,13 +51,13 @@ class Migration23Test {
                 raw.execSQL("PRAGMA user_version = 2")
             }
 
-            // Open through Room at v4 with the migration chain: runs both migrations and
+            // Open through Room at v5 with the migration chain: runs the migrations and
             // validates the final schema.
             val db =
                 Room
                     .databaseBuilder<PetrichorDatabase>(name = file.absolutePath)
                     .setDriver(BundledSQLiteDriver())
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
             val types = db.clothingDao().getTypesWithSupertypes().first()
             assertEquals(12, types.size)
