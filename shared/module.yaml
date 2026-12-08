@@ -23,6 +23,8 @@ dependencies:
   - $libs.androidx.room.runtime
   - $libs.imagepickerkmp
   - $libs.kizitonwose.calendar
+  - $libs.maplibre.spatialk.geojson
+  - $libs.maplibre.spatialk.turf
   - $libs.kotlinx.coroutines.test
 
 dependencies@android:

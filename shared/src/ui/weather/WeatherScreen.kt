@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.guide.ClimateProfile
+import nl.petrichor.app.data.guide.HandWrittenGuide
 import nl.petrichor.app.data.location.SelectedLocationStore
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherSnapshot
@@ -202,6 +203,7 @@ internal fun ForecastBody(
         Spacer(Modifier.height(24.dp))
         LocationGuide(
             profile = guide.profile,
+            guide = guide.handWrittenGuide,
             loading = guide.loading,
             expanded = guide.expanded,
             onToggleExpanded = guide.onToggleExpanded,
@@ -297,6 +299,7 @@ internal fun WeatherContent(
 /** Guide inputs collected from the app-shell [GuideViewModel]; falls back to local state without one (tests). */
 private data class GuideState(
     val profile: ClimateProfile?,
+    val handWrittenGuide: HandWrittenGuide?,
     val loading: Boolean,
     val expanded: Boolean,
     val onToggleExpanded: () -> Unit,
@@ -308,11 +311,12 @@ private fun rememberGuideState(guideViewModel: GuideViewModel?): GuideState {
     return if (guideViewModel != null) {
         GuideState(
             profile = guideViewModel.profile.collectAsStateWithLifecycle().value,
+            handWrittenGuide = guideViewModel.handWrittenGuide.collectAsStateWithLifecycle().value,
             loading = guideViewModel.loading.collectAsStateWithLifecycle().value,
             expanded = guideViewModel.expanded.collectAsStateWithLifecycle().value,
             onToggleExpanded = guideViewModel::toggleExpanded,
         )
     } else {
-        GuideState(profile = null, loading = false, expanded = localExpanded) { localExpanded = !localExpanded }
+        GuideState(profile = null, handWrittenGuide = null, loading = false, expanded = localExpanded) { localExpanded = !localExpanded }
     }
 }
