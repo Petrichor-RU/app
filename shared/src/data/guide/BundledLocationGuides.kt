@@ -1,8 +1,8 @@
 package nl.petrichor.app.data.guide
 
 /**
- * The bundled hand-written location guides, keyed by the GeoJSON feature id in
- * [BUNDLED_GUIDE_AREAS_GEOJSON]. Authored by us and shipped with the app; not user-editable.
+ * The bundled hand-written location guides, keyed by the GeoJSON feature id in the bundled
+ * [BundledGuideAreas] resource. Authored by us and shipped with the app; not user-editable.
  * Every guide defines all five sections — a section present here always replaces the automatic
  * [GuideEngine] advice for that part, even when it is empty. Advice kinds are chosen from the
  * existing [AdviceKind] values; [GuideSection.note] is the free-text piece the UI marks with an

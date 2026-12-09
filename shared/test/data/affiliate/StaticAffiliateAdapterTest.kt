@@ -9,13 +9,10 @@ import nl.petrichor.app.data.affiliate.adapters.staticAdapters
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.Place
-import kotlin.io.encoding.Base64
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StaticAffiliateAdapterTest {
@@ -27,7 +24,7 @@ class StaticAffiliateAdapterTest {
         store = AffiliateStore.HM,
         name = "Picked item",
         url = url,
-        imageUrl = null,
+        image = null,
         price = null,
         description = null,
         typeName = typeName,
@@ -42,7 +39,7 @@ class StaticAffiliateAdapterTest {
         name = name,
         store = AffiliateStore.FLIPKART,
         url = url,
-        imageUrl = null,
+        image = null,
         price = null,
         description = null,
         type = TestClothingTypes.type("Hoodies"),
@@ -85,20 +82,9 @@ class StaticAffiliateAdapterTest {
             assertEquals("€22.50", item.price)
         }
 
-    @Test
-    fun `the shipped entry bundles its photo as base64 so the card needs no network`() =
-        runTest {
-            val item =
-                StaticAffiliateAdapter(
-                    types = { TestClothingTypes.types },
-                ).fetch(TestClothingTypes.type("Jeans"), MAX_AFFILIATE_ITEMS).single()
-            assertNull(item.imageUrl)
-            val bytes = Base64.decode(assertNotNull(item.imageBase64).filterNot { it.isWhitespace() })
-            // JPEG magic bytes (FF D8) — the bundled photo is a real image, not a stub.
-            assertEquals(0xFF.toByte(), bytes[0])
-            assertEquals(0xD8.toByte(), bytes[1])
-            assertTrue(bytes.size > 40_000, "expected the card-sized JPEG, got ${bytes.size} bytes")
-        }
+    // The test that reads the shipped entry's bundled photo resource lives in
+    // shared/test@jvm/data/affiliate/StaticAffiliateBundledImageTest.kt: compose resources cannot
+    // be read in Android local unit tests, so it must not run on that target.
 
     @Test
     fun `the shipped always-show entry is returned for any requested type`() =
@@ -308,7 +294,7 @@ class StaticAffiliateAdapterTest {
                         store = AffiliateStore.FLIPKART,
                         name = "Flipkart pick",
                         url = "https://www.flipkart.com/pick",
-                        imageUrl = null,
+                        image = null,
                         price = null,
                         description = null,
                         typeName = "Hoodies",

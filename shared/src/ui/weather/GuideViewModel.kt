@@ -20,13 +20,14 @@ import nl.petrichor.app.data.weather.Place
  * switches, on the location picker opening, and on the forecast's loading spinner swapping the content, and a
  * fetch is never cancelled together with the page.
  *
- * @param locateGuide the bundled hand-written guide lookup by coordinate; injected for tests.
+ * @param locateGuide the bundled hand-written guide lookup by coordinate; suspend because it reads
+ *   the bundled GeoJSON resource on first use. Injected for tests.
  * @param loadClimate the single climate request; injected for tests. Kept as the last parameter
  *   so existing `GuideViewModel { place, humidity -> ... }` trailing-lambda call sites still bind
  *   to it.
  */
 class GuideViewModel(
-    private val locateGuide: (Coordinates) -> HandWrittenGuide? = GuideAreaLocator::guideFor,
+    private val locateGuide: suspend (Coordinates) -> HandWrittenGuide? = GuideAreaLocator::guideFor,
     private val loadClimate: suspend (Place, Int) -> ClimateProfile? = { place, humidity -> GuideRepository().climateFor(place, humidity) },
 ) : ViewModel() {
     private val mutableProfile = MutableStateFlow<ClimateProfile?>(null)
@@ -76,7 +77,7 @@ class GuideViewModel(
     ) {
         // The hand-written guide match depends only on the place's coordinates, so it is set for
         // every requested place (also when the climate below is skipped as already loaded).
-        mutableGuide.value = locateGuide(place.coordinates)
+        viewModelScope.launch { mutableGuide.value = locateGuide(place.coordinates) }
         if (mutableProfile.value?.place == place || inFlightPlace == place) return
         inFlightPlace = place
         viewModelScope.launch {

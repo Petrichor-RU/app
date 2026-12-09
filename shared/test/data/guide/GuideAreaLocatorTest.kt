@@ -1,12 +1,9 @@
 package nl.petrichor.app.data.guide
 
 import nl.petrichor.app.data.weather.Coordinates
-import org.maplibre.spatialk.geojson.PolygonGeometry
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class GuideAreaLocatorTest {
     private fun guide(areaId: String) =
@@ -118,34 +115,7 @@ class GuideAreaLocatorTest {
         assertEquals("known", GuideAreaLocator.guideFor(Coordinates(2.0, 2.0), geoJson, guides("known"))?.areaId)
     }
 
-    @Test
-    fun `bundled netherlands area contains Amsterdam and excludes Berlin`() {
-        assertEquals("netherlands", GuideAreaLocator.guideFor(Coordinates(52.3676, 4.9041))?.areaId)
-        assertNull(GuideAreaLocator.guideFor(Coordinates(52.52, 13.405)))
-    }
-
-    @Test
-    fun `bundled guide areas parse as polygon features and every id resolves to bundled content`() {
-        val areas = GuideAreaLocator.parseAreas(BUNDLED_GUIDE_AREAS_GEOJSON)
-
-        assertTrue(areas.isNotEmpty(), "The bundled guide areas must define at least one area.")
-        areas.forEach { area ->
-            assertTrue(area.geometry is PolygonGeometry, "Guide area '${area.properties.id}' must be a Polygon or MultiPolygon.")
-            assertNotNull(
-                BundledLocationGuides.guides[area.properties.id],
-                "No bundled guide content for area id '${area.properties.id}'.",
-            )
-        }
-    }
-
-    @Test
-    fun `every bundled guide is bound to a geographical area`() {
-        val areaIds = GuideAreaLocator.parseAreas(BUNDLED_GUIDE_AREAS_GEOJSON).map { it.properties.id }.toSet()
-
-        assertTrue(BundledLocationGuides.guides.isNotEmpty(), "There must be at least one bundled guide.")
-        BundledLocationGuides.guides.forEach { (id, guide) ->
-            assertTrue(id in areaIds, "Bundled guide '$id' has no GeoJSON area in BUNDLED_GUIDE_AREAS_GEOJSON.")
-            assertEquals(id, guide.areaId, "Bundled guide's areaId must match its map key.")
-        }
-    }
+    // The tests that read the bundled guide_areas.geojson resource live in
+    // shared/test@jvm/data/guide/BundledGuideAreasTest.kt: compose resources cannot be read in
+    // Android local unit tests, so they must not run on that target.
 }
