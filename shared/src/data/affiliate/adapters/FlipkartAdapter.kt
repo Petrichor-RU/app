@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.affiliate.AffiliateAdapter
+import nl.petrichor.app.data.affiliate.AffiliateImage
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
 import nl.petrichor.app.data.affiliate.affiliateHttpClient
@@ -67,7 +68,7 @@ internal class FlipkartAdapter(
                         store = AffiliateStore.FLIPKART,
                         name = item.title,
                         url = affiliateUrl(item.url),
-                        imageUrl = item.imageUrl,
+                        image = item.imageUrl?.let { AffiliateImage.Remote(it) },
                         price = item.price,
                         description = item.description,
                         type = type,
@@ -158,7 +159,7 @@ internal class FlipkartAdapter(
                 store = AffiliateStore.FLIPKART,
                 name = name,
                 url = affiliateUrl(url),
-                imageUrl = image,
+                image = image?.let { AffiliateImage.Remote(it) },
                 price = price,
                 description = null,
                 type = type,
@@ -218,7 +219,7 @@ internal fun List<FlipkartPrice>.effectivePrice(): String? =
         // neither win the minimum nor render as a non-numeric price.
         (p.value ?: p.decimalValue?.replace(",", "")?.toDoubleOrNull())?.let { p to it }
     }.minByOrNull { it.second }
-        ?.let { (p, _) ->
+        ?.let { [p, _] ->
             p.decimalValue?.let { d -> "${currencySymbol(p.currency)} $d" }
                 ?: p.value?.let { "${currencySymbol(p.currency)} $it" }
         }

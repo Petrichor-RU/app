@@ -34,18 +34,47 @@ data class AffiliateItem(
     val name: String,
     val store: AffiliateStore,
     val url: String,
-    val imageUrl: String?,
-    /**
-     * Bundled base64 photo for hand-picked static items, so they render with no network request
-     * (offline, and on WASM where remote fetches are usually CORS-blocked). Takes precedence over
-     * [imageUrl] when both are set.
-     */
-    val imageBase64: String? = null,
+    /** The product photo, or null when the item has none. */
+    val image: AffiliateImage? = null,
     /** Display-ready price (e.g. "€12.00"); shown on the detail screen only, never on the card. */
     val price: String?,
     val description: String?,
     val type: ClothingType,
 )
+
+/**
+ * A sponsored item's photo: exactly one source, either a [Remote] URL fetched over the network
+ * (fails offline, and is usually CORS-blocked on WASM) or a [Bundled] app resource read from the
+ * app bundle (no network at all).
+ */
+sealed interface AffiliateImage {
+    /** Remote image URL; only https URLs are kept (enforced by [buildAffiliateItem]). */
+    data class Remote(
+        val url: String,
+    ) : AffiliateImage
+
+    /** Bundled photo; renders with no network request (offline, WASM/CORS). */
+    data class Bundled(
+        val image: BundledProductImage,
+    ) : AffiliateImage
+}
+
+/**
+ * A product photo bundled with the app as a compose resource (`composeResources/files`), used for
+ * hand-picked static affiliate items. [resourcePath] is the compose-resources path that
+ * [nl.petrichor.app.data.media.loadBundledImagePainter] reads via `Res.readBytes` — bundled into
+ * the app, so rendering it needs no network request and works on WASM, where remote image fetches
+ * are usually CORS-blocked.
+ */
+enum class BundledProductImage(
+    val resourcePath: String,
+) {
+    /**
+     * The H&M jeans product photo: a card-sized (683x1024) JPEG derivative of the image.hm.com
+     * original, downloaded once and bundled as `composeResources/files/hm_jeans.jpg`.
+     */
+    HM_JEANS("files/hm_jeans.jpg"),
+}
 
 enum class TemperatureBand {
     WARM,

@@ -18,29 +18,46 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
+import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.guide.AdviceKind
 import nl.petrichor.app.data.guide.ClimateProfile
 import nl.petrichor.app.data.guide.GuideEngine
+import nl.petrichor.app.data.guide.HandWrittenGuide
 import nl.petrichor.app.data.guide.Season
 import kotlin.math.roundToInt
 
 /**
- * The guide's advice cards: a "General" card first when some advice holds for all four seasons,
- * then one lightly season-tinted card per meteorological season (Winter → Autumn). These are the
+ * The guide's advice cards: a "General" card first when that section has anything to show, then
+ * one lightly season-tinted card per meteorological season (Winter → Autumn). These are the
  * only components in the guide with a background colour.
+ *
+ * When a bundled hand-written [guide] applies to the displayed place, every section comes from
+ * the guide and overrides the automatic [GuideEngine] advice (a present-but-empty section shows
+ * no advice rows). Without a guide, the [GuideEngine] advice is used and kinds already shown in
+ * the General card are not repeated on the season cards. Temperature and rain always come from
+ * the place's own [profile].
  */
 @Composable
 internal fun GuideSeasonCards(
     profile: ClimateProfile,
+    guide: HandWrittenGuide? = null,
     modifier: Modifier = Modifier,
 ) {
-    val general = GuideEngine.generalAdvice(profile)
+    val generalAdvice = guide?.general?.adviceKinds ?: GuideEngine.generalAdvice(profile)
+    val generalNote = guide?.general?.note
+    val generalExcluded = if (guide == null) generalAdvice.toSet() else emptySet()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (general.isNotEmpty()) {
-            GuideGeneralCard(advice = general)
+        if (generalAdvice.isNotEmpty() || !generalNote.isNullOrBlank()) {
+            GuideGeneralCard(advice = generalAdvice, note = generalNote)
         }
         Season.all.forEach { season ->
-            SeasonCard(profile = profile, season = season, excluded = general.toSet())
+            val section = guide?.sectionFor(season)
+            SeasonCard(
+                profile = profile,
+                season = season,
+                advice = section?.adviceKinds ?: GuideEngine.seasonAdvice(profile, season).filterNot { it in generalExcluded },
+                note = section?.note,
+            )
         }
     }
 }
@@ -49,11 +66,10 @@ internal fun GuideSeasonCards(
 private fun SeasonCard(
     profile: ClimateProfile,
     season: Season,
-    excluded: Set<AdviceKind>,
+    advice: List<AdviceKind>,
+    note: String?,
 ) {
     val summary = GuideEngine.seasonSummary(profile, season)
-    // Kinds already shown in the General section are not repeated on the season card.
-    val advice = GuideEngine.seasonAdvice(profile, season).filterNot { it in excluded }
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = seasonCardColor(season)),
@@ -78,6 +94,10 @@ private fun SeasonCard(
                 Spacer(Modifier.height(10.dp))
                 advice.forEach { kind -> AdviceRow(kind) }
             }
+            if (!note.isNullOrBlank()) {
+                Spacer(Modifier.height(if (advice.isEmpty()) 10.dp else 6.dp))
+                GuideNoteRow(note)
+            }
         }
     }
 }
@@ -97,5 +117,23 @@ internal fun AdviceRow(kind: AdviceKind) {
         )
         Spacer(Modifier.width(8.dp))
         Text(text = kind.template, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** The hand-written note of a guide section, marked with an information icon. */
+@Composable
+internal fun GuideNoteRow(note: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 4.dp),
+    ) {
+        MaterialSymbol(
+            iconName = MaterialSymbols.INFO,
+            contentDescription = null,
+            size = 20.dp,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(text = note, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -23,7 +23,7 @@ class SponsoredClothingCardTest {
             name = name,
             store = AffiliateStore.FLIPKART,
             url = "https://www.flipkart.com/p/itm123",
-            imageUrl = null, // no network in tests: the placeholder icon path
+            image = null, // no network in tests: the placeholder icon path
             price = "€ 12.00",
             description = null,
             type = TestClothingTypes.type("Hoodies"),

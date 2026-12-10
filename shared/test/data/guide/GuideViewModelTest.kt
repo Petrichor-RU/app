@@ -128,6 +128,71 @@ class GuideViewModelTest {
         }
 
     @Test
+    fun `hand-written guide match is published per requested place and cleared outside bundled areas`() =
+        runTest {
+            val guide =
+                HandWrittenGuide(
+                    areaId = "test-area",
+                    areaName = "Test area",
+                    general = GuideSection(),
+                    winter = GuideSection(),
+                    spring = GuideSection(),
+                    summer = GuideSection(),
+                    autumn = GuideSection(),
+                )
+            val viewModel =
+                GuideViewModel(
+                    loadClimate = { place, _ -> profile(place) },
+                    locateGuide = { coordinates -> if (coordinates == amsterdam.coordinates) guide else null },
+                )
+
+            assertNull(viewModel.handWrittenGuide.value)
+
+            viewModel.ensureClimateLoaded(amsterdam, 60)
+            advanceUntilIdle()
+            assertEquals(guide, viewModel.handWrittenGuide.value)
+
+            viewModel.ensureClimateLoaded(helsinki, 60)
+            advanceUntilIdle()
+            assertNull(viewModel.handWrittenGuide.value)
+        }
+
+    @Test
+    fun `guide match is refreshed even when the climate for the place is already loaded`() =
+        runTest {
+            var loads = 0
+            val guide =
+                HandWrittenGuide(
+                    areaId = "test-area",
+                    areaName = "Test area",
+                    general = GuideSection(),
+                    winter = GuideSection(),
+                    spring = GuideSection(),
+                    summer = GuideSection(),
+                    autumn = GuideSection(),
+                )
+            val viewModel =
+                GuideViewModel(
+                    loadClimate = { place, _ ->
+                        loads++
+                        profile(place)
+                    },
+                    locateGuide = { guide },
+                )
+
+            viewModel.ensureClimateLoaded(amsterdam, 60)
+            advanceUntilIdle()
+            assertEquals(1, loads)
+            assertEquals(guide, viewModel.handWrittenGuide.value)
+
+            // Second call for the same place skips the fetch but still re-publishes the guide.
+            viewModel.ensureClimateLoaded(amsterdam, 60)
+            advanceUntilIdle()
+            assertEquals(1, loads)
+            assertEquals(guide, viewModel.handWrittenGuide.value)
+        }
+
+    @Test
     fun `expansion flag toggles and is exposed as state`() =
         runTest {
             val viewModel = GuideViewModel { _, _ -> null }

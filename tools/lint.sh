@@ -9,7 +9,7 @@
 # The pinned, self-contained CLI jars are downloaded once into build/lint-tools/
 # (checksum-verified), so each tool runs isolated and no project dependency is needed.
 # Versions follow the recommendations on https://kotlinlang.org/docs/jvm-code-analysis.html
-# at implementation time (ktlint 1.8.0, detekt 1.23.8).
+# at implementation time (ktlint 2.0.0, detekt 2.0.0-alpha.7).
 
 set -e -u
 
@@ -17,15 +17,23 @@ root="${1:?usage: lint.sh <project-root> [format]}"
 mode="${2:-check}"
 root="$(cd "$root" && pwd)"
 
-KTLINT_VERSION="1.8.0"
+# ktlint 2.x moved to the io.github.ktlint.core group; 2.0.0 embeds a Kotlin
+# compiler new enough to parse Kotlin 2.5 syntax (name-based destructuring).
+# Central publishes no .sha256 for this artifact, so the hash below is the
+# sha256 of the jar downloaded over HTTPS from the URL.
+KTLINT_VERSION="2.0.0"
 KTLINT_JAR="ktlint-cli-${KTLINT_VERSION}-all.jar"
-KTLINT_SHA256="369ad2b789f95a011f807e1fcb690ccef80bd7cd014fd139e73ae82dcc0baeab"
-KTLINT_URL="https://repo1.maven.org/maven2/com/pinterest/ktlint/ktlint-cli/${KTLINT_VERSION}/${KTLINT_JAR}"
+KTLINT_SHA256="e1c8a7ca9432485887e9f788e272a949f08b3a0c26fb5f3cef49697cb46e4b1f"
+KTLINT_URL="https://repo1.maven.org/maven2/io/github/ktlint/core/ktlint-cli/${KTLINT_VERSION}/${KTLINT_JAR}"
 
-DETEKT_VERSION="1.23.8"
+# detekt 2.0.0-alpha.7 embeds a Kotlin compiler new enough to parse Kotlin 2.5 syntax
+# (name-based destructuring). 2.0.0 is alpha-only: it is published on GitHub releases,
+# not Maven Central, so the hash below is the sha256 of the jar downloaded over HTTPS
+# from the release asset URL.
+DETEKT_VERSION="2.0.0-alpha.7"
 DETEKT_JAR="detekt-cli-${DETEKT_VERSION}-all.jar"
-DETEKT_SHA256="3afe89a11120303c73c9bdda3d8fe558dd9070a6937d27819ddc04b275381245"
-DETEKT_URL="https://repo1.maven.org/maven2/io/gitlab/arturbosch/detekt/detekt-cli/${DETEKT_VERSION}/${DETEKT_JAR}"
+DETEKT_SHA256="c28467b0cfb164007dbc8427f5246fc557b5c84e6e99b20a9831503144580ac6"
+DETEKT_URL="https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/${DETEKT_JAR}"
 
 tools_dir="$root/build/lint-tools"
 mkdir -p "$tools_dir"
@@ -67,7 +75,8 @@ for module in shared androidApp desktopApp iosApp webApp; do
   for sub in "$module"/src "$module"/test "$module"/src@* "$module"/test@*; do
     [ -d "$sub" ] || continue
     set -- "$@" "$sub/**/*.kt"
-    detekt_inputs="${detekt_inputs:+$detekt_inputs,}$sub"
+    # detekt 2.x separates multiple --input paths with ':' on *nix (1.x used ',').
+    detekt_inputs="${detekt_inputs:+$detekt_inputs:}$sub"
   done
 done
 
