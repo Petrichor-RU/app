@@ -248,14 +248,14 @@ class CandidateGeneratorTest {
     fun `identical piece sets across journal entries deduplicate while distinct selfie-only entries stay distinct`() {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id)
-        val dup1 = OutfitEntryWithPieces(entry(1, tempC = 15.0, score = 5), listOf(tee, jeans))
-        val dup2 = OutfitEntryWithPieces(entry(2, tempC = 15.0, score = 4), listOf(tee, jeans))
-        val selfie1 = OutfitEntryWithPieces(entry(3, tempC = 15.0, score = 5, photoPath = "s1.jpg"), emptyList())
-        val selfie2 = OutfitEntryWithPieces(entry(4, tempC = 15.0, score = 5, photoPath = "s2.jpg"), emptyList())
+        val dup1 = OutfitEntryWithPieces(entry(1, tempC = 20.0, score = 5), listOf(tee, jeans))
+        val dup2 = OutfitEntryWithPieces(entry(2, tempC = 20.0, score = 4), listOf(tee, jeans))
+        val selfie1 = OutfitEntryWithPieces(entry(3, tempC = 20.0, score = 5, photoPath = "s1.jpg"), emptyList())
+        val selfie2 = OutfitEntryWithPieces(entry(4, tempC = 20.0, score = 5, photoPath = "s2.jpg"), emptyList())
 
         val ranked =
             RecommendationEngine.recommendOutfits(
-                input(pieces = listOf(tee, jeans), entries = listOf(dup2, dup1, selfie1, selfie2), tempC = 15.0),
+                input(pieces = listOf(tee, jeans), entries = listOf(dup2, dup1, selfie1, selfie2), tempC = 20.0),
             )
 
         val pieceCandidates = ranked.filter { it.pieces.isNotEmpty() }

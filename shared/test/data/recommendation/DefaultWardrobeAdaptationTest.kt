@@ -467,6 +467,74 @@ class DefaultWardrobeAdaptationTest {
         )
     }
 
+    @Test
+    fun `empty wardrobe cold start recommends winter extremities in cold weather omits them in mild weather and avoids flicker`() {
+        assertColdExtremityInclusion(listOf(-10.0, -4.0, -2.0, 0.0, 2.0, 4.0), isRainy = false)
+        assertColdExtremityInclusion(listOf(-4.0, 0.0, 2.0, 4.0), isRainy = true)
+        assertWarmExtremityExclusion(listOf(12.0, 14.0, 16.0, 20.0, 24.0, 28.0), isRainy = false)
+        assertWarmExtremityExclusion(listOf(14.0, 20.0), isRainy = true)
+
+        // Dry sweep (-10..28 C in 2 C steps): Slot 1 extremity warmth is monotonically non-increasing
+        // and Gloves never flickers back on after dropping off (in Slot 1 or across all 3 slots).
+        var prevExtremityWarmth = Double.POSITIVE_INFINITY
+        var glovesDroppedInSlot1 = false
+        var glovesDroppedInSlate = false
+        for (tempStep in -10..28 step 2) {
+            val tempC = tempStep.toDouble()
+            val slate = RecommendationEngine.recommendOutfits(coldStartInput(tempC, isRainy = false))
+            val slot1 = slate.first()
+            val raw =
+                FeatureExtractor.extractRaw(
+                    tempC = tempC,
+                    isRainy = false,
+                    pieces = slot1.pieces,
+                    typeById = DefaultGarmentTemplates.fallbackTypeById,
+                )
+            assertTrue(
+                raw.warmthHeadAndFeet <= prevExtremityWarmth + 1e-9,
+                "Expected non-increasing Slot 1 extremity warmth at $tempC C: ${raw.warmthHeadAndFeet} > $prevExtremityWarmth",
+            )
+            prevExtremityWarmth = raw.warmthHeadAndFeet
+
+            val hasGlovesInSlot1 = slot1.pieces.any { it.name == "Gloves" }
+            assertFalse(glovesDroppedInSlot1 && hasGlovesInSlot1, "Gloves flickered back on in Slot 1 at $tempC C")
+            if (!hasGlovesInSlot1) glovesDroppedInSlot1 = true
+
+            val hasGlovesInSlate = slate.any { candidate -> candidate.pieces.any { it.name == "Gloves" } }
+            assertFalse(glovesDroppedInSlate && hasGlovesInSlate, "Gloves flickered back on in top-3 slate at $tempC C")
+            if (!hasGlovesInSlate) glovesDroppedInSlate = true
+        }
+    }
+
+    private fun assertColdExtremityInclusion(
+        temps: List<Double>,
+        isRainy: Boolean,
+    ) {
+        val expectedNames = setOf("Beanie", "Scarf", "Gloves")
+        for (tempC in temps) {
+            val slot1 = RecommendationEngine.recommendOutfits(coldStartInput(tempC, isRainy = isRainy)).first()
+            val slot1Names = slot1.pieces.mapNotNull { it.name }.toSet()
+            assertTrue(
+                expectedNames.all { it in slot1Names },
+                "Expected Beanie, Scarf, and Gloves in Slot 1 at $tempC C rainy=$isRainy, got $slot1Names",
+            )
+        }
+    }
+
+    private fun assertWarmExtremityExclusion(
+        temps: List<Double>,
+        isRainy: Boolean,
+    ) {
+        val winterTypes = setOf("Beanies", "Scarves", "Gloves")
+        for (tempC in temps) {
+            val slate = RecommendationEngine.recommendOutfits(coldStartInput(tempC, isRainy = isRainy))
+            assertTrue(
+                slate.all { candidate -> defaultTypeNames(candidate).none { it in winterTypes } },
+                "Expected no winter extremities at $tempC C rainy=$isRainy, got ${slate.map(::defaultTypeNames)}",
+            )
+        }
+    }
+
     private fun defaultTypeNames(candidate: OutfitCandidate): Set<String> =
         candidate.pieces
             .filter { it.isDefaultPiece }

@@ -136,7 +136,7 @@ internal object EvaluationHarness {
      * Benchmarks end-to-end [ComfortModel.fit] (active feature selection, feature extraction, and
      * dual Cholesky solves) plus 120-candidate [ComfortModel.predict] (including
      * [FeatureExtractor.extractForModel]) at maximum feature dimension
-     * (`d = FeatureExtractor.MAX_TOTAL_FEATURES = 61`).
+     * (`d = FeatureExtractor.MAX_TOTAL_FEATURES = 63`).
      */
     fun benchmarkMaxDimensionLatency(seed: Int = 7): LatencyBenchmarkReport {
         val fixture = buildMaxDimensionFixture(seed)

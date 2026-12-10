@@ -16,6 +16,8 @@ class PopulationPriorSyncTest {
     private companion object {
         const val TOLERANCE = 1e-5
         const val LOWER_STD_INDEX = 4
+        const val TEMP_SQUARED_INDEX = 10
+        const val TEMP_HEAD_FEET_INDEX = 11
     }
 
     @Test
@@ -27,6 +29,14 @@ class PopulationPriorSyncTest {
         assertTrue(
             fitted.thermalWeights[LOWER_STD_INDEX] > 0.0,
             "Expected positive thermal weight for lower_std after FULL_BODY split, got ${fitted.thermalWeights[LOWER_STD_INDEX]}",
+        )
+        assertTrue(
+            fitted.ratingWeights[TEMP_SQUARED_INDEX] < 0.0,
+            "Expected negative rating weight for temp_std^2, got ${fitted.ratingWeights[TEMP_SQUARED_INDEX]}",
+        )
+        assertTrue(
+            fitted.ratingWeights[TEMP_HEAD_FEET_INDEX] < 0.0,
+            "Expected negative rating weight for temp_std * headFeet_std, got ${fitted.ratingWeights[TEMP_HEAD_FEET_INDEX]}",
         )
 
         val pop = fit.populationHoldout

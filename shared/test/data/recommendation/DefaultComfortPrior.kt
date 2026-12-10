@@ -29,11 +29,11 @@ internal object DefaultComfortPrior {
 
     // Quadratic comfort peak matching W_ideal(T, rain) without flat-clipping at 5.0.
     private val defaultRatingWeights: DoubleArray =
-        doubleArrayOf(4.20, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.92, -0.42, 0.30)
+        doubleArrayOf(4.20, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.92, -0.42, 0.30, 0.0, 0.0)
 
     // Baseline thermal sensation: 1.5 * (totalWarmth - W_ideal(T, rain)) + 0.15 * headFeet_std.
     private val defaultThermalWeights: DoubleArray =
-        doubleArrayOf(0.0, 0.90, -0.30, 0.75, 0.30, 0.15, 0.0, 0.0, 0.0, 0.0)
+        doubleArrayOf(0.0, 0.90, -0.30, 0.75, 0.30, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
     val prior: ComfortPrior
         get() =

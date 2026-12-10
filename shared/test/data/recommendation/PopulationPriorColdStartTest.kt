@@ -2,9 +2,18 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.beanieType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.coatType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.dressType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.glovesType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.hoodieType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.jacketType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.jeansType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.piece
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.scarfType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.shirtType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.shortsType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.sweaterType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.teeType
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.CoverageZone
@@ -140,6 +149,98 @@ class PopulationPriorColdStartTest {
 
         assertEquals(personalPieces.map { it.id }.toSet(), model.activePieceIds.toSet())
         assertEquals(10, model.observationCount)
+    }
+
+    @Test
+    fun `populated wardrobe cold start includes winter extremities in cold weather and omits them in mild weather`() {
+        val fullTypes =
+            listOf(
+                coatType,
+                jacketType,
+                sweaterType,
+                hoodieType,
+                shirtType,
+                teeType,
+                jeansType,
+                shortsType,
+                beanieType,
+                scarfType,
+                glovesType,
+            )
+        val fullWardrobe =
+            listOf(
+                piece(101, coatType.id, Material.WOOL, "Coat"),
+                piece(102, jacketType.id, Material.POLYESTER, "Jacket"),
+                piece(103, sweaterType.id, Material.WOOL, "Sweater"),
+                piece(104, hoodieType.id, Material.COTTON, "Hoodie"),
+                piece(105, shirtType.id, Material.COTTON, "Shirt"),
+                piece(106, teeType.id, Material.COTTON, "T-Shirt"),
+                piece(107, jeansType.id, Material.COTTON, "Jeans"),
+                piece(108, shortsType.id, Material.COTTON, "Shorts"),
+                piece(109, beanieType.id, Material.WOOL, "Beanie"),
+                piece(110, scarfType.id, Material.WOOL, "Scarf"),
+                piece(111, glovesType.id, Material.WOOL, "Gloves"),
+            )
+        val winterExtremityTypeIds = setOf(beanieType.id, scarfType.id, glovesType.id)
+
+        for (tempC in listOf(-2.0, 0.0, 2.0, 4.0)) {
+            val slot1 = RecommendationEngine.recommendOutfits(coldStartInput(tempC, fullWardrobe, fullTypes, isRainy = false)).first()
+            val slot1TypeIds = slot1.pieces.map { it.typeId }.toSet()
+            assertTrue(
+                slot1TypeIds.any { it in winterExtremityTypeIds },
+                "Expected winter extremity protection in Slot 1 at $tempC C, got ${slot1.pieces.map { it.name }}",
+            )
+        }
+
+        for (tempC in listOf(14.0, 20.0, 26.0)) {
+            val slate = RecommendationEngine.recommendOutfits(coldStartInput(tempC, fullWardrobe, fullTypes, isRainy = false))
+            assertTrue(
+                slate.all { candidate -> candidate.pieces.none { it.typeId in winterExtremityTypeIds } },
+                "Expected no winter accessories in slate at $tempC C, got ${slate.map { c -> c.pieces.map { it.name } }}",
+            )
+        }
+    }
+
+    @Test
+    fun `adding winter extremities to warm torso increases cold scores and decreases mild warm scores`() {
+        val fullTypes = listOf(coatType, sweaterType, jeansType, beanieType, scarfType, glovesType)
+        val fullTypeById = fullTypes.associateBy { it.id }
+        val baseTorso =
+            listOf(
+                piece(201, coatType.id, Material.WOOL, "Coat"),
+                piece(202, sweaterType.id, Material.WOOL, "Sweater"),
+                piece(203, jeansType.id, Material.COTTON, "Jeans"),
+            )
+        val extremities =
+            listOf(
+                piece(204, beanieType.id, Material.WOOL, "Beanie"),
+                piece(205, scarfType.id, Material.WOOL, "Scarf"),
+                piece(206, glovesType.id, Material.WOOL, "Gloves"),
+            )
+        val model = FittedComfortModel.fromPrior(PopulationPrior.prior)
+
+        for (tempC in listOf(0.0, 2.0)) {
+            val bare = ComfortModel.predict(model, tempC, isRainy = false, baseTorso, fullTypeById)
+            val withExtremities = ComfortModel.predict(model, tempC, isRainy = false, baseTorso + extremities, fullTypeById)
+            assertTrue(
+                withExtremities.combinedScore > bare.combinedScore,
+                "Expected higher combinedScore with extremities at $tempC C: ${withExtremities.combinedScore} vs ${bare.combinedScore}",
+            )
+            assertTrue(
+                withExtremities.predictedRating > bare.predictedRating,
+                "Expected higher predictedRating with extremities at $tempC C: " +
+                    "${withExtremities.predictedRating} vs ${bare.predictedRating}",
+            )
+        }
+
+        for (tempC in listOf(16.0, 22.0)) {
+            val bare = ComfortModel.predict(model, tempC, isRainy = false, baseTorso, fullTypeById)
+            val withExtremities = ComfortModel.predict(model, tempC, isRainy = false, baseTorso + extremities, fullTypeById)
+            assertTrue(
+                withExtremities.combinedScore < bare.combinedScore,
+                "Expected lower combinedScore with extremities at $tempC C: ${withExtremities.combinedScore} vs ${bare.combinedScore}",
+            )
+        }
     }
 
     private fun assertDirectionalAdaptation(

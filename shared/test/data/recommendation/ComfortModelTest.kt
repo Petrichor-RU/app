@@ -223,12 +223,12 @@ class ComfortModelTest {
     }
 
     @Test
-    fun `custom 10-feature ComfortPrior drops in cleanly at zero surveys and with history`() {
+    fun `custom 12-feature ComfortPrior drops in cleanly at zero surveys and with history`() {
         val customPrior =
             ComfortPrior(
                 scaler = DefaultComfortPrior.scaler,
-                ratingWeights = doubleArrayOf(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5, -0.2, 0.1),
-                thermalWeights = doubleArrayOf(0.4, 0.8, -0.2, 0.7, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0),
+                ratingWeights = doubleArrayOf(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5, -0.2, 0.1, 0.0, 0.0),
+                thermalWeights = doubleArrayOf(0.4, 0.8, -0.2, 0.7, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
             )
 
         // Day 0: exact prior drop-in.

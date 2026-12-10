@@ -92,7 +92,7 @@ internal object Scoring {
 
     /**
      * Scans [IDEAL_SCAN_POINTS] warmth points across `[0.20, 2.60]` to find where the model's
-     * baseline `thermalSensation` crosses `0.0`, evaluating only the 10 core feature weights.
+     * baseline `thermalSensation` crosses `0.0`, evaluating only the 12 core feature weights.
      */
     fun modelIdealWarmth(
         model: FittedComfortModel,
