@@ -76,7 +76,30 @@ Key takeaways:
 
 ## 4. Offline Holdout Benchmark
 
-### 4.1 v2 Stratified Synthetic Walk Comparison (330 Test Walks, Seed 42)
+### 4.1 v3 Stratified Synthetic Walk Comparison (360 Test Walks, Seed 42)
+
+Fitted via the pure-Kotlin JVM fitter (`PopulationPriorFitter.kt`, guarded by `PopulationPriorSyncTest.kt`) on the 2,400-walk v3 dataset (`shared/testResources@jvm/recommendation/population_prior_walks.json`) generated across 4 balanced temperature bands (`-10..5`, `5..14`, `14..22`, `22..35 °C`, 34.3% rainy), all 27 built-in types plus a 464-walk `default_wardrobe` slice covering all 15 bundled default garments, type-relative `warmthLevel` (`1..5`), explicit `waterResistance` (`NONE` / `WATER_RESISTANT` / `WATERPROOF`), and 5 counterfactual pair kinds. Using leak-free `stratifiedGroupSplit` (`train = 1,680`, `val = 360`, `test = 360`, selected `tau = 0.70`, `thermalReg = 0.25`, `ratingReg = 0.25`):
+
+| Zero-survey metric on 360 held-out walks | Neutral fallback | `DefaultComfortPrior` (hand-tuned) | `PopulationPrior` (v3) |
+| --- | ---: | ---: | ---: |
+| Mean absolute rating error (1–5 scale, lower is better) | 0.8944 | 1.3626 | **0.8389** |
+| Root mean squared rating error (lower is better) | 1.1279 | 1.6599 | **1.0037** |
+| Ordinal thermal log loss (lower is better) | 1.0986 | 0.8687 | **0.5819** |
+| Ordinal thermal Brier score (lower is better) | 0.6667 | 0.5050 | **0.3382** |
+| Correct thermal verdicts | 30.0% | 59.7% | **76.1%** |
+| Counterfactual concordance — `one_layer` | 0/14 (0.0%) | 11/14 (78.6%) | **12/14 (85.7%)** |
+| Counterfactual concordance — `precipitation` | 0/10 (0.0%) | 6/10 (60.0%) | **8/10 (80.0%)** |
+| Counterfactual concordance — `material` | 0/9 (0.0%) | 6/9 (66.7%) | **7/9 (77.8%)** |
+| Counterfactual concordance — `warmth_level` | 0/7 (0.0%) | 4/7 (57.1%) | **4/7 (57.1%)** |
+| Counterfactual concordance — `water_resistance`\* | 0/10 (0.0%) | 4/10 (40.0%) | 3/10 (30.0%) |
+
+\* `water_resistance` concordance is expected to stay near baseline until the planned optional `WaterResistance` attribute is wired into `FeatureExtractor` (both garments in a `water_resistance` pair share `clothing_type` and matched `warmthLevel`).
+
+Key checks verified by `PopulationPriorSyncTest`:
+- `thermalWeights[lower_std] = +0.234610` (positive) and `thermalWeights[headFeet_std] = +0.098849` (positive).
+- `PopulationPrior.kt` is fitted directly through production `BuiltInClothingTypes`, type-relative `WarmthEncoding`, `FeatureExtractor`, and `LinearAlgebra`, eliminating offline/on-device feature drift.
+
+### 4.2 Earlier v2 Stratified Synthetic Walk Comparison (330 Test Walks, Seed 42)
 
 Fitted via the pure-Kotlin JVM fitter (`PopulationPriorFitter.kt`, guarded by `PopulationPriorSyncTest.kt`) on the 2,200-walk v2 dataset (`shared/testResources@jvm/recommendation/population_prior_walks.json`) generated across 4 balanced temperature bands (`-10..5`, `5..14`, `14..22`, `22..35 °C`, 33.0% rainy), all 27 built-in types, explicit `app_material` + `warmthLevel` (`1..5`), and 4 counterfactual pair kinds. Using leak-free `stratifiedGroupSplit` (`train = 1,540`, `val = 330`, `test = 330`, selected `tau = 0.75`, `thermalReg = 1.0`, `ratingReg = 16.0`):
 
@@ -96,6 +119,6 @@ Key checks verified by `PopulationPriorSyncTest`:
 - `thermalWeights[lower_std] = +0.273450` (positive, confirming the `FULL_BODY` 50/50 warmth split resolved the legacy negative lower-body thermal weight).
 - `PopulationPrior.kt` is fitted directly through production `BuiltInClothingTypes`, `WarmthEncoding`, `FeatureExtractor`, and `LinearAlgebra`, eliminating offline/on-device feature drift.
 
-### 4.2 Earlier v1 Baseline (150 Test Walks, 125 Groups, Seed 42)
+### 4.3 Earlier v1 Baseline (150 Test Walks, 125 Groups, Seed 42)
 
 For historical reference, the initial 1,000-walk v1 split (`700 / 150 / 150` walks) achieved Day-0 rating MAE `0.8542` vs `1.5626` for the analytical prior, `70.7%` vs `69.3%` thermal accuracy, log loss `0.6803` vs `2.4533`, Brier `0.4218` vs `0.9504`, `8/10` `one_layer`, and `5/5` `precipitation` concordance.

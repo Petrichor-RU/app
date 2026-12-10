@@ -3,25 +3,32 @@ package nl.petrichor.app.data.recommendation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import nl.petrichor.app.data.outfit.FakeOutfitDao
-import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.beanieType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.capType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.dressType
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.glovesType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.jacketType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.jeansType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.piece
+import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.scarfType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.shortsType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.sneakerType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.sweaterType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.teeType
+import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
+import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.FakeClothingDao
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
+import nl.petrichor.app.resources.Res
+import nl.petrichor.app.resources.allDrawableResources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DefaultWardrobeAdaptationTest {
@@ -29,6 +36,58 @@ class DefaultWardrobeAdaptationTest {
     private val realJeans = piece(2, jeansType.id)
     private val realJacket = piece(3, jacketType.id, Material.WOOL)
     private val realSweater = piece(4, sweaterType.id, Material.WOOL)
+    private val realBeanie = piece(8, beanieType.id, Material.WOOL)
+    private val realScarf = piece(9, scarfType.id, Material.WOOL)
+    private val realGloves = piece(10, glovesType.id, Material.WOOL)
+
+    @Test
+    fun `default garment templates icons and bundled drawables stay consistent`() {
+        val slugs = DefaultClothingIcon.entries.map { it.slug }
+        assertTrue(slugs.all { it.isNotBlank() })
+        assertEquals(slugs.size, slugs.toSet().size)
+        for (icon in DefaultClothingIcon.entries) {
+            assertEquals(icon, DefaultClothingIcon.fromImagePath(icon.imagePath))
+        }
+
+        val specs = DefaultGarmentTemplates.specs
+        assertEquals(15, specs.size)
+        assertEquals(specs.size, specs.map { it.id }.toSet().size)
+        assertTrue(specs.all { it.id < 0L })
+        assertEquals(specs.size, specs.map { it.fallbackTypeId }.toSet().size)
+        assertTrue(specs.all { it.fallbackTypeId < 0L })
+        assertEquals(specs.size, specs.map { it.icon }.toSet().size)
+        assertTrue(specs.all { it.builtInType in BuiltInClothingTypes.types })
+        assertTrue(specs.all { it.warmthLevel in WarmthLevel.RANGE })
+
+        val bundledDefaultDrawables =
+            Res.allDrawableResources.keys
+                .filter { it.startsWith(DefaultClothingIcon.DRAWABLE_PREFIX) }
+                .toSet()
+        val expectedDrawableNames = DefaultClothingIcon.entries.map { it.drawableName }.toSet()
+        assertTrue(
+            bundledDefaultDrawables.all { it in expectedDrawableNames },
+            "Unexpected default_* drawables not in DefaultClothingIcon: ${bundledDefaultDrawables - expectedDrawableNames}",
+        )
+
+        val pendingDefaultIcons =
+            setOf(
+                DefaultClothingIcon.COAT,
+                DefaultClothingIcon.LONGSLEEVE,
+                DefaultClothingIcon.VEST,
+                DefaultClothingIcon.TROUSERS,
+                DefaultClothingIcon.BEANIE,
+                DefaultClothingIcon.SCARF,
+                DefaultClothingIcon.GLOVES,
+            )
+        for (spec in specs) {
+            if (spec.icon !in pendingDefaultIcons) {
+                assertTrue(
+                    spec.icon.drawableName in Res.allDrawableResources,
+                    "Missing bundled drawable ${spec.icon.drawableName} for template ${spec.name}",
+                )
+            }
+        }
+    }
 
     @Test
     fun `empty unseeded wardrobe gets wearable warm and cool slates without database writes`() =
@@ -45,7 +104,7 @@ class DefaultWardrobeAdaptationTest {
             for (slate in listOf(cold, hot)) {
                 assertEquals(3, slate.size)
                 for (candidate in slate) {
-                    assertTrue(candidate.pieces.all { it.id < 0L && it.imagePath.startsWith("default:") })
+                    assertTrue(candidate.pieces.all { it.id < 0L && it.imagePath.startsWith(DefaultClothingIcon.IMAGE_PATH_PREFIX) })
                     val zones = RecommendationEngine.groupsFor(candidate.pieces, emptyMap()).map { it.zone }.toSet()
                     assertTrue(setOf(CoverageZone.UPPER, CoverageZone.LOWER).all { it in zones }, "Missing body coverage: $zones")
                 }
@@ -59,13 +118,16 @@ class DefaultWardrobeAdaptationTest {
         }
 
     @Test
-    fun `an empty wardrobe gets a winter jacket and jeans in slot one at four degrees`() {
+    fun `an empty wardrobe gets cold outerwear and jeans in slot one at four degrees`() {
         val coldTop = RecommendationEngine.recommendOutfits(coldStartInput(4.0)).first()
         val coldTypes = defaultTypeNames(coldTop)
-        assertTrue("Jackets" in coldTypes && "Jeans" in coldTypes, "Cold outfit types: $coldTypes")
         assertTrue(
-            coldTop.pieces.any { it.name == "Winter Jacket" } || coldTypes.any { it == "Sweaters" || it == "Hoodies" },
-            "Expected insulated winter outerwear or mid layer at 4C: ${coldTop.pieces.map { it.name }}",
+            coldTypes.any { it == "Coats" || it == "Jackets" } && "Jeans" in coldTypes,
+            "Cold outfit types: $coldTypes",
+        )
+        assertTrue(
+            coldTop.pieces.any { it.name == "Coat" } || coldTypes.any { it in setOf("Sweaters", "Hoodies", "Vests") },
+            "Expected Coat or mid layer at 4C: ${coldTop.pieces.map { it.name }}",
         )
     }
 
@@ -73,7 +135,7 @@ class DefaultWardrobeAdaptationTest {
     fun `an empty wardrobe gets a light top and shorts in slot one at twenty eight degrees`() {
         val hotTypes = defaultTypeNames(RecommendationEngine.recommendOutfits(coldStartInput(28.0)).first())
         assertTrue("Shorts" in hotTypes && hotTypes.any { it == "T-Shirts" || it == "Shirts" }, "Hot outfit types: $hotTypes")
-        assertTrue(hotTypes.none { it in setOf("Jackets", "Sweaters", "Hoodies") }, "Hot outfit types: $hotTypes")
+        assertTrue(hotTypes.none { it in setOf("Jackets", "Coats", "Sweaters", "Hoodies", "Vests") }, "Hot outfit types: $hotTypes")
     }
 
     @Test
@@ -84,8 +146,12 @@ class DefaultWardrobeAdaptationTest {
         assertTrue(candidates.isNotEmpty())
         for (candidate in candidates) {
             assertTrue(realTee in candidate.pieces)
-            assertTrue(defaultTypeNames(candidate).any { it == "Jeans" || it == "Shorts" })
-            assertTrue(defaultTypeNames(candidate).none { it == "T-Shirts" || it == "Shirts" || it == "Caps" })
+            assertTrue(defaultTypeNames(candidate).any { it == "Jeans" || it == "Pants" })
+            assertTrue(
+                defaultTypeNames(candidate).none {
+                    it in setOf("T-Shirts", "Shirts", "Longsleeves", "Caps", "Shorts")
+                },
+            )
         }
     }
 
@@ -102,13 +168,13 @@ class DefaultWardrobeAdaptationTest {
         val partialCold = RecommendationEngine.recommendOutfits(coldInput)
         val backfilledTypes = partialCold.flatMap(::defaultTypeNames).toSet()
         assertTrue(backfilledTypes.isNotEmpty())
-        assertTrue(backfilledTypes.all { it == "Sweaters" || it == "Hoodies" })
+        assertTrue(backfilledTypes.all { it in setOf("Sweaters", "Hoodies", "Vests", "Beanies", "Scarves", "Gloves") })
 
         val completeCold =
             RecommendationEngine.recommendOutfits(
                 coldInput.copy(
-                    wardrobePieces = wardrobe + realSweater,
-                    typeById = (types + sweaterType).associateBy { it.id },
+                    wardrobePieces = wardrobe + listOf(realSweater, realBeanie, realScarf, realGloves),
+                    typeById = (types + listOf(sweaterType, beanieType, scarfType, glovesType)).associateBy { it.id },
                 ),
             )
         assertTrue(completeCold.isNotEmpty())
@@ -139,8 +205,32 @@ class DefaultWardrobeAdaptationTest {
         val personalShorts = piece(5, shortsType.id, Material.COTTON)
         val personalDress = piece(6, dressType.id, Material.COTTON)
         val personalSneakers = piece(7, sneakerType.id, Material.LEATHER)
-        val wardrobe = listOf(realTee, realSweater, realJacket, realJeans, personalShorts, personalDress, personalSneakers)
-        val types = listOf(teeType, sweaterType, jacketType, jeansType, shortsType, dressType, sneakerType)
+        val wardrobe =
+            listOf(
+                realTee,
+                realSweater,
+                realJacket,
+                realJeans,
+                personalShorts,
+                personalDress,
+                personalSneakers,
+                realBeanie,
+                realScarf,
+                realGloves,
+            )
+        val types =
+            listOf(
+                teeType,
+                sweaterType,
+                jacketType,
+                jeansType,
+                shortsType,
+                dressType,
+                sneakerType,
+                beanieType,
+                scarfType,
+                glovesType,
+            )
         val input = coldStartInput(3.0, wardrobe, types)
 
         val context = RecommendationEngine.prepareContext(input, PopulationPrior.prior)
@@ -151,7 +241,11 @@ class DefaultWardrobeAdaptationTest {
             }
 
         assertEquals(unaugmented, augmented)
-        assertTrue(augmented.any { it.pieces.map { p -> p.id }.toSet() == setOf(realTee.id, realJeans.id) })
+        assertTrue(
+            augmented.any {
+                it.pieces.map { p -> p.id }.toSet() == setOf(realTee.id, realSweater.id, realJacket.id, realJeans.id)
+            },
+        )
         assertTrue(augmented.any { c -> c.pieces.any { it.id == personalShorts.id } })
         assertTrue(augmented.any { c -> c.pieces.any { it.id == personalDress.id } })
         assertTrue(augmented.any { c -> c.pieces.none { it.id == personalSneakers.id } })
@@ -183,13 +277,15 @@ class DefaultWardrobeAdaptationTest {
                 isRainy = false,
                 idealWarmth = coolContext.idealWarmth,
             )
-        val sampleRoles =
+        val sampleTypes =
             augmentedPool
                 .filter { it.isDefaultPiece }
                 .map { DefaultWardrobeCatalogue.fallbackTypeById.getValue(it.typeId).name }
                 .toSet()
-        assertFalse("T-Shirts" in sampleRoles || "Shirts" in sampleRoles || "Jeans" in sampleRoles)
-        assertTrue("Jackets" in sampleRoles && ("Sweaters" in sampleRoles || "Hoodies" in sampleRoles))
+        assertFalse("T-Shirts" in sampleTypes || "Shirts" in sampleTypes || "Longsleeves" in sampleTypes || "Jeans" in sampleTypes)
+        assertTrue("Jackets" in sampleTypes && ("Sweaters" in sampleTypes || "Hoodies" in sampleTypes))
+        assertTrue("Beanies" in sampleTypes && "Scarves" in sampleTypes)
+        assertFalse("Gloves" in sampleTypes)
     }
 
     @Test
@@ -210,29 +306,104 @@ class DefaultWardrobeAdaptationTest {
         }
 
     @Test
-    fun `sample shorts are withheld below 18C dry and in cool rain while light and winter jackets separate by temperature`() {
-        val coolDry16 = RecommendationEngine.recommendOutfits(coldStartInput(16.0, isRainy = false))
-        assertTrue(coolDry16.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 16C dry")
-        assertTrue("Jeans" in defaultTypeNames(coolDry16.first()))
-        assertTrue(
-            coolDry16.flatMap { it.pieces }.none { it.name == "Winter Jacket" },
-            "Winter Jacket should be withheld at 16C dry",
+    fun `sample eligibility follows built-in type temperature bounds across dry and rainy forecasts`() {
+        fun emptySamplesAt(
+            tempC: Double,
+            isRainy: Boolean,
+        ): Set<String> =
+            DefaultWardrobeCatalogue
+                .augmentConstructedPool(emptyList(), emptyMap(), tempC, isRainy, idealWarmth = 1.0)
+                .mapNotNull { it.name }
+                .toSet()
+
+        // Shorts withheld below 24C (dry and rainy) and eligible at >= 24C (dry and rainy); T-Shirt stays year-round.
+        for ((tempC, rainy) in listOf(18.0 to false, 23.0 to false, 20.0 to true, 23.0 to true)) {
+            val samples = emptySamplesAt(tempC, rainy)
+            assertFalse("Shorts" in samples, "Unexpected Shorts at $tempC C rainy=$rainy")
+            assertTrue("T-Shirt" in samples, "Expected T-Shirt base layer at $tempC C rainy=$rainy")
+        }
+        assertTrue("Shorts" in emptySamplesAt(24.0, false))
+        assertTrue("Shorts" in emptySamplesAt(24.0, true))
+        assertTrue("T-Shirt" in emptySamplesAt(2.0, false))
+
+        // Coat (< 12C dry & rainy) vs Light Jacket (< 19C dry, < 22C rainy).
+        val coldDry = emptySamplesAt(11.5, false)
+        val coldRainy = emptySamplesAt(11.5, true)
+        assertTrue("Coat" in coldDry && "Light Jacket" in coldDry)
+        assertTrue("Coat" in coldRainy && "Light Jacket" in coldRainy)
+
+        val boundaryDry = emptySamplesAt(12.0, false)
+        val boundaryRainy = emptySamplesAt(12.0, true)
+        assertFalse("Coat" in boundaryDry)
+        assertFalse("Coat" in boundaryRainy)
+        assertTrue("Light Jacket" in boundaryDry && "Light Jacket" in boundaryRainy)
+
+        val warmBoundaryDry = emptySamplesAt(19.0, false)
+        val warmBoundaryRainy = emptySamplesAt(19.0, true)
+        assertFalse("Light Jacket" in warmBoundaryDry)
+        assertFalse("Sweater" in warmBoundaryDry || "Hoodie" in warmBoundaryDry || "Vest" in warmBoundaryDry)
+        assertTrue("Light Jacket" in warmBoundaryRainy)
+        assertFalse("Light Jacket" in emptySamplesAt(22.0, true))
+
+        // Headwear and accessories cutoffs: Cap >= 12C, Beanie < 12C, Scarf < 15C, Gloves < 10C.
+        val crisp = emptySamplesAt(9.5, false)
+        assertTrue(setOf("Beanie", "Scarf", "Gloves").all { it in crisp })
+        assertFalse("Cap" in crisp)
+
+        val atTen = emptySamplesAt(10.0, false)
+        assertFalse("Gloves" in atTen)
+        assertTrue("Beanie" in atTen && "Scarf" in atTen)
+
+        val atTwelve = emptySamplesAt(12.0, false)
+        assertFalse("Beanie" in atTwelve)
+        assertTrue("Cap" in atTwelve && "Scarf" in atTwelve)
+
+        val atFifteen = emptySamplesAt(15.0, false)
+        assertFalse("Scarf" in atFifteen)
+        assertTrue("Cap" in atFifteen)
+    }
+
+    @Test
+    fun `partial wardrobe cold backfill adds Beanie Scarf and Gloves independently of summer Cap`() {
+        val realCap = piece(11, capType.id, Material.COTTON)
+        val coreWithCap = listOf(realTee, realSweater, realJacket, realJeans, realCap)
+        val coreTypes = listOf(teeType, sweaterType, jacketType, jeansType, capType)
+
+        fun backfilledNames(
+            pieces: List<ClothingPiece>,
+            types: List<ClothingTypeWithSupertype>,
+            tempC: Double,
+        ): Set<String> {
+            val typeMap = types.associateBy { it.id }
+            val augmented = DefaultWardrobeCatalogue.augmentConstructedPool(pieces, typeMap, tempC, false, idealWarmth = 1.8)
+            return augmented.filter { it.isDefaultPiece }.mapNotNull { it.name }.toSet()
+        }
+
+        // Owning a summer Cap still backfills Beanie (<12), Scarf (<15), and Gloves (<10), never Cap.
+        assertEquals(setOf("Beanie", "Scarf", "Gloves"), backfilledNames(coreWithCap, coreTypes, 4.0))
+        assertEquals(setOf("Beanie", "Scarf"), backfilledNames(coreWithCap, coreTypes, 11.0))
+        assertEquals(setOf("Scarf"), backfilledNames(coreWithCap, coreTypes, 14.0))
+        assertTrue(backfilledNames(coreWithCap, coreTypes, 15.0).isEmpty())
+
+        // Adding a real Beanie suppresses sample Beanie while keeping sample Scarf and Gloves.
+        assertEquals(
+            setOf("Scarf", "Gloves"),
+            backfilledNames(coreWithCap + realBeanie, coreTypes + beanieType, 4.0),
         )
 
-        val coolRainy = RecommendationEngine.recommendOutfits(coldStartInput(15.0, isRainy = true))
-        assertTrue(coolRainy.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 15C rainy")
-        assertTrue(
-            coolRainy.flatMap { it.pieces }.none { it.name == "Winter Jacket" },
-            "Winter Jacket should be withheld at 15C rainy",
+        // Adding a real Scarf suppresses sample Scarf while still backfilling sample Gloves below 10C.
+        assertEquals(
+            setOf("Beanie", "Gloves"),
+            backfilledNames(coreWithCap + realScarf, coreTypes + scarfType, 4.0),
         )
 
-        val mildRainy = RecommendationEngine.recommendOutfits(coldStartInput(20.0, isRainy = true))
-        assertTrue(mildRainy.flatMap(::defaultTypeNames).none { it == "Shorts" }, "Unexpected sample shorts at 20C rainy")
-
-        val coldDry = RecommendationEngine.recommendOutfits(coldStartInput(2.0, isRainy = false))
+        // Adding real Beanie, Scarf, and Gloves yields zero sample pieces at 3C.
         assertTrue(
-            coldDry.flatMap { it.pieces }.any { it.name == "Winter Jacket" },
-            "Expected Winter Jacket to appear in freezing cold slate at 2C",
+            backfilledNames(
+                coreWithCap + listOf(realBeanie, realScarf, realGloves),
+                coreTypes + listOf(beanieType, scarfType, glovesType),
+                3.0,
+            ).isEmpty(),
         )
     }
 
@@ -276,6 +447,24 @@ class DefaultWardrobeAdaptationTest {
         val slate = RecommendationEngine.recommendOutfits(archivedOnly)
         assertEquals(3, slate.size)
         assertTrue(slate.all { c -> c.pieces.all { it.isDefaultPiece } })
+    }
+
+    @Test
+    fun `all seven new sample garments appear in top-3 slates across representative forecasts`() {
+        val temps = listOf(-5.0, 0.0, 4.0, 8.0, 11.0, 14.0, 17.0, 20.0, 24.0, 28.0)
+        val seenNames = HashSet<String>()
+        for (rainy in listOf(false, true)) {
+            for (tempC in temps) {
+                val slate = RecommendationEngine.recommendOutfits(coldStartInput(tempC, isRainy = rainy))
+                assertEquals(3, slate.size, "Expected 3 outfits at $tempC C rainy=$rainy")
+                slate.flatMap { it.pieces }.mapNotNullTo(seenNames) { it.name }
+            }
+        }
+        val expectedNewGarments = setOf("Coat", "Longsleeve", "Vest", "Trousers", "Beanie", "Scarf", "Gloves")
+        assertTrue(
+            expectedNewGarments.all { it in seenNames },
+            "Missing new sample garments from empty-wardrobe top-3 slates: ${expectedNewGarments - seenNames}; seen=$seenNames",
+        )
     }
 
     private fun defaultTypeNames(candidate: OutfitCandidate): Set<String> =

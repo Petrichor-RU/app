@@ -1,8 +1,9 @@
 package nl.petrichor.app.data.wardrobe
 
 /**
- * Optional per-piece thermal warmth scale (`1..5`), capturing insulation/thickness independently
- * of clothing type and material.
+ * Optional per-piece thermal warmth scale (`1..5`), capturing insulation/thickness **relative to
+ * the piece's clothing type** (`1` = very light for that type, `3` = medium/typical for that type,
+ * `5` = very warm for that type).
  */
 object WarmthLevel {
     const val MIN: Int = 1

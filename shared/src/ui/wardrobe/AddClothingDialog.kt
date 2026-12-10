@@ -323,7 +323,7 @@ fun AddClothingDialog(
                 }
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Warmth (optional):", style = MaterialTheme.typography.bodySmall)
+                    Text("Warmth for this type (optional):", style = MaterialTheme.typography.bodySmall)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier =

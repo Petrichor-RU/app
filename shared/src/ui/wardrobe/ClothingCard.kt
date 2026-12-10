@@ -21,6 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import nl.petrichor.app.data.recommendation.DefaultClothingIcon
+import nl.petrichor.app.data.recommendation.isDefaultPiece
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.icons.LaundryIcon
@@ -54,9 +56,10 @@ fun ClothingCard(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val defaultPainter = rememberDefaultClothingPainter(clothing.imagePath)
+            val isDefaultGarment = clothing.isDefaultPiece || DefaultClothingIcon.fromImagePath(clothing.imagePath) != null
             val contentDescription = clothing.name ?: "Clothing item"
-            if (defaultPainter != null) {
+            if (isDefaultGarment) {
+                val defaultPainter = rememberDefaultClothingPainter(clothing.imagePath)
                 DefaultClothingArtwork(
                     painter = defaultPainter,
                     contentDescription = contentDescription,

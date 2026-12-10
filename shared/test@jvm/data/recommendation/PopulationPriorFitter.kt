@@ -20,6 +20,7 @@ internal data class CompactGarmentRecord(
     val type: String,
     val material: String,
     val warmthLevel: Int? = null,
+    val waterResistance: String? = null,
 )
 
 @Serializable
@@ -77,7 +78,27 @@ private data class ThermalGridSelection(
     val tau: Double,
     val reg: Double,
     val weights: DoubleArray,
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as ThermalGridSelection
+
+        if (tau != other.tau) return false
+        if (reg != other.reg) return false
+        if (!weights.contentEquals(other.weights)) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = tau.hashCode()
+        result = 31 * result + reg.hashCode()
+        result = 31 * result + weights.contentHashCode()
+        return result
+    }
+}
 
 /**
  * Offline Kotlin JVM fitter for [PopulationPrior].
@@ -95,24 +116,10 @@ internal object PopulationPriorFitter {
     private val json = Json { ignoreUnknownKeys = false }
 
     private val builtInCatalogByName: Map<String, ClothingTypeWithSupertype> by lazy {
-        val supertypeById = BuiltInClothingTypes.supertypes.associateBy { it.id }
         BuiltInClothingTypes.types
             .withIndex()
             .associate { (index, type) ->
-                val id = (index + 1).toLong()
-                type.name to
-                    ClothingTypeWithSupertype(
-                        id = id,
-                        name = type.name,
-                        searchTerm = type.searchTerm,
-                        supertypeId = type.supertypeId,
-                        warmth = type.warmth,
-                        minOfferTempC = type.minOfferTempC,
-                        maxOfferTempC = type.maxOfferTempC,
-                        suitableWhenWet = type.suitableWhenWet,
-                        recommendedCount = type.recommendedCount,
-                        supertype = supertypeById.getValue(type.supertypeId),
-                    )
+                type.name to BuiltInClothingTypes.withSupertype(type, id = (index + 1).toLong())
             }
     }
 
