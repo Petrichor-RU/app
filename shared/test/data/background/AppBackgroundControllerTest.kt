@@ -98,6 +98,29 @@ class AppBackgroundControllerTest {
         }
 
     @Test
+    fun `only the resolved device location is marked as the current location`() =
+        runTest {
+            val selected = MutableStateFlow<Place?>(null)
+            val device = Place("Rotterdam", Coordinates(51.9244, 4.4777))
+            val controller =
+                AppBackgroundController(
+                    selectedPlaces = selected,
+                    loadWeather = { Result.success(snapshot().copy(place = it)) },
+                    resolvePlace = { device },
+                    now = { start },
+                    cache = FakeWeatherCache(),
+                )
+            backgroundScope.launch { controller.run() }
+            runCurrent()
+            assertEquals(device, controller.weather.value.place)
+            assertTrue(controller.weather.value.isCurrentLocation)
+            selected.value = first
+            runCurrent()
+            assertEquals(first, controller.weather.value.place)
+            assertFalse(controller.weather.value.isCurrentLocation)
+        }
+
+    @Test
     fun `errors clear old weather and lifecycle restart does not duplicate a completed load`() =
         runTest {
             val selected = MutableStateFlow<Place?>(first)

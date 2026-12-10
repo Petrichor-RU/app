@@ -27,12 +27,22 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.ui.icons.LocationPickerToggleIcon
 
+/**
+ * Header of the Weather tab showing the location the forecast is for, with a button that opens
+ * or closes the location picker.
+ *
+ * @param locationName name of the shown place; for the current location this is its
+ *   reverse-geocoded name.
+ * @param isCurrentLocation true when [locationName] is the device's current location, which is
+ *   then labelled as such so it is clear where "current location" actually is.
+ */
 @Composable
 fun LocationHeader(
     locationName: String,
     pickerOpen: Boolean,
     onTogglePicker: () -> Unit,
     modifier: Modifier = Modifier,
+    isCurrentLocation: Boolean = false,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -41,14 +51,14 @@ fun LocationHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = "Location",
+                text = if (isCurrentLocation) "Current location" else "Location",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MaterialSymbol(
-                    iconName = MaterialSymbols.LOCATION_ON,
+                    iconName = if (isCurrentLocation) MaterialSymbols.MY_LOCATION else MaterialSymbols.LOCATION_ON,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                 )

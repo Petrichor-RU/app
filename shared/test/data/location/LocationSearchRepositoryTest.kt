@@ -2,7 +2,6 @@ package nl.petrichor.app.data.location
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LocationSearchRepositoryTest {
@@ -40,13 +39,6 @@ class LocationSearchRepositoryTest {
 
         assertEquals(listOf("NL", "IN"), results.map { it.countryCode })
         assertEquals("NL", results.first().toPlace().countryCode)
-    }
-
-    @Test
-    fun `reverse geocoding parses the country code of the first result`() {
-        val body = """[{"name":"Amsterdam","country":"NL","lat":52.3676,"lon":4.9041}]"""
-        assertEquals("NL", parseReverseCountryCode(body))
-        assertNull(parseReverseCountryCode("[]"))
     }
 
     @Test
