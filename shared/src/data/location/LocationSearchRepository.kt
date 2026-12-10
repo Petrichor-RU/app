@@ -41,11 +41,10 @@ class LocationSearchRepository(
         }
 
     /**
-     * Reverse-geocodes [coordinates] to an ISO-3166 alpha-2 country code. Used to resolve the
-     * country of the user's real device location and of legacy saved locations that predate
-     * [nl.petrichor.app.data.weather.Place.countryCode]; failures return null and callers fall back (see data/affiliate).
+     * Reverse-geocodes [coordinates] to the nearest named place, or null when OpenWeather knows
+     * none. Used to name the user's device location (see [currentPlace]) and to resolve its country.
      */
-    suspend fun countryCodeFor(coordinates: Coordinates): Result<String?> =
+    suspend fun reverseGeocode(coordinates: Coordinates): Result<LocationResult?> =
         runCatching {
             if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
             val body =
@@ -55,9 +54,19 @@ class LocationSearchRepository(
                     parameter("limit", 1)
                     parameter("appid", apiKey)
                 }
-            parseOpenWeather { parseReverseCountryCode(body) }
+            parseOpenWeather { parseGeoResults(body).firstOrNull() }
         }
+
+    /**
+     * Reverse-geocodes [coordinates] to an ISO-3166 alpha-2 country code. Used to resolve the
+     * country of the user's real device location and of legacy saved locations that predate
+     * [nl.petrichor.app.data.weather.Place.countryCode]; failures return null and callers fall back (see data/affiliate).
+     */
+    suspend fun countryCodeFor(coordinates: Coordinates): Result<String?> = reverseGeocode(coordinates).map { it?.countryCode }
 }
+
+/** One shared repository for app-wide reverse-geocoding lookups, so each lookup does not spin up a new HTTP client. */
+internal val sharedLocationSearchRepository: LocationSearchRepository by lazy { LocationSearchRepository() }
 
 /**
  * Parses a geocoding response into location results, keeping only the first result per coordinate key so that
@@ -74,11 +83,3 @@ internal fun parseGeoResults(body: String): List<LocationResult> =
                 countryCode = dto.country?.uppercase(),
             )
         }.distinctBy { it.key }
-
-/** Extracts the alpha-2 country code from a reverse-geocoding response; null when empty/unknown. */
-internal fun parseReverseCountryCode(body: String): String? =
-    json
-        .decodeFromString<List<GeoDto>>(body)
-        .firstOrNull()
-        ?.country
-        ?.uppercase()
