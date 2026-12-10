@@ -59,6 +59,7 @@ dependencies@wasmJs:
 
 settings:
   kotlin:
+    version: 2.5.0
     serialization: enabled
     freeCompilerArgs:
       - "-Xexpect-actual-classes"

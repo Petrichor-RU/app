@@ -13,5 +13,5 @@ trim_trailing_whitespace = true
 # quality gate and contains long composed modifier chains that read better unbroken.
 [*.{kt,kts}]
 ktlint_standard = enabled
-# Compose composable functions are PascalCase by convention.
-ktlint_function_naming_ignore_when_annotated_with = Composable
+# Compose composable and preview functions are PascalCase by convention.
+ktlint_function_naming_ignore_when_annotated_with = Composable, Preview
