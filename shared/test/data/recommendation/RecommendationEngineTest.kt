@@ -8,13 +8,7 @@ import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class RecommendationEngineTest {
     private val today = LocalDate(2026, 6, 10)
@@ -131,7 +125,7 @@ class RecommendationEngineTest {
         val logged = withPieces(entry(1), listOf(dirtyTee, jeans))
         val result =
             RecommendationEngine.recommendOutfits(
-                input(pieces = listOf(dirtyTee, backupTee, jeans), entries = listOf(logged), tempC = 15.0),
+                input(pieces = listOf(dirtyTee, backupTee, jeans), entries = listOf(logged), tempC = 20.0),
             )
         val candidate = result.first { it.loggedEntry?.entry?.id == 1L }
         assertEquals(listOf(2L, 3L), candidate.pieces.map { it.id }.sorted())

@@ -1,7 +1,10 @@
 package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
+import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes.matchesBuiltIn
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
@@ -12,39 +15,44 @@ val ClothingPiece.isDefaultPiece: Boolean
 
 /** Static templates and fallback types for the bundled sample garments. */
 internal object DefaultGarmentTemplates {
-    const val IMAGE_PATH_PREFIX = "default:"
-
     val specs: List<DefaultPieceSpec> =
         listOf(
             DefaultPieceSpec(
                 id = -1L,
                 name = "T-Shirt",
-                imageKey = "${IMAGE_PATH_PREFIX}t_shirt",
+                icon = DefaultClothingIcon.T_SHIRT,
                 fallbackTypeId = -101L,
-                typeName = "T-Shirts",
-                groupZone = CoverageZone.UPPER,
-                role = DefaultGarmentRole.UPPER_BASE,
-                material = Material.COTTON,
-                warmthLevel = 1,
-            ),
-            DefaultPieceSpec(
-                id = -2L,
-                name = "Shirt",
-                imageKey = "${IMAGE_PATH_PREFIX}shirt",
-                fallbackTypeId = -102L,
-                typeName = "Shirts",
-                groupZone = CoverageZone.UPPER,
+                builtInType = BuiltInClothingTypes.T_SHIRTS,
                 role = DefaultGarmentRole.UPPER_BASE,
                 material = Material.COTTON,
                 warmthLevel = 2,
             ),
             DefaultPieceSpec(
+                id = -2L,
+                name = "Shirt",
+                icon = DefaultClothingIcon.SHIRT,
+                fallbackTypeId = -102L,
+                builtInType = BuiltInClothingTypes.SHIRTS,
+                role = DefaultGarmentRole.UPPER_BASE,
+                material = Material.COTTON,
+                warmthLevel = 3,
+            ),
+            DefaultPieceSpec(
+                id = -10L,
+                name = "Longsleeve",
+                icon = DefaultClothingIcon.LONGSLEEVE,
+                fallbackTypeId = -110L,
+                builtInType = BuiltInClothingTypes.LONGSLEEVES,
+                role = DefaultGarmentRole.UPPER_BASE,
+                material = Material.COTTON,
+                warmthLevel = 3,
+            ),
+            DefaultPieceSpec(
                 id = -3L,
                 name = "Sweater",
-                imageKey = "${IMAGE_PATH_PREFIX}sweater",
+                icon = DefaultClothingIcon.SWEATER,
                 fallbackTypeId = -103L,
-                typeName = "Sweaters",
-                groupZone = CoverageZone.UPPER,
+                builtInType = BuiltInClothingTypes.SWEATERS,
                 role = DefaultGarmentRole.UPPER_MID,
                 material = Material.WOOL,
                 warmthLevel = 4,
@@ -52,32 +60,39 @@ internal object DefaultGarmentTemplates {
             DefaultPieceSpec(
                 id = -4L,
                 name = "Hoodie",
-                imageKey = "${IMAGE_PATH_PREFIX}hoodie",
+                icon = DefaultClothingIcon.HOODIE,
                 fallbackTypeId = -104L,
-                typeName = "Hoodies",
-                groupZone = CoverageZone.UPPER,
+                builtInType = BuiltInClothingTypes.HOODIES,
                 role = DefaultGarmentRole.UPPER_MID,
                 material = Material.COTTON,
                 warmthLevel = 3,
             ),
             DefaultPieceSpec(
+                id = -11L,
+                name = "Vest",
+                icon = DefaultClothingIcon.VEST,
+                fallbackTypeId = -111L,
+                builtInType = BuiltInClothingTypes.VESTS,
+                role = DefaultGarmentRole.UPPER_MID,
+                material = Material.POLYESTER,
+                warmthLevel = 3,
+            ),
+            DefaultPieceSpec(
                 id = -5L,
                 name = "Light Jacket",
-                imageKey = "${IMAGE_PATH_PREFIX}jacket",
+                icon = DefaultClothingIcon.JACKET,
                 fallbackTypeId = -105L,
-                typeName = "Jackets",
-                groupZone = CoverageZone.UPPER,
+                builtInType = BuiltInClothingTypes.JACKETS,
                 role = DefaultGarmentRole.UPPER_OUTER,
                 material = Material.POLYESTER,
                 warmthLevel = 2,
             ),
             DefaultPieceSpec(
                 id = -9L,
-                name = "Winter Jacket",
-                imageKey = "${IMAGE_PATH_PREFIX}jacket",
-                fallbackTypeId = -105L,
-                typeName = "Jackets",
-                groupZone = CoverageZone.UPPER,
+                name = "Coat",
+                icon = DefaultClothingIcon.COAT,
+                fallbackTypeId = -109L,
+                builtInType = BuiltInClothingTypes.COATS,
                 role = DefaultGarmentRole.UPPER_OUTER,
                 material = Material.WOOL,
                 warmthLevel = 5,
@@ -85,58 +100,79 @@ internal object DefaultGarmentTemplates {
             DefaultPieceSpec(
                 id = -6L,
                 name = "Jeans",
-                imageKey = "${IMAGE_PATH_PREFIX}jeans",
+                icon = DefaultClothingIcon.JEANS,
                 fallbackTypeId = -106L,
-                typeName = "Jeans",
-                groupZone = CoverageZone.LOWER,
+                builtInType = BuiltInClothingTypes.JEANS,
                 role = DefaultGarmentRole.LOWER,
                 material = Material.COTTON,
                 warmthLevel = 3,
             ),
             DefaultPieceSpec(
-                id = -7L,
-                name = "Shorts",
-                imageKey = "${IMAGE_PATH_PREFIX}shorts",
-                fallbackTypeId = -107L,
-                typeName = "Shorts",
-                groupZone = CoverageZone.LOWER,
+                id = -12L,
+                name = "Trousers",
+                icon = DefaultClothingIcon.TROUSERS,
+                fallbackTypeId = -112L,
+                builtInType = BuiltInClothingTypes.PANTS,
                 role = DefaultGarmentRole.LOWER,
                 material = Material.COTTON,
-                warmthLevel = 1,
+                warmthLevel = 2,
+            ),
+            DefaultPieceSpec(
+                id = -7L,
+                name = "Shorts",
+                icon = DefaultClothingIcon.SHORTS,
+                fallbackTypeId = -107L,
+                builtInType = BuiltInClothingTypes.SHORTS,
+                role = DefaultGarmentRole.LOWER,
+                material = Material.COTTON,
+                warmthLevel = 2,
             ),
             DefaultPieceSpec(
                 id = -8L,
                 name = "Cap",
-                imageKey = "${IMAGE_PATH_PREFIX}cap",
+                icon = DefaultClothingIcon.CAP,
                 fallbackTypeId = -108L,
-                typeName = "Caps",
-                groupZone = CoverageZone.HEAD,
+                builtInType = BuiltInClothingTypes.CAPS,
                 role = DefaultGarmentRole.HEAD,
                 material = Material.COTTON,
-                warmthLevel = 1,
+                warmthLevel = 2,
+            ),
+            DefaultPieceSpec(
+                id = -13L,
+                name = "Beanie",
+                icon = DefaultClothingIcon.BEANIE,
+                fallbackTypeId = -113L,
+                builtInType = BuiltInClothingTypes.BEANIES,
+                role = DefaultGarmentRole.HEAD,
+                material = Material.WOOL,
+                warmthLevel = 4,
+            ),
+            DefaultPieceSpec(
+                id = -14L,
+                name = "Scarf",
+                icon = DefaultClothingIcon.SCARF,
+                fallbackTypeId = -114L,
+                builtInType = BuiltInClothingTypes.SCARVES,
+                role = DefaultGarmentRole.ACCESSORY,
+                material = Material.WOOL,
+                warmthLevel = 3,
+            ),
+            DefaultPieceSpec(
+                id = -15L,
+                name = "Gloves",
+                icon = DefaultClothingIcon.GLOVES,
+                fallbackTypeId = -115L,
+                builtInType = BuiltInClothingTypes.GLOVES,
+                role = DefaultGarmentRole.ACCESSORY,
+                material = Material.WOOL,
+                warmthLevel = 4,
             ),
         )
-
-    private val builtInSupertypeById = BuiltInClothingTypes.supertypes.associateBy { it.id }
 
     /** Stable negative fallback [ClothingTypeWithSupertype] entries used when Room has not seeded built-ins yet. */
     val fallbackTypeById: Map<Long, ClothingTypeWithSupertype> =
         specs.associate { spec ->
-            val builtIn = BuiltInClothingTypes.types.single { it.name == spec.typeName }
-            val supertype = builtInSupertypeById.getValue(builtIn.supertypeId)
-            spec.fallbackTypeId to
-                ClothingTypeWithSupertype(
-                    id = spec.fallbackTypeId,
-                    name = builtIn.name,
-                    searchTerm = builtIn.searchTerm,
-                    supertypeId = builtIn.supertypeId,
-                    warmth = builtIn.warmth,
-                    minOfferTempC = builtIn.minOfferTempC,
-                    maxOfferTempC = builtIn.maxOfferTempC,
-                    suitableWhenWet = builtIn.suitableWhenWet,
-                    recommendedCount = builtIn.recommendedCount,
-                    supertype = supertype,
-                )
+            spec.fallbackTypeId to BuiltInClothingTypes.withSupertype(spec.builtInType, id = spec.fallbackTypeId)
         }
 
     fun instantiate(
@@ -145,7 +181,7 @@ internal object DefaultGarmentTemplates {
     ): ClothingPiece {
         val resolvedTypeId =
             typeById.values
-                .firstOrNull { it.name == spec.typeName && it.supertype.groupZone == spec.groupZone }
+                .firstOrNull { it.matchesBuiltIn(spec.builtInType) }
                 ?.id
                 ?: spec.fallbackTypeId
         return ClothingPiece(
@@ -154,8 +190,8 @@ internal object DefaultGarmentTemplates {
             typeId = resolvedTypeId,
             material = spec.material,
             notes = null,
-            imagePath = spec.imageKey,
-            thumbnailPath = spec.imageKey,
+            imagePath = spec.icon.imagePath,
+            thumbnailPath = spec.icon.imagePath,
             warmthLevel = spec.warmthLevel,
         )
     }
@@ -167,16 +203,25 @@ internal enum class DefaultGarmentRole {
     UPPER_OUTER,
     LOWER,
     HEAD,
+    ACCESSORY,
 }
 
 internal data class DefaultPieceSpec(
     val id: Long,
     val name: String,
-    val imageKey: String,
+    val icon: DefaultClothingIcon,
     val fallbackTypeId: Long,
-    val typeName: String,
-    val groupZone: CoverageZone,
+    val builtInType: ClothingType,
     val role: DefaultGarmentRole,
     val material: Material,
     val warmthLevel: Int,
-)
+) {
+    val supertype: ClothingSupertype
+        get() = BuiltInClothingTypes.supertypeFor(builtInType)
+
+    val groupZone: CoverageZone
+        get() = supertype.groupZone
+
+    val typeKey: Pair<Long, String>
+        get() = builtInType.supertypeId to builtInType.name
+}

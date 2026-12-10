@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
@@ -7,18 +8,14 @@ import nl.petrichor.app.data.wardrobe.CoverageZone
 /**
  * Role-coverage policy for augmenting constructed outfit candidates with virtual default garments
  * from [DefaultGarmentTemplates] whenever the user's clean wardrobe lacks pieces for required
- * body or thermal roles.
+ * body, thermal, cold-headwear, or thermal-accessory roles.
  */
 internal object DefaultWardrobeCatalogue {
-    internal const val MID_OR_OUTER_MAX_TEMP_C = 18.0
-    internal const val SHORTS_MIN_DRY_TEMP_C = 18.0
     internal const val RAINY_OUTER_MAX_TEMP_C = 22.0
     internal const val MID_OR_OUTER_MIN_IDEAL_WARMTH = 1.10
     internal const val HEAVY_STACK_MAX_TEMP_C = 8.0
     internal const val HEAVY_STACK_MIN_IDEAL_WARMTH = 1.55
-    internal const val HEAVY_OUTER_MAX_DRY_TEMP_C = 12.0
-    internal const val HEAVY_OUTER_MAX_RAINY_TEMP_C = 14.0
-    private const val HEAVY_OUTER_MIN_WARMTH_LEVEL = 5
+    private const val COLD_HEADWEAR_MIN_WARMTH = 0.50
 
     /** Stable negative fallback [ClothingTypeWithSupertype] entries used when Room has not seeded built-ins yet. */
     val fallbackTypeById: Map<Long, ClothingTypeWithSupertype>
@@ -32,9 +29,9 @@ internal object DefaultWardrobeCatalogue {
         val specs = DefaultGarmentTemplates.specs
         val result = LinkedHashMap<Long, ClothingTypeWithSupertype>(typeById.size + specs.size)
         result.putAll(typeById)
-        val existingKeys = typeById.values.mapTo(HashSet()) { it.name to it.supertype.groupZone }
+        val existingKeys = typeById.values.mapTo(HashSet()) { it.supertypeId to it.name }
         for (spec in specs) {
-            if ((spec.typeName to spec.groupZone) !in existingKeys) {
+            if (spec.typeKey !in existingKeys) {
                 val fallback = fallbackTypeById.getValue(spec.fallbackTypeId)
                 result[fallback.id] = fallback
             }
@@ -44,8 +41,9 @@ internal object DefaultWardrobeCatalogue {
 
     /**
      * Augments [realPool] role-by-role with virtual default garments for constructed outfit
-     * candidates whenever the user's clean wardrobe lacks pieces for required body or thermal
-     * roles. Real garments always take precedence in every role they cover.
+     * candidates whenever the user's clean wardrobe lacks pieces for required body, thermal,
+     * cold-headwear, or cold-accessory roles. Real garments always take precedence in every role
+     * they cover.
      */
     fun augmentConstructedPool(
         realPool: List<ClothingPiece>,
@@ -60,14 +58,16 @@ internal object DefaultWardrobeCatalogue {
                 .map { spec -> DefaultGarmentTemplates.instantiate(spec, typeById) }
         } else {
             val coverage = measureCoverage(realPool, typeById)
-            val neededRoles = resolveNeededRoles(coverage, tempC, isRainy, idealWarmth)
-            if (neededRoles.isEmpty()) {
+            val neededBodyRoles = resolveNeededRoles(coverage, tempC, isRainy, idealWarmth)
+            val addedSpecs =
+                DefaultGarmentTemplates.specs.filter { spec ->
+                    isWeatherEligibleSample(spec, tempC, isRainy) &&
+                        shouldBackfillSample(spec, neededBodyRoles, coverage)
+                }
+            if (addedSpecs.isEmpty()) {
                 realPool
             } else {
-                realPool +
-                    DefaultGarmentTemplates.specs
-                        .filter { it.role in neededRoles && isWeatherEligibleSample(it, tempC, isRainy) }
-                        .map { spec -> DefaultGarmentTemplates.instantiate(spec, typeById) }
+                realPool + addedSpecs.map { spec -> DefaultGarmentTemplates.instantiate(spec, typeById) }
             }
         }
 
@@ -76,7 +76,7 @@ internal object DefaultWardrobeCatalogue {
         isRainy: Boolean,
         idealWarmth: Double,
     ): Boolean =
-        tempC < MID_OR_OUTER_MAX_TEMP_C ||
+        tempC < BuiltInClothingTypes.OUTER_LAYER_MAX_TEMP_C ||
             (isRainy && tempC < RAINY_OUTER_MAX_TEMP_C) ||
             idealWarmth > MID_OR_OUTER_MIN_IDEAL_WARMTH
 
@@ -85,65 +85,62 @@ internal object DefaultWardrobeCatalogue {
         idealWarmth: Double,
     ): Boolean = tempC < HEAVY_STACK_MAX_TEMP_C || idealWarmth > HEAVY_STACK_MIN_IDEAL_WARMTH
 
+    private fun shouldBackfillSample(
+        spec: DefaultPieceSpec,
+        neededBodyRoles: Set<DefaultGarmentRole>,
+        coverage: WardrobeRoleCoverage,
+    ): Boolean =
+        when (spec.role) {
+            DefaultGarmentRole.HEAD -> spec.builtInType.maxOfferTempC != null && !coverage.hasRealColdHeadwear
+            DefaultGarmentRole.ACCESSORY -> spec.typeKey !in coverage.realAccessoryTypeKeys
+            else -> spec.role in neededBodyRoles
+        }
+
     private fun isWeatherEligibleSample(
         spec: DefaultPieceSpec,
         tempC: Double,
         isRainy: Boolean,
-    ): Boolean =
-        when {
-            spec.typeName == "Shorts" -> {
-                tempC >= SHORTS_MIN_DRY_TEMP_C && (!isRainy || tempC >= RAINY_OUTER_MAX_TEMP_C)
-            }
+    ): Boolean {
+        val type = spec.builtInType
+        val minTempOk =
+            spec.role == DefaultGarmentRole.UPPER_BASE ||
+                type.minOfferTempC == null ||
+                tempC >= type.minOfferTempC
+        val capOk = type != BuiltInClothingTypes.CAPS || tempC >= BuiltInClothingTypes.COLD_LAYER_MAX_TEMP_C
+        val effectiveMaxTemp =
+            if (type == BuiltInClothingTypes.JACKETS && isRainy) RAINY_OUTER_MAX_TEMP_C else type.maxOfferTempC
+        val maxTempOk = effectiveMaxTemp == null || tempC < effectiveMaxTemp
+        return minTempOk && capOk && maxTempOk
+    }
 
-            spec.role == DefaultGarmentRole.UPPER_OUTER && spec.warmthLevel >= HEAVY_OUTER_MIN_WARMTH_LEVEL -> {
-                tempC < HEAVY_OUTER_MAX_DRY_TEMP_C || (isRainy && tempC < HEAVY_OUTER_MAX_RAINY_TEMP_C)
-            }
-
-            else -> {
-                true
-            }
-        }
+    private fun isColdHeadwearType(type: ClothingTypeWithSupertype): Boolean =
+        type.maxOfferTempC != null || type.warmth >= COLD_HEADWEAR_MIN_WARMTH
 
     private fun measureCoverage(
         realPool: List<ClothingPiece>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): WardrobeRoleCoverage {
-        var hasFullBody = false
-        var hasUpperBase = false
-        var hasUpperMid = false
-        var hasUpperOuter = false
-        var hasLower = false
-
-        for (piece in realPool) {
-            val type = typeById[piece.typeId] ?: continue
-            when (type.supertype.groupZone) {
-                CoverageZone.FULL_BODY -> {
-                    hasFullBody = true
-                }
-
-                CoverageZone.LOWER -> {
-                    hasLower = true
-                }
-
-                CoverageZone.UPPER -> {
-                    when (upperRole(piece, typeById)) {
-                        UpperRole.MID -> hasUpperMid = true
-                        UpperRole.OUTER -> hasUpperOuter = true
-                        UpperRole.BASE -> hasUpperBase = true
-                    }
-                }
-
-                else -> {
-                    // Other zones do not affect body layering.
-                }
-            }
-        }
+        val typedPieces = realPool.mapNotNull { piece -> typeById[piece.typeId]?.let { piece to it } }
+        val zones = typedPieces.map { (_, type) -> type.supertype.groupZone }.toSet()
+        val upperRoles =
+            typedPieces
+                .filter { (_, type) -> type.supertype.groupZone == CoverageZone.UPPER }
+                .map { (piece, _) -> upperRole(piece, typeById) }
+                .toSet()
         return WardrobeRoleCoverage(
-            hasRealFullBody = hasFullBody,
-            hasRealUpperBase = hasUpperBase,
-            hasRealUpperMid = hasUpperMid,
-            hasRealUpperOuter = hasUpperOuter,
-            hasRealLower = hasLower,
+            hasRealFullBody = CoverageZone.FULL_BODY in zones,
+            hasRealUpperBase = UpperRole.BASE in upperRoles,
+            hasRealUpperMid = UpperRole.MID in upperRoles,
+            hasRealUpperOuter = UpperRole.OUTER in upperRoles,
+            hasRealLower = CoverageZone.LOWER in zones,
+            hasRealColdHeadwear =
+                typedPieces.any { (_, type) ->
+                    type.supertype.groupZone == CoverageZone.HEAD && isColdHeadwearType(type)
+                },
+            realAccessoryTypeKeys =
+                typedPieces
+                    .filter { (_, type) -> type.supertype.groupZone == CoverageZone.ACCESSORIES }
+                    .mapTo(HashSet()) { (_, type) -> type.supertypeId to type.name },
         )
     }
 
@@ -186,4 +183,6 @@ private data class WardrobeRoleCoverage(
     val hasRealUpperMid: Boolean,
     val hasRealUpperOuter: Boolean,
     val hasRealLower: Boolean,
+    val hasRealColdHeadwear: Boolean,
+    val realAccessoryTypeKeys: Set<Pair<Long, String>>,
 )

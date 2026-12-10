@@ -1,7 +1,10 @@
 package nl.petrichor.app.data.wardrobe
 
+import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes.matchesBuiltIn
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BuiltInClothingTypesTest {
@@ -86,6 +89,56 @@ class BuiltInClothingTypesTest {
         assertTrue(type("Rain Boots").suitableWhenWet)
         // Rain gear is the only wet-suitable kind: summer-only types are never offered in the rain.
         assertTrue(BuiltInClothingTypes.types.filter { it.minOfferTempC != null }.none { it.suitableWhenWet })
+    }
+
+    @Test
+    fun `named built-in type constants match types list in exact seed order`() {
+        val expectedOrder =
+            listOf(
+                BuiltInClothingTypes.T_SHIRTS,
+                BuiltInClothingTypes.HOODIES,
+                BuiltInClothingTypes.SWEATERS,
+                BuiltInClothingTypes.SHIRTS,
+                BuiltInClothingTypes.JACKETS,
+                BuiltInClothingTypes.JEANS,
+                BuiltInClothingTypes.PANTS,
+                BuiltInClothingTypes.SHORTS,
+                BuiltInClothingTypes.DRESSES,
+                BuiltInClothingTypes.SNEAKERS,
+                BuiltInClothingTypes.CAPS,
+                BuiltInClothingTypes.TIES,
+                BuiltInClothingTypes.LONGSLEEVES,
+                BuiltInClothingTypes.VESTS,
+                BuiltInClothingTypes.BLAZERS,
+                BuiltInClothingTypes.COATS,
+                BuiltInClothingTypes.SKIRTS,
+                BuiltInClothingTypes.LEGGINGS,
+                BuiltInClothingTypes.JOGGERS,
+                BuiltInClothingTypes.BOOTS,
+                BuiltInClothingTypes.RAIN_BOOTS,
+                BuiltInClothingTypes.BEANIES,
+                BuiltInClothingTypes.HATS,
+                BuiltInClothingTypes.BELTS,
+                BuiltInClothingTypes.SCARVES,
+                BuiltInClothingTypes.GLOVES,
+                BuiltInClothingTypes.SUNGLASSES,
+            )
+        assertEquals(expectedOrder, BuiltInClothingTypes.types)
+    }
+
+    @Test
+    fun `withSupertype preserves every column round-trips via toEntity and checks supertypeId`() {
+        val supertype = BuiltInClothingTypes.supertypeFor(BuiltInClothingTypes.COATS)
+        val joined = BuiltInClothingTypes.COATS.withSupertype(supertype, id = 42L)
+        assertEquals(42L, joined.id)
+        assertEquals(BuiltInClothingTypes.COATS.copy(id = 42L), joined.toEntity())
+        assertTrue(joined.matchesBuiltIn(BuiltInClothingTypes.COATS))
+        assertFalse(joined.matchesBuiltIn(BuiltInClothingTypes.JACKETS))
+
+        val wrongSupertype = BuiltInClothingTypes.supertypeFor(BuiltInClothingTypes.JEANS)
+        assertFailsWith<IllegalArgumentException> {
+            BuiltInClothingTypes.COATS.withSupertype(wrongSupertype)
+        }
     }
 }
 

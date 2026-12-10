@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import nl.petrichor.app.data.recommendation.DefaultClothingIcon
+import nl.petrichor.app.data.recommendation.isDefaultPiece
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
@@ -101,7 +103,7 @@ private fun SidePreviewThumbnail(
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center,
     ) {
-        SidePreviewArtwork(imagePath = piece.imagePath)
+        SidePreviewArtwork(piece = piece)
         Box(
             modifier =
                 Modifier
@@ -132,18 +134,26 @@ private fun SidePreviewThumbnail(
 }
 
 @Composable
-private fun SidePreviewArtwork(imagePath: String) {
-    val defaultPainter = rememberDefaultClothingPainter(imagePath)
-    if (defaultPainter != null) {
-        Image(
-            painter = defaultPainter,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().padding(6.dp).alpha(PREVIEW_ARTWORK_ALPHA),
-            contentScale = ContentScale.Fit,
-        )
+private fun SidePreviewArtwork(piece: ClothingPiece) {
+    val isDefaultGarment = piece.isDefaultPiece || DefaultClothingIcon.fromImagePath(piece.imagePath) != null
+    if (isDefaultGarment) {
+        val defaultPainter = rememberDefaultClothingPainter(piece.imagePath)
+        if (defaultPainter != null) {
+            Image(
+                painter = defaultPainter,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().padding(6.dp).alpha(PREVIEW_ARTWORK_ALPHA),
+                contentScale = ContentScale.Fit,
+            )
+        } else {
+            PhotoPlaceholderIcon(
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(0.5f).alpha(PREVIEW_ARTWORK_ALPHA),
+            )
+        }
         return
     }
-    val storedPainter = rememberStoredImagePainter(imagePath, ImageSize.THUMBNAIL)
+    val storedPainter = rememberStoredImagePainter(piece.imagePath, ImageSize.THUMBNAIL)
     if (storedPainter != null) {
         Image(
             painter = storedPainter,

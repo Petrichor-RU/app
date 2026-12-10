@@ -108,7 +108,7 @@ class WarmthEncodingTest {
     }
 
     @Test
-    fun `explicit warmthLevel uses zone-calibrated curves with gentle material nudge and preserves non-thermal zero`() {
+    fun `explicit warmthLevel scales type warmth with gentle material nudge and preserves non-thermal zero`() {
         val parka = piece(1, jacketTypeId, Material.POLYESTER, warmthLevel = 5)
         val windbreaker = piece(2, jacketTypeId, Material.POLYESTER, warmthLevel = 2)
         val jeans = piece(3, jeansTypeId, Material.COTTON, warmthLevel = 3)
@@ -117,22 +117,45 @@ class WarmthEncodingTest {
         val ratedBelt = piece(6, SurveyHistoryFixtures.beltType.id, Material.LEATHER, warmthLevel = 5)
         val ratedSunglasses = piece(7, SurveyHistoryFixtures.sunglassesType.id, Material.UNKNOWN, warmthLevel = 5)
 
-        assertEquals(1.05, WarmthEncoding.warmth(parka, jacketType), 1e-9)
-        assertEquals(0.35, WarmthEncoding.warmth(windbreaker, jacketType), 1e-9)
-        assertEquals(0.36 * 1.016, WarmthEncoding.warmth(jeans, jeansType), 1e-9)
-        assertEquals(0.10 * 1.016, WarmthEncoding.warmth(shorts, SurveyHistoryFixtures.shortsType), 1e-9)
-        assertEquals(0.80 * 1.08, WarmthEncoding.warmth(woolSweater, SurveyHistoryFixtures.sweaterType), 1e-9)
+        // Polyester is neutral (0.50 -> 1.00x): 1.00 * 1.00 = 1.00, 1.00 * 0.55 = 0.55
+        assertEquals(1.00, WarmthEncoding.warmth(parka, jacketType), 1e-9)
+        assertEquals(0.55, WarmthEncoding.warmth(windbreaker, jacketType), 1e-9)
+        // Cotton is 0.60 -> 1.016x nudge: 0.60 * 0.70 * 1.016, 0.20 * 0.40 * 1.016
+        assertEquals(0.42 * 1.016, WarmthEncoding.warmth(jeans, jeansType), 1e-9)
+        assertEquals(0.08 * 1.016, WarmthEncoding.warmth(shorts, SurveyHistoryFixtures.shortsType), 1e-9)
+        // Wool is 1.00 -> 1.08x nudge: 0.75 * 0.85 * 1.08
+        assertEquals(0.75 * 0.85 * 1.08, WarmthEncoding.warmth(woolSweater, SurveyHistoryFixtures.sweaterType), 1e-9)
         assertEquals(0.0, WarmthEncoding.warmth(ratedBelt, SurveyHistoryFixtures.beltType), 1e-9)
         assertEquals(0.0, WarmthEncoding.warmth(ratedSunglasses, SurveyHistoryFixtures.sunglassesType), 1e-9)
     }
 
     @Test
-    fun `upperRole uses effective warmth for custom upper types while keeping sweaters as mid`() {
-        val customUpper = TestClothingTypes.entry("T-Shirts").copy(id = 99L, name = "Parka Shell", warmth = 0.50)
-        val extendedTypeById = (SurveyHistoryFixtures.allTypes + customUpper).associateBy { it.id }
+    fun `type-relative warmth keeps jackets warmer than t-shirts and jeans warmer than shorts`() {
+        val heavyWoolTee = piece(1, teeTypeId, Material.WOOL, warmthLevel = 5)
+        val lightLinenJacket = piece(2, jacketTypeId, Material.LINEN, warmthLevel = 1)
+        assertEquals(0.30 * 1.00 * 1.08, WarmthEncoding.warmth(heavyWoolTee, teeType), 1e-9)
+        assertEquals(1.00 * 0.40 * 0.952, WarmthEncoding.warmth(lightLinenJacket, jacketType), 1e-9)
+        assertTrue(WarmthEncoding.warmth(heavyWoolTee, teeType) < WarmthEncoding.warmth(lightLinenJacket, jacketType))
 
-        assertEquals(UpperRole.OUTER, upperRole(piece(1, customUpper.id, Material.POLYESTER, warmthLevel = 5), extendedTypeById))
-        val ratedSweater = piece(2, SurveyHistoryFixtures.sweaterType.id, Material.WOOL, warmthLevel = 5)
+        val heavyWoolShorts = piece(3, SurveyHistoryFixtures.shortsType.id, Material.WOOL, warmthLevel = 5)
+        val lightLinenJeans = piece(4, jeansTypeId, Material.LINEN, warmthLevel = 1)
+        assertEquals(0.20 * 1.00 * 1.08, WarmthEncoding.warmth(heavyWoolShorts, SurveyHistoryFixtures.shortsType), 1e-9)
+        assertEquals(0.60 * 0.40 * 0.952, WarmthEncoding.warmth(lightLinenJeans, jeansType), 1e-9)
+        assertTrue(
+            WarmthEncoding.warmth(heavyWoolShorts, SurveyHistoryFixtures.shortsType) <
+                WarmthEncoding.warmth(lightLinenJeans, jeansType),
+        )
+    }
+
+    @Test
+    fun `upperRole keeps custom base types in BASE at 5 of 5 while heavy custom outer types reach OUTER`() {
+        val customBase = TestClothingTypes.entry("T-Shirts").copy(id = 99L, name = "Thermal Tunic", warmth = 0.50)
+        val customHeavyOuter = TestClothingTypes.entry("T-Shirts").copy(id = 100L, name = "Parka Shell", warmth = 0.90)
+        val extendedTypeById = (SurveyHistoryFixtures.allTypes + customBase + customHeavyOuter).associateBy { it.id }
+
+        assertEquals(UpperRole.BASE, upperRole(piece(1, customBase.id, Material.WOOL, warmthLevel = 5), extendedTypeById))
+        assertEquals(UpperRole.OUTER, upperRole(piece(2, customHeavyOuter.id, Material.WOOL, warmthLevel = 5), extendedTypeById))
+        val ratedSweater = piece(3, SurveyHistoryFixtures.sweaterType.id, Material.WOOL, warmthLevel = 5)
         assertEquals(UpperRole.MID, upperRole(ratedSweater, extendedTypeById))
     }
 

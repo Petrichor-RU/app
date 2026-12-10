@@ -10,5 +10,5 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 xcuserdata
 /webApp/node_modules/
-tools/default-dataset/review-pipeline/out/
+tools/default-dataset/review-pipeline/out*/
 tools/default-dataset/review-pipeline/__pycache__/

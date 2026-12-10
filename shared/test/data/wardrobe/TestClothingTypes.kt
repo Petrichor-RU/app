@@ -9,18 +9,7 @@ object TestClothingTypes {
     /** All built-in types joined with their supertype, in table (seed) order. */
     val entries: List<ClothingTypeWithSupertype> =
         BuiltInClothingTypes.types.mapIndexed { index, type ->
-            ClothingTypeWithSupertype(
-                id = index + 1L,
-                name = type.name,
-                searchTerm = type.searchTerm,
-                supertypeId = type.supertypeId,
-                warmth = type.warmth,
-                minOfferTempC = type.minOfferTempC,
-                maxOfferTempC = type.maxOfferTempC,
-                suitableWhenWet = type.suitableWhenWet,
-                recommendedCount = type.recommendedCount,
-                supertype = BuiltInClothingTypes.supertypes.single { it.id == type.supertypeId },
-            )
+            BuiltInClothingTypes.withSupertype(type, id = index + 1L)
         }
 
     /** The built-in types as plain entities, in table (seed) order. */

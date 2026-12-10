@@ -48,7 +48,29 @@ data class ClothingType(
     @ColumnInfo(name = "max_offer_temp_c") val maxOfferTempC: Double? = null,
     @ColumnInfo(name = "suitable_when_wet") val suitableWhenWet: Boolean = false,
     @ColumnInfo(name = "recommended_count") val recommendedCount: Int = 1,
-)
+) {
+    /** Pairs this type entity with its [supertype] row (requires matching [supertypeId]). */
+    fun withSupertype(
+        supertype: ClothingSupertype,
+        id: Long = this.id,
+    ): ClothingTypeWithSupertype {
+        require(supertype.id == supertypeId) {
+            "Supertype id ${supertype.id} does not match clothing type '$name' supertypeId=$supertypeId"
+        }
+        return ClothingTypeWithSupertype(
+            id = id,
+            name = name,
+            searchTerm = searchTerm,
+            supertypeId = supertypeId,
+            warmth = warmth,
+            minOfferTempC = minOfferTempC,
+            maxOfferTempC = maxOfferTempC,
+            suitableWhenWet = suitableWhenWet,
+            recommendedCount = recommendedCount,
+            supertype = supertype,
+        )
+    }
+}
 
 /**
  * A `clothing_types` row read together with its [ClothingSupertype] row.

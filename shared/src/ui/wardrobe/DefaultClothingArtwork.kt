@@ -16,11 +16,12 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 
-/** Renders the illustrated artwork for a sample default garment inside a [ClothingCard]. */
+/** Renders the illustrated artwork (or a placeholder when pending) for a sample default garment inside a [ClothingCard]. */
 @Composable
 internal fun DefaultClothingArtwork(
-    painter: Painter,
+    painter: Painter?,
     contentDescription: String,
 ) {
     Box(
@@ -30,12 +31,19 @@ internal fun DefaultClothingArtwork(
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = painter,
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize().padding(18.dp),
-            contentScale = ContentScale.Fit,
-        )
+        if (painter != null) {
+            Image(
+                painter = painter,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize().padding(18.dp),
+                contentScale = ContentScale.Fit,
+            )
+        } else {
+            PhotoPlaceholderIcon(
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(0.5f),
+            )
+        }
     }
 }
 

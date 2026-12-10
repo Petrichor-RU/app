@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
+import nl.petrichor.app.data.recommendation.DefaultClothingIcon
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,5 +94,33 @@ class ClothingCardTest {
             }
 
             assertEquals(0, onAllNodesWithContentDescription("Mark Blue jacket in laundry").fetchSemanticsNodes().size)
+        }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun `pending default garment renders card semantics and click action without a bundled png`() =
+        runDesktopComposeUiTest {
+            var clicked = false
+            setContent {
+                MaterialSymbolsRenderingScope {
+                    MaterialTheme {
+                        ClothingCard(
+                            clothing =
+                                ClothingPiece(
+                                    id = -9L,
+                                    name = "Coat",
+                                    typeId = -109L,
+                                    notes = null,
+                                    imagePath = DefaultClothingIcon.COAT.imagePath,
+                                    thumbnailPath = DefaultClothingIcon.COAT.imagePath,
+                                ),
+                            onClick = { clicked = true },
+                        )
+                    }
+                }
+            }
+
+            onNodeWithContentDescription("Coat").assertIsDisplayed().performClick()
+            assertTrue(clicked)
         }
 }

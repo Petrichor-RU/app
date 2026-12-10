@@ -62,7 +62,7 @@ class CandidateGeneratorTest {
     )
 
     @Test
-    fun `constructs 3-role upper stacks below 8C and omits outer layers at 18C dry`() {
+    fun `constructs 3-role upper stacks below 8C and omits outer layers at 19C dry`() {
         val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON)
         val sweater = SurveyHistoryFixtures.piece(5, sweaterType.id, Material.WOOL)
         val jacket = SurveyHistoryFixtures.piece(2, jacketType.id, Material.WOOL)
@@ -80,7 +80,7 @@ class CandidateGeneratorTest {
         // Full-body never mixes with upper base or lower.
         assertFalse(coldCandidates.any { it.pieces.any { p -> p.id == 4L } && it.pieces.any { p -> p.id == 1L || p.id == 3L } })
 
-        val warmContext = RecommendationEngine.prepareContext(input(pieces = wardrobe, tempC = 18.0, isRainy = false))
+        val warmContext = RecommendationEngine.prepareContext(input(pieces = wardrobe, tempC = 19.0, isRainy = false))
         val warmCandidates = CandidateGenerator.generate(warmContext)
         assertFalse(warmCandidates.any { candidate -> candidate.pieces.any { it.id == 2L || it.id == 5L } })
     }
