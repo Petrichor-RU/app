@@ -16,7 +16,7 @@ from app_taxonomy import (
     WARMTH_LEVEL_LABELS,
     WATER_RESISTANCE_LEVELS,
 )
-from export_compact_dataset import export_dataset, remap_legacy_warmth_level
+from export_compact_dataset import export_dataset
 from generate_walks import format_batch_prompt, generate_walks, write_batches
 from validate_batch import strip_json_fences, validate_review_file
 from wardrobe_catalogue import CATALOGUE, DEFAULT_GARMENTS
@@ -216,14 +216,6 @@ class ReviewPipelineTest(unittest.TestCase):
         self.assertIn("for this type)", prompt)
         self.assertIn("Treat `water_resistance` as an explicit garment specification", prompt)
         self.assertIn("WATER_RESISTANT", prompt)
-
-    def test_legacy_warmth_level_remap(self) -> None:
-        self.assertEqual(remap_legacy_warmth_level("T-Shirts", 1), 2)
-        self.assertEqual(remap_legacy_warmth_level("T-Shirts", 2), 4)
-        self.assertEqual(remap_legacy_warmth_level("Shirts", 2), 3)
-        self.assertEqual(remap_legacy_warmth_level("Coats", 3), 2)
-        self.assertEqual(remap_legacy_warmth_level("Jeans", 3), 3)
-        self.assertIsNone(remap_legacy_warmth_level("T-Shirts", None))
 
 
 if __name__ == "__main__":

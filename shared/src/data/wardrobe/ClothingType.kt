@@ -72,6 +72,14 @@ data class ClothingType(
     }
 }
 
+/** Database unique key `(supertypeId, name)` identifying a clothing type independent of row id. */
+internal val ClothingType.typeKey: Pair<Long, String>
+    get() = supertypeId to name
+
+/** Database unique key `(supertypeId, name)` identifying a joined clothing type independent of row id. */
+internal val ClothingTypeWithSupertype.typeKey: Pair<Long, String>
+    get() = supertypeId to name
+
 /**
  * A `clothing_types` row read together with its [ClothingSupertype] row.
  */

@@ -6,6 +6,7 @@ import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.WarmthLevel
+import nl.petrichor.app.data.wardrobe.typeKey
 
 /** Fixed display order and labels for outfit groups. */
 val groupDisplayOrder: List<CoverageZone> =
@@ -40,13 +41,13 @@ private val MID_TYPE_KEYS =
         BuiltInClothingTypes.HOODIES,
         BuiltInClothingTypes.VESTS,
         BuiltInClothingTypes.BLAZERS,
-    ).map { it.supertypeId to it.name }.toSet()
+    ).map { it.typeKey }.toSet()
 
 private val OUTER_TYPE_KEYS =
     setOf(
         BuiltInClothingTypes.JACKETS,
         BuiltInClothingTypes.COATS,
-    ).map { it.supertypeId to it.name }.toSet()
+    ).map { it.typeKey }.toSet()
 private const val OUTER_WARMTH_THRESHOLD = 0.95
 private const val MID_WARMTH_THRESHOLD = 0.60
 
@@ -54,12 +55,11 @@ internal fun upperRole(
     piece: ClothingPiece,
     typeById: Map<Long, ClothingTypeWithSupertype>,
 ): UpperRole {
-    val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId] ?: return UpperRole.BASE
-    val typeKey = type.supertypeId to type.name
+    val type = typeById[piece.typeId] ?: DefaultGarmentTemplates.fallbackTypeById[piece.typeId] ?: return UpperRole.BASE
     val effectiveWarmth = maxOf(WarmthEncoding.typeWarmth(type), WarmthEncoding.warmth(piece, type))
     return when {
-        typeKey in OUTER_TYPE_KEYS || type.suitableWhenWet -> UpperRole.OUTER
-        typeKey in MID_TYPE_KEYS -> UpperRole.MID
+        type.typeKey in OUTER_TYPE_KEYS || type.suitableWhenWet -> UpperRole.OUTER
+        type.typeKey in MID_TYPE_KEYS -> UpperRole.MID
         effectiveWarmth >= OUTER_WARMTH_THRESHOLD -> UpperRole.OUTER
         effectiveWarmth >= MID_WARMTH_THRESHOLD -> UpperRole.MID
         else -> UpperRole.BASE
@@ -72,8 +72,9 @@ internal fun upperRole(
  * Material warmth weights (`W_M`) are tunable constants kept here, while per-type warmth weights
  * (`W_T`) live on database `ClothingType` rows (seeded by `BuiltInClothingTypes`). When a piece
  * carries an explicit [ClothingPiece.warmthLevel] (`1..5`), warmth scales `W_T(type)` by a
- * type-relative multiplier (`[0.40, 0.55, 0.70, 0.85, 1.00]`) modulated by a gentle ±8% material
- * nudge, keeping relative thickness within a type distinct without crossing type boundaries.
+ * type-relative multiplier (`[0.40, 0.55, 0.70, 0.85, 1.00]`) modulated by a gentle material
+ * nudge (`-4.8%` to `+8%`), keeping relative thickness within a type distinct without crossing
+ * type boundaries.
  */
 object WarmthEncoding {
     private const val NEUTRAL_MATERIAL_WARMTH = 0.50
@@ -100,7 +101,8 @@ object WarmthEncoding {
     /**
      * Per-piece thermal warmth. Non-thermal types (`type.warmth <= 0.0`) always return `0.0`.
      * Pieces without an explicit [ClothingPiece.warmthLevel] fall back to `W_M(material) * W_T(type)`;
-     * rated pieces (`1..5`) scale `W_T(type)` by the type-relative multiplier with a ±8% material nudge.
+     * rated pieces (`1..5`) scale `W_T(type)` by the type-relative multiplier with a gentle material
+     * nudge (`-4.8%` to `+8%`).
      */
     fun warmth(
         piece: ClothingPiece,

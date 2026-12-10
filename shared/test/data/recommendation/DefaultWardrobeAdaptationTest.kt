@@ -237,7 +237,7 @@ class DefaultWardrobeAdaptationTest {
         val unaugmented = CandidateGenerator.generate(context)
         val augmented =
             CandidateGenerator.generate(context) { pool, typeMap ->
-                DefaultWardrobeCatalogue.augmentConstructedPool(pool, typeMap, 3.0, false, context.idealWarmth) to typeMap
+                DefaultWardrobeCatalogue.augmentConstructedPool(pool, typeMap, 3.0, false, context.idealWarmth)
             }
 
         assertEquals(unaugmented, augmented)
@@ -259,7 +259,7 @@ class DefaultWardrobeAdaptationTest {
         val partialContext = RecommendationEngine.prepareContext(partialInput, PopulationPrior.prior)
         val partialCandidates =
             CandidateGenerator.generate(partialContext) { pool, typeMap ->
-                DefaultWardrobeCatalogue.augmentConstructedPool(pool, typeMap, 20.0, false, partialContext.idealWarmth) to typeMap
+                DefaultWardrobeCatalogue.augmentConstructedPool(pool, typeMap, 20.0, false, partialContext.idealWarmth)
             }
         assertTrue(partialCandidates.any { c -> c.pieces.any { it.isDefaultPiece } && c.pieces.none { it.id == personalSneakers.id } })
         assertTrue(partialCandidates.any { c -> c.pieces.any { it.isDefaultPiece } && c.pieces.any { it.id == personalSneakers.id } })
@@ -280,7 +280,7 @@ class DefaultWardrobeAdaptationTest {
         val sampleTypes =
             augmentedPool
                 .filter { it.isDefaultPiece }
-                .map { DefaultWardrobeCatalogue.fallbackTypeById.getValue(it.typeId).name }
+                .map { DefaultGarmentTemplates.fallbackTypeById.getValue(it.typeId).name }
                 .toSet()
         assertFalse("T-Shirts" in sampleTypes || "Shirts" in sampleTypes || "Longsleeves" in sampleTypes || "Jeans" in sampleTypes)
         assertTrue("Jackets" in sampleTypes && ("Sweaters" in sampleTypes || "Hoodies" in sampleTypes))
@@ -425,7 +425,7 @@ class DefaultWardrobeAdaptationTest {
         val addedTypes =
             augmentedPool
                 .filter { it.isDefaultPiece }
-                .map { typeMap[it.typeId]?.name ?: DefaultWardrobeCatalogue.fallbackTypeById.getValue(it.typeId).name }
+                .map { typeMap[it.typeId]?.name ?: DefaultGarmentTemplates.fallbackTypeById.getValue(it.typeId).name }
                 .toSet()
         assertEquals(setOf("Jackets"), addedTypes)
 
@@ -470,6 +470,6 @@ class DefaultWardrobeAdaptationTest {
     private fun defaultTypeNames(candidate: OutfitCandidate): Set<String> =
         candidate.pieces
             .filter { it.isDefaultPiece }
-            .map { DefaultWardrobeCatalogue.fallbackTypeById.getValue(it.typeId).name }
+            .map { DefaultGarmentTemplates.fallbackTypeById.getValue(it.typeId).name }
             .toSet()
 }

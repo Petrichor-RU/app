@@ -74,31 +74,11 @@ internal data class PopulationPriorFitResult(
     val neutralHoldout: HoldoutEvaluation,
 )
 
-private data class ThermalGridSelection(
+private class ThermalGridSelection(
     val tau: Double,
     val reg: Double,
     val weights: DoubleArray,
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as ThermalGridSelection
-
-        if (tau != other.tau) return false
-        if (reg != other.reg) return false
-        if (!weights.contentEquals(other.weights)) return false
-
-        return true
-    }
-
-    override fun hashCode(): Int {
-        var result = tau.hashCode()
-        result = 31 * result + reg.hashCode()
-        result = 31 * result + weights.contentHashCode()
-        return result
-    }
-}
+)
 
 /**
  * Offline Kotlin JVM fitter for [PopulationPrior].
@@ -545,12 +525,4 @@ internal object PopulationPriorFitter {
             }
         return hits to distinctPairs.size
     }
-}
-
-/** Standalone JVM entry point for printing holdout metrics and formatted [PopulationPrior] constants. */
-fun main() {
-    val fit = PopulationPriorFitter.fitFromBundledDataset()
-    println(PopulationPriorFitter.formatHoldoutReport(fit))
-    println()
-    println(PopulationPriorFitter.formatKotlinSnippet(fit.prior))
 }

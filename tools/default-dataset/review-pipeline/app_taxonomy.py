@@ -135,17 +135,6 @@ DEFAULT_TEMPLATE_BY_KEY: dict[str, DefaultGarmentTemplate] = {
     tpl.template_key: tpl for tpl in DEFAULT_GARMENT_TEMPLATES
 }
 
-# Maps legacy v1 synthetic garment categories onto the expanded v5 BuiltInClothingTypes.
-LEGACY_CATEGORY_TO_V5_TYPE: dict[str, str] = {
-    "wool_winter_beanie": "Beanies",
-    "waterproof_rain_hat": "Hats",
-    "earflap_walking_cap": "Hats",
-    "wool_overcoat": "Coats",
-    "trench_coat": "Coats",
-    "insulated_ski_parka": "Coats",
-    "arctic_expedition_parka": "Coats",
-}
-
 
 def warmth_level_description(level: int) -> str:
     label = WARMTH_LEVEL_LABELS[level]

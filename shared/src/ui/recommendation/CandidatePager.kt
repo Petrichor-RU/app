@@ -179,7 +179,7 @@ private fun CandidateCard(
     modifier: Modifier = Modifier,
 ) {
     var laundryTarget by remember { mutableStateOf<ClothingPiece?>(null) }
-    val groups = RecommendationEngine.groupsFor(candidate.pieces, typeById)
+    val groups = remember(candidate.pieces, typeById) { RecommendationEngine.groupsFor(candidate.pieces, typeById) }
 
     Card(
         modifier = modifier.fillMaxWidth().heightIn(min = minHeight),

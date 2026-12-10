@@ -66,10 +66,8 @@ internal fun CandidateGroupRow(
     }
 
     fun advanceFromCentre() {
-        if (pieces.size > 1) {
-            lastDirection = 1
-            currentIndex = (safeIndex + 1) % pieces.size
-        }
+        lastDirection = 1
+        currentIndex = (safeIndex + 1) % pieces.size
     }
 
     Column(

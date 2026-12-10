@@ -7,7 +7,7 @@ review dataset used to fit Petrichor's `PopulationPrior`.
 
 - `app_taxonomy.py` — Canonical 27 `BuiltInClothingTypes`, 6 supertypes, 8 `Material` values,
   type-relative `1..5` `WarmthLevel` labels, `WATER_RESISTANCE_LEVELS` (`NONE`, `WATER_RESISTANT`,
-  `WATERPROOF`), the 15 current `DefaultGarmentTemplates`, and legacy v1 → v5 remap tables.
+  `WATERPROOF`), and the 15 current `DefaultGarmentTemplates`.
 - `wardrobe_catalogue.py` — Expanded text garment catalogue (~155 garments) covering all 27
   built-in types and all 15 bundled default garments with deliberate within-`(clothing_type,
   app_material)` `warmth_level` and `water_resistance` contrasts.

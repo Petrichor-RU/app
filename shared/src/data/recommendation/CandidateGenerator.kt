@@ -19,15 +19,11 @@ import nl.petrichor.app.data.wardrobe.CoverageZone
 internal object CandidateGenerator {
     fun generate(
         context: RecommendationScoringContext,
-        augmentPool: (
-            List<ClothingPiece>,
-            Map<Long, ClothingTypeWithSupertype>,
-        ) -> Pair<List<ClothingPiece>, Map<Long, ClothingTypeWithSupertype>> =
-            { pool, types -> pool to types },
+        augmentPool: (List<ClothingPiece>, Map<Long, ClothingTypeWithSupertype>) -> List<ClothingPiece> = { pool, _ -> pool },
     ): List<OutfitCandidate> {
         val logged = LoggedCandidateBuilder.build(context)
-        val (constructedPool, constructedTypes) = augmentPool(context.pool, context.typeById)
-        val constructed = ConstructedCandidateBuilder.build(context, constructedPool, constructedTypes)
+        val constructedPool = augmentPool(context.pool, context.typeById)
+        val constructed = ConstructedCandidateBuilder.build(context, constructedPool, context.typeById)
         return logged + constructed
     }
 }

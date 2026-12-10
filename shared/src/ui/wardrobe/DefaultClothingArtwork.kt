@@ -12,31 +12,50 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import nl.petrichor.app.data.recommendation.DefaultClothingIcon
+import nl.petrichor.app.data.recommendation.isDefaultPiece
+import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
-/** Renders the illustrated artwork (or a placeholder when pending) for a sample default garment inside a [ClothingCard]. */
+/** True when [ClothingPiece] should render bundled default artwork instead of a stored user photo. */
+internal fun ClothingPiece.usesDefaultArtwork(): Boolean = isDefaultPiece || DefaultClothingIcon.fromImagePath(imagePath) != null
+
+/**
+ * Renders a garment's visual artwork — either its bundled default illustration (with
+ * [defaultPadding] and [ContentScale.Fit]) or its stored wardrobe photo ([ContentScale.Crop]),
+ * falling back to [PhotoPlaceholderIcon] when unavailable or still pending.
+ */
 @Composable
-internal fun DefaultClothingArtwork(
-    painter: Painter?,
-    contentDescription: String,
+internal fun ClothingPieceArtwork(
+    clothing: ClothingPiece,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    defaultPadding: Dp = 18.dp,
+    imageSize: ImageSize = ImageSize.THUMBNAIL,
 ) {
+    val isDefault = clothing.usesDefaultArtwork()
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
+        val painter =
+            if (isDefault) {
+                rememberDefaultClothingPainter(clothing.imagePath)
+            } else {
+                rememberStoredImagePainter(clothing.imagePath, imageSize)
+            }
         if (painter != null) {
             Image(
                 painter = painter,
                 contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize().padding(18.dp),
-                contentScale = ContentScale.Fit,
+                modifier = if (isDefault) Modifier.fillMaxSize().padding(defaultPadding) else Modifier.fillMaxSize(),
+                contentScale = if (isDefault) ContentScale.Fit else ContentScale.Crop,
             )
         } else {
             PhotoPlaceholderIcon(

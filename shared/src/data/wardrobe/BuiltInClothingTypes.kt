@@ -354,16 +354,11 @@ object BuiltInClothingTypes {
             SUNGLASSES,
         )
 
-    /** Returns the fixed [ClothingSupertype] matching [type]'s `supertypeId`. */
-    fun supertypeFor(type: ClothingType): ClothingSupertype = supertypeById.getValue(type.supertypeId)
+    private fun supertypeFor(type: ClothingType): ClothingSupertype = supertypeById.getValue(type.supertypeId)
 
     /** Pairs a built-in [type] with its fixed [ClothingSupertype] row. */
     fun withSupertype(
         type: ClothingType,
         id: Long = type.id,
     ): ClothingTypeWithSupertype = type.withSupertype(supertypeFor(type), id)
-
-    /** True when this Room row matches [builtIn] on the database `(supertype_id, name)` key. */
-    fun ClothingTypeWithSupertype.matchesBuiltIn(builtIn: ClothingType): Boolean =
-        supertypeId == builtIn.supertypeId && name == builtIn.name
 }

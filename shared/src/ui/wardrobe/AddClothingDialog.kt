@@ -79,9 +79,6 @@ fun AddClothingDialog(
     }
     var notes by remember { mutableStateOf(clothing?.notes.orEmpty()) }
     var isSaving by remember { mutableStateOf(false) }
-    var showTypeMenu by remember { mutableStateOf(false) }
-    var showMaterialMenu by remember { mutableStateOf(false) }
-    var showWarmthMenu by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var useNewImage by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -242,129 +239,34 @@ fun AddClothingDialog(
                 )
 
                 // Type selection with dropdown
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Type (required):", style = MaterialTheme.typography.bodySmall)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth().clickable {
-                                showTypeMenu = true
-                            },
-                    ) {
-                        Text(
-                            text = selectedType?.name ?: "Select type (required)",
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { showTypeMenu = true }) {
-                            MaterialSymbol(
-                                iconName = MaterialSymbols.ARROW_DROP_DOWN,
-                                contentDescription = "Select type",
-                            )
-                        }
+                SelectionDropdownField(
+                    label = "Type (required):",
+                    selectedText = selectedType?.name ?: "Select type (required)",
+                    buttonContentDescription = "Select type",
+                    options = typeCatalog.types.map { type -> type.name to { selectedType = type } },
+                )
 
-                        DropdownMenu(
-                            expanded = showTypeMenu,
-                            onDismissRequest = { showTypeMenu = false },
-                        ) {
-                            typeCatalog.types.forEach { type ->
-                                DropdownMenuItem(
-                                    text = { Text(type.name) },
-                                    onClick = {
-                                        selectedType = type
-                                        showTypeMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+                SelectionDropdownField(
+                    label = "Material (optional):",
+                    selectedText = selectedMaterial?.displayName ?: "Not selected",
+                    buttonContentDescription = "Select material",
+                    options =
+                        listOf("Not selected" to { selectedMaterial = null }) +
+                            Material.entries
+                                .filter { it != Material.UNKNOWN }
+                                .map { material -> material.displayName to { selectedMaterial = material } },
+                )
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Material (optional):", style = MaterialTheme.typography.bodySmall)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth().clickable {
-                                showMaterialMenu = true
+                SelectionDropdownField(
+                    label = "Warmth for this type (optional):",
+                    selectedText = selectedWarmthLevel?.let(WarmthLevel::optionLabel) ?: "Auto (from type & material)",
+                    buttonContentDescription = "Select warmth",
+                    options =
+                        listOf("Auto (from type & material)" to { selectedWarmthLevel = null }) +
+                            WarmthLevel.RANGE.mapNotNull { level ->
+                                WarmthLevel.optionLabel(level)?.let { label -> label to { selectedWarmthLevel = level } }
                             },
-                    ) {
-                        Text(
-                            text = selectedMaterial?.displayName ?: "Not selected",
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { showMaterialMenu = true }) {
-                            MaterialSymbol(
-                                iconName = MaterialSymbols.ARROW_DROP_DOWN,
-                                contentDescription = "Select material",
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMaterialMenu,
-                            onDismissRequest = { showMaterialMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Not selected") },
-                                onClick = {
-                                    selectedMaterial = null
-                                    showMaterialMenu = false
-                                },
-                            )
-                            Material.entries.filter { it != Material.UNKNOWN }.forEach { material ->
-                                DropdownMenuItem(
-                                    text = { Text(material.displayName) },
-                                    onClick = {
-                                        selectedMaterial = material
-                                        showMaterialMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Warmth for this type (optional):", style = MaterialTheme.typography.bodySmall)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth().clickable {
-                                showWarmthMenu = true
-                            },
-                    ) {
-                        Text(
-                            text = selectedWarmthLevel?.let(WarmthLevel::optionLabel) ?: "Auto (from type & material)",
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { showWarmthMenu = true }) {
-                            MaterialSymbol(
-                                iconName = MaterialSymbols.ARROW_DROP_DOWN,
-                                contentDescription = "Select warmth",
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showWarmthMenu,
-                            onDismissRequest = { showWarmthMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Auto (from type & material)") },
-                                onClick = {
-                                    selectedWarmthLevel = null
-                                    showWarmthMenu = false
-                                },
-                            )
-                            WarmthLevel.RANGE.forEach { level ->
-                                val optionText = WarmthLevel.optionLabel(level) ?: return@forEach
-                                DropdownMenuItem(
-                                    text = { Text(optionText) },
-                                    onClick = {
-                                        selectedWarmthLevel = level
-                                        showWarmthMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+                )
 
                 // Notes field
                 OutlinedTextField(
@@ -455,4 +357,46 @@ fun AddClothingDialog(
             }
         },
     )
+}
+
+@Composable
+private fun SelectionDropdownField(
+    label: String,
+    selectedText: String,
+    buttonContentDescription: String,
+    options: List<Pair<String, () -> Unit>>,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.bodySmall)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().clickable { expanded = true },
+        ) {
+            Text(
+                text = selectedText,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { expanded = true }) {
+                MaterialSymbol(
+                    iconName = MaterialSymbols.ARROW_DROP_DOWN,
+                    contentDescription = buttonContentDescription,
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                options.forEach { (optionLabel, onSelect) ->
+                    DropdownMenuItem(
+                        text = { Text(optionLabel) },
+                        onClick = {
+                            onSelect()
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+    }
 }

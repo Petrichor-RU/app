@@ -281,7 +281,7 @@ class ComfortModelTest {
 
     @Test
     fun `model idealWarmth matches DefaultComfortPrior idealWarmth across temperatures`() {
-        val priorModel = FittedComfortModel.fromPrior()
+        val priorModel = FittedComfortModel.fromPrior(DefaultComfortPrior.prior)
         for (temp in listOf(4.0, 15.0, 26.0)) {
             val scanned = Scoring.idealWarmth(priorModel, tempC = temp, isRainy = false)
             assertEquals(DefaultComfortPrior.idealWarmth(temp, isRainy = false), scanned, 0.02)

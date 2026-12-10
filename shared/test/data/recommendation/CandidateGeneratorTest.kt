@@ -150,8 +150,8 @@ class CandidateGeneratorTest {
 
         // With augmentation supplying a complete outfit, candidates carry the supplied pieces.
         val augmented =
-            CandidateGenerator.generate(emptyContext) { _, existingTypes ->
-                listOf(virtualTee, virtualShorts) to existingTypes
+            CandidateGenerator.generate(emptyContext) { _, _ ->
+                listOf(virtualTee, virtualShorts)
             }
         assertTrue(augmented.any { it.pieces.map { p -> p.id }.toSet() == setOf(-1L, -2L) })
     }

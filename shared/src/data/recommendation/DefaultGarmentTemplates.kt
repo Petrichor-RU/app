@@ -1,13 +1,11 @@
 package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
-import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes.matchesBuiltIn
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
-import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.typeKey
 
 /** True for in-memory virtual default garments (`id < 0L`) that are never persisted in Room. */
 val ClothingPiece.isDefaultPiece: Boolean
@@ -181,7 +179,7 @@ internal object DefaultGarmentTemplates {
     ): ClothingPiece {
         val resolvedTypeId =
             typeById.values
-                .firstOrNull { it.matchesBuiltIn(spec.builtInType) }
+                .firstOrNull { it.typeKey == spec.typeKey }
                 ?.id
                 ?: spec.fallbackTypeId
         return ClothingPiece(
@@ -216,12 +214,6 @@ internal data class DefaultPieceSpec(
     val material: Material,
     val warmthLevel: Int,
 ) {
-    val supertype: ClothingSupertype
-        get() = BuiltInClothingTypes.supertypeFor(builtInType)
-
-    val groupZone: CoverageZone
-        get() = supertype.groupZone
-
     val typeKey: Pair<Long, String>
-        get() = builtInType.supertypeId to builtInType.name
+        get() = builtInType.typeKey
 }

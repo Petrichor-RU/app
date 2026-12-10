@@ -23,14 +23,15 @@ class PopulationPriorColdStartTest {
             materials.mapIndexed { offset, material -> piece(4L * index + offset + 1L, type.id, material) }
         }
     private val dress = piece(25, dressType.id, Material.SILK)
-    private val typeById = DefaultWardrobeCatalogue.fallbackTypeById + types.associateBy { it.id }
+    private val typeById = DefaultGarmentTemplates.fallbackTypeById + types.associateBy { it.id }
 
     @Test
     fun `cold start evaluation uses the same fixed prior even when training history is available`() {
         val dataset = SyntheticPersonas.generate(PersonaKind.COLD_SENSITIVE)
         val heldOut = dataset.copy(entries = dataset.entries.takeLast(5))
-        val withoutHistory = EvaluationHarness.evaluate(heldOut, EvaluationPolicy.PRIOR_COLD_START)
-        val withHistory = EvaluationHarness.evaluate(heldOut, EvaluationPolicy.PRIOR_COLD_START, dataset.entries.dropLast(5))
+        val withoutHistory = EvaluationHarness.evaluate(heldOut, EvaluationPolicy.PRIOR_COLD_START, prior = PopulationPrior.prior)
+        val withHistory =
+            EvaluationHarness.evaluate(heldOut, EvaluationPolicy.PRIOR_COLD_START, dataset.entries.dropLast(5), PopulationPrior.prior)
         assertEquals(heldOut.entries.size, withoutHistory.overall.count)
         assertEquals(withoutHistory.overall, withHistory.overall)
         assertEquals(withoutHistory.thermalAccuracy, withHistory.thermalAccuracy)

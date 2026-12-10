@@ -15,6 +15,8 @@ import kotlin.math.min
  *   ahead of any non-logged entries.
  */
 internal object Scoring {
+    const val MIN_IDEAL_WARMTH = 0.20
+    const val MAX_IDEAL_WARMTH = 2.60
     private const val DEFAULT_IDEAL_WARMTH = 1.05
     private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
     private const val IDEAL_SCAN_POINTS = 25
@@ -54,7 +56,7 @@ internal object Scoring {
             else -> {
                 EvaluatedCandidate(
                     candidate = candidate,
-                    score = fallbackRank(candidate),
+                    score = 0.0,
                     comfort = null,
                 )
             }
@@ -67,7 +69,7 @@ internal object Scoring {
     ): Double = evaluateCandidate(context, candidate).score
 
     /** Missing-weather fallback ranking: logged outfits rank above non-logged entries. */
-    fun fallbackRank(candidate: OutfitCandidate): Double = if (candidate.loggedEntry != null) 2.0 else 0.0
+    private fun fallbackRank(candidate: OutfitCandidate): Double = if (candidate.loggedEntry != null) 2.0 else 0.0
 
     private fun selfieHistoryScore(candidate: OutfitCandidate): Double =
         candidate.loggedEntry
@@ -97,8 +99,8 @@ internal object Scoring {
         tempC: Double,
         isRainy: Boolean,
     ): Double {
-        val minW = DefaultComfortPrior.MIN_IDEAL_WARMTH
-        val maxW = DefaultComfortPrior.MAX_IDEAL_WARMTH
+        val minW = MIN_IDEAL_WARMTH
+        val maxW = MAX_IDEAL_WARMTH
         val step = (maxW - minW) / (IDEAL_SCAN_POINTS - 1)
         val coreThermalWeights = model.thermalWeights.copyOf(FeatureExtractor.CORE_FEATURE_COUNT)
 

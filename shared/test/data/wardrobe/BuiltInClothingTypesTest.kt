@@ -1,6 +1,5 @@
 package nl.petrichor.app.data.wardrobe
 
-import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes.matchesBuiltIn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -128,14 +127,14 @@ class BuiltInClothingTypesTest {
 
     @Test
     fun `withSupertype preserves every column round-trips via toEntity and checks supertypeId`() {
-        val supertype = BuiltInClothingTypes.supertypeFor(BuiltInClothingTypes.COATS)
+        val supertype = BuiltInClothingTypes.supertypes.single { it.name == "UPPER_BODY" }
         val joined = BuiltInClothingTypes.COATS.withSupertype(supertype, id = 42L)
         assertEquals(42L, joined.id)
         assertEquals(BuiltInClothingTypes.COATS.copy(id = 42L), joined.toEntity())
-        assertTrue(joined.matchesBuiltIn(BuiltInClothingTypes.COATS))
-        assertFalse(joined.matchesBuiltIn(BuiltInClothingTypes.JACKETS))
+        assertEquals(BuiltInClothingTypes.COATS.typeKey, joined.typeKey)
+        assertFalse(joined.typeKey == BuiltInClothingTypes.JACKETS.typeKey)
 
-        val wrongSupertype = BuiltInClothingTypes.supertypeFor(BuiltInClothingTypes.JEANS)
+        val wrongSupertype = BuiltInClothingTypes.supertypes.single { it.name == "LOWER_BODY" }
         assertFailsWith<IllegalArgumentException> {
             BuiltInClothingTypes.COATS.withSupertype(wrongSupertype)
         }

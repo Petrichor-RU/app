@@ -61,7 +61,7 @@ internal class FittedComfortModel(
 
     companion object {
         /** Constructs a [FittedComfortModel] directly from a [ComfortPrior] with zero personal observations. */
-        fun fromPrior(prior: ComfortPrior = DefaultComfortPrior.prior): FittedComfortModel =
+        fun fromPrior(prior: ComfortPrior = PopulationPrior.prior): FittedComfortModel =
             FittedComfortModel(
                 scaler = prior.scaler,
                 ratingWeights = prior.ratingWeights.copyOf(),
@@ -105,7 +105,7 @@ internal object ComfortModel {
     fun fit(
         entries: List<OutfitEntryWithPieces>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
-        prior: ComfortPrior = DefaultComfortPrior.prior,
+        prior: ComfortPrior = PopulationPrior.prior,
     ): FittedComfortModel {
         val usable = entries.filter(::isUsableTrainingEntry)
         if (usable.isEmpty()) return FittedComfortModel.fromPrior(prior)

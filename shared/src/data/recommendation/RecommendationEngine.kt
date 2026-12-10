@@ -92,7 +92,7 @@ object RecommendationEngine {
         val tempC = context.input.tempC
         if (tempC == null) return CandidateGenerator.generate(context)
         return CandidateGenerator.generate(context) { pool, types ->
-            DefaultWardrobeCatalogue.augmentConstructedPool(pool, types, tempC, context.input.isRainy, context.idealWarmth) to types
+            DefaultWardrobeCatalogue.augmentConstructedPool(pool, types, tempC, context.input.isRainy, context.idealWarmth)
         }
     }
 
@@ -124,7 +124,7 @@ object RecommendationEngine {
     ): List<OutfitGroup> {
         val byZone =
             pieces.groupBy { piece ->
-                val type = typeById[piece.typeId] ?: DefaultWardrobeCatalogue.fallbackTypeById[piece.typeId]
+                val type = typeById[piece.typeId] ?: DefaultGarmentTemplates.fallbackTypeById[piece.typeId]
                 type?.supertype?.groupZone ?: CoverageZone.ACCESSORIES
             }
         val hasFullBody = CoverageZone.FULL_BODY in byZone

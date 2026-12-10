@@ -7,7 +7,6 @@ import argparse
 import json
 import re
 import sys
-import zipfile
 from pathlib import Path
 
 REVIEW_FIELDS = {"reasoning", "comfort_score", "thermal_sensation", "got_wet", "wetness_details"}
@@ -33,11 +32,7 @@ def unwrap_review_payload(payload: object) -> dict:
 
 
 def load_batches_map(source_path: Path) -> dict[str, list[int]]:
-    if source_path.suffix == ".zip":
-        with zipfile.ZipFile(source_path) as zf:
-            source = json.loads(zf.read("source.json").decode("utf-8"))
-    else:
-        source = json.loads(source_path.read_text(encoding="utf-8"))
+    source = json.loads(source_path.read_text(encoding="utf-8"))
     return {str(k): [int(x) for x in v] for k, v in source["batches"].items()}
 
 
@@ -93,7 +88,7 @@ def validate_review_file(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, required=True, help="Path to source.json or legacy merge_kit.zip")
+    parser.add_argument("--source", type=Path, required=True, help="Path to source.json")
     parser.add_argument(
         "--normalise",
         action="store_true",

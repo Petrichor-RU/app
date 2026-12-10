@@ -1,6 +1,5 @@
 package nl.petrichor.app.ui.wardrobe
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,20 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import nl.petrichor.app.data.recommendation.DefaultClothingIcon
-import nl.petrichor.app.data.recommendation.isDefaultPiece
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.icons.LaundryIcon
-import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.SelectionIcon
-import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
- * Card component for displaying a clothing item in the wardrobe.
+ * Card component for displaying a clothing item in the wardrobe or suggestions tab.
+ * Virtual default garments render bundled artwork (or a placeholder when pending) with a
+ * "Sample" badge at the top left; user garments render their stored photo.
  * When [onLaundryClick] is provided (recommendation screen), a laundry badge is shown
  * at the top right of the card.
  * When [isSelected] is non-null (piece picker), a selection badge is shown
@@ -56,20 +51,19 @@ fun ClothingCard(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val isDefaultGarment = clothing.isDefaultPiece || DefaultClothingIcon.fromImagePath(clothing.imagePath) != null
-            val contentDescription = clothing.name ?: "Clothing item"
+            val isDefaultGarment = clothing.usesDefaultArtwork()
+            ClothingPieceArtwork(
+                clothing = clothing,
+                contentDescription = clothing.name ?: "Clothing item",
+                modifier =
+                    if (isDefaultGarment) {
+                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+            )
             if (isDefaultGarment) {
-                val defaultPainter = rememberDefaultClothingPainter(clothing.imagePath)
-                DefaultClothingArtwork(
-                    painter = defaultPainter,
-                    contentDescription = contentDescription,
-                )
                 DefaultPieceBadge(modifier = Modifier.align(Alignment.TopStart))
-            } else {
-                UserClothingArtwork(
-                    imagePath = clothing.imagePath,
-                    contentDescription = contentDescription,
-                )
             }
 
             // Optional selection badge at the top right (piece picker only)
@@ -97,27 +91,6 @@ fun ClothingCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun UserClothingArtwork(
-    imagePath: String,
-    contentDescription: String,
-) {
-    val painter = rememberStoredImagePainter(imagePath, ImageSize.THUMBNAIL)
-    if (painter != null) {
-        Image(
-            painter = painter,
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-    } else {
-        PhotoPlaceholderIcon(
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize(0.5f),
-        )
     }
 }
 

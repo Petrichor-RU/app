@@ -1,6 +1,5 @@
 package nl.petrichor.app.ui.recommendation
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -19,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,13 +25,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
-import nl.petrichor.app.data.recommendation.DefaultClothingIcon
-import nl.petrichor.app.data.recommendation.isDefaultPiece
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.ui.ImageSize
-import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
-import nl.petrichor.app.ui.rememberStoredImagePainter
-import nl.petrichor.app.ui.wardrobe.rememberDefaultClothingPainter
+import nl.petrichor.app.ui.wardrobe.ClothingPieceArtwork
 
 private val SIDE_PREVIEW_SIZE = 58.dp
 private const val PREVIEW_ARTWORK_ALPHA = 0.55f
@@ -103,7 +95,12 @@ private fun SidePreviewThumbnail(
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center,
     ) {
-        SidePreviewArtwork(piece = piece)
+        ClothingPieceArtwork(
+            clothing = piece,
+            contentDescription = null,
+            defaultPadding = 6.dp,
+            modifier = Modifier.fillMaxSize().alpha(PREVIEW_ARTWORK_ALPHA),
+        )
         Box(
             modifier =
                 Modifier
@@ -130,41 +127,5 @@ private fun SidePreviewThumbnail(
                 modifier = Modifier.size(18.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun SidePreviewArtwork(piece: ClothingPiece) {
-    val isDefaultGarment = piece.isDefaultPiece || DefaultClothingIcon.fromImagePath(piece.imagePath) != null
-    if (isDefaultGarment) {
-        val defaultPainter = rememberDefaultClothingPainter(piece.imagePath)
-        if (defaultPainter != null) {
-            Image(
-                painter = defaultPainter,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().padding(6.dp).alpha(PREVIEW_ARTWORK_ALPHA),
-                contentScale = ContentScale.Fit,
-            )
-        } else {
-            PhotoPlaceholderIcon(
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(0.5f).alpha(PREVIEW_ARTWORK_ALPHA),
-            )
-        }
-        return
-    }
-    val storedPainter = rememberStoredImagePainter(piece.imagePath, ImageSize.THUMBNAIL)
-    if (storedPainter != null) {
-        Image(
-            painter = storedPainter,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().alpha(PREVIEW_ARTWORK_ALPHA),
-            contentScale = ContentScale.Crop,
-        )
-    } else {
-        PhotoPlaceholderIcon(
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(0.5f).alpha(PREVIEW_ARTWORK_ALPHA),
-        )
     }
 }

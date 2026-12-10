@@ -4,6 +4,7 @@ import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
+import nl.petrichor.app.data.wardrobe.typeKey
 
 /**
  * Role-coverage policy for augmenting constructed outfit candidates with virtual default garments
@@ -17,10 +18,6 @@ internal object DefaultWardrobeCatalogue {
     internal const val HEAVY_STACK_MIN_IDEAL_WARMTH = 1.55
     private const val COLD_HEADWEAR_MIN_WARMTH = 0.50
 
-    /** Stable negative fallback [ClothingTypeWithSupertype] entries used when Room has not seeded built-ins yet. */
-    val fallbackTypeById: Map<Long, ClothingTypeWithSupertype>
-        get() = DefaultGarmentTemplates.fallbackTypeById
-
     /**
      * Builds a type lookup map containing all persisted [typeById] entries plus negative fallback
      * entries for any default built-in types not yet present in [typeById].
@@ -29,10 +26,10 @@ internal object DefaultWardrobeCatalogue {
         val specs = DefaultGarmentTemplates.specs
         val result = LinkedHashMap<Long, ClothingTypeWithSupertype>(typeById.size + specs.size)
         result.putAll(typeById)
-        val existingKeys = typeById.values.mapTo(HashSet()) { it.supertypeId to it.name }
+        val existingKeys = typeById.values.mapTo(HashSet()) { it.typeKey }
         for (spec in specs) {
             if (spec.typeKey !in existingKeys) {
-                val fallback = fallbackTypeById.getValue(spec.fallbackTypeId)
+                val fallback = DefaultGarmentTemplates.fallbackTypeById.getValue(spec.fallbackTypeId)
                 result[fallback.id] = fallback
             }
         }
@@ -140,7 +137,7 @@ internal object DefaultWardrobeCatalogue {
             realAccessoryTypeKeys =
                 typedPieces
                     .filter { (_, type) -> type.supertype.groupZone == CoverageZone.ACCESSORIES }
-                    .mapTo(HashSet()) { (_, type) -> type.supertypeId to type.name },
+                    .mapTo(HashSet()) { (_, type) -> type.typeKey },
         )
     }
 

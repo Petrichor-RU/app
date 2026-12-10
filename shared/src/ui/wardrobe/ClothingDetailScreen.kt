@@ -283,7 +283,7 @@ private fun ClothingDetailImage(
     }
 }
 
-/** The "Details" rows (type, laundry, material, notes); scrolls independently in the wide layout. */
+/** The "Details" rows (type, laundry, material, warmth, notes); scrolls independently in the wide layout. */
 @Composable
 private fun ClothingDetails(
     clothing: ClothingPiece,
