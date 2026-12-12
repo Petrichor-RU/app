@@ -9,9 +9,12 @@ import androidx.room3.Update
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
+/**
+ * Data Access Object for outfit journal entries. The entry/piece link operations live in the
+ * per-aggregate [OutfitEntryPieceDao], composed in by inheritance.
+ */
 @Dao
-@Suppress("TooManyFunctions") // DAO query surface for the journal; each method is a single query
-interface OutfitDao {
+interface OutfitDao : OutfitEntryPieceDao {
     @Transaction
     @Query("SELECT * FROM outfit_entries ORDER BY wornOnDate DESC, createdAtEpochMs DESC")
     fun getAll(): Flow<List<OutfitEntryWithPieces>>
@@ -31,13 +34,6 @@ interface OutfitDao {
     @Query("SELECT * FROM outfit_entries WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): OutfitEntryWithPieces?
 
-    @Query(
-        "SELECT outfit_entries.* FROM outfit_entries " +
-            "INNER JOIN outfit_entry_pieces ON outfit_entries.id = outfit_entry_pieces.entryId " +
-            "WHERE outfit_entry_pieces.pieceId = :pieceId",
-    )
-    suspend fun getEntriesForPiece(pieceId: Long): List<OutfitEntry>
-
     /** Entries of [date] saved without any weather (logged offline or before the weather loaded). */
     @Query(
         "SELECT * FROM outfit_entries WHERE wornOnDate = :date " +
@@ -47,9 +43,6 @@ interface OutfitDao {
 
     @Insert
     suspend fun insertEntry(entry: OutfitEntry): Long
-
-    @Insert
-    suspend fun insertEntryPieces(links: List<OutfitEntryPiece>)
 
     @Transaction
     suspend fun insertEntryWithPieces(
@@ -83,7 +76,4 @@ interface OutfitDao {
         id: Long,
         untilEpochMs: Long,
     )
-
-    @Query("DELETE FROM outfit_entry_pieces WHERE entryId = :entryId")
-    suspend fun clearEntryPieces(entryId: Long)
 }

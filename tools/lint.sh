@@ -35,6 +35,15 @@ DETEKT_JAR="detekt-cli-${DETEKT_VERSION}-all.jar"
 DETEKT_SHA256="c28467b0cfb164007dbc8427f5246fc557b5c84e6e99b20a9831503144580ac6"
 DETEKT_URL="https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/${DETEKT_JAR}"
 
+# Jetpack Compose rules marketplace plugin (https://github.com/mrmans0n/compose-rules),
+# built against detekt-core 2.0.0-alpha.7 -- the same version as the CLI above. The
+# uber jar is a GitHub release asset, so the hash below is the sha256 of the jar
+# downloaded over HTTPS from the release asset URL.
+COMPOSE_RULES_VERSION="0.6.10"
+COMPOSE_RULES_JAR="detekt-compose-${COMPOSE_RULES_VERSION}-all.jar"
+COMPOSE_RULES_SHA256="67cb180da6bb4e096ed2686760c8311b0a6828f865efa35bfe47970816351f83"
+COMPOSE_RULES_URL="https://github.com/mrmans0n/compose-rules/releases/download/v${COMPOSE_RULES_VERSION}/${COMPOSE_RULES_JAR}"
+
 tools_dir="$root/build/lint-tools"
 mkdir -p "$tools_dir"
 
@@ -61,6 +70,7 @@ download_jar() {
 
 download_jar "$KTLINT_JAR" "$KTLINT_URL" "$KTLINT_SHA256"
 download_jar "$DETEKT_JAR" "$DETEKT_URL" "$DETEKT_SHA256"
+download_jar "$COMPOSE_RULES_JAR" "$COMPOSE_RULES_URL" "$COMPOSE_RULES_SHA256"
 
 java_bin="${JAVA_HOME:+$JAVA_HOME/bin/java}"
 if [ ! -x "$java_bin" ]; then java_bin="$(command -v java)"; fi
@@ -93,8 +103,9 @@ if ! "$java_bin" -jar "$tools_dir/$KTLINT_JAR" $format_flag "$@"; then
   status=1
 fi
 
-echo "=== detekt ${DETEKT_VERSION} ==="
-if ! "$java_bin" -jar "$tools_dir/$DETEKT_JAR" --config detekt.yml --input "$detekt_inputs"; then
+echo "=== detekt ${DETEKT_VERSION} (plugins: compose-rules ${COMPOSE_RULES_VERSION}) ==="
+# shellcheck disable=SC2086
+if ! "$java_bin" -jar "$tools_dir/$DETEKT_JAR" --config detekt.yml --plugins "$tools_dir/$COMPOSE_RULES_JAR" --input "$detekt_inputs"; then
   status=1
 fi
 

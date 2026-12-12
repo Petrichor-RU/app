@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.guide.ClimateProfile
 import nl.petrichor.app.data.guide.HandWrittenGuide
 import nl.petrichor.app.data.guide.Season
@@ -78,7 +79,7 @@ internal fun LocationGuide(
     guide: HandWrittenGuide? = null,
     loading: Boolean = false,
     expanded: Boolean,
-    onToggleExpanded: () -> Unit,
+    onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -95,7 +96,7 @@ internal fun LocationGuide(
             ),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            GuideHeader(guideName = guide?.areaName, loading = loading, expanded = expanded, onToggleExpanded = onToggleExpanded)
+            GuideHeader(guideName = guide?.areaName, loading = loading, expanded = expanded, onToggleExpand = onToggleExpand)
             AnimatedVisibility(
                 visible = expanded,
                 enter = expandVertically() + fadeIn(),
@@ -105,7 +106,7 @@ internal fun LocationGuide(
                 if (p != null) {
                     Column {
                         Spacer(Modifier.height(12.dp))
-                        GuideMonthlyStrip(months = p.months)
+                        GuideMonthlyStrip(months = p.months.toImmutableList())
                         Spacer(Modifier.height(16.dp))
                         GuideSeasonCards(profile = p, guide = guide)
                     }
@@ -133,14 +134,14 @@ private fun GuideHeader(
     guideName: String?,
     loading: Boolean,
     expanded: Boolean,
-    onToggleExpanded: () -> Unit,
+    onToggleExpand: () -> Unit,
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "Location guide expand arrow",
     )
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleExpanded).padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleExpand).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

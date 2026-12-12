@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.lerp
  * The Material3 scheme consumed by App.kt's MaterialTheme. Instead of snapping at the crossfade
  * midpoint, every colour role is lerped between [parkLightScheme] and [parkDarkScheme] over
  * [SCENE_FADE_MILLIS], in step with the park scene crossfade; only the Android system-bar icons
- * switch at the midpoint (handled in App.kt via onDarkThemeChanged).
+ * switch at the midpoint (handled in App.kt via onDarkThemeChange).
  */
 @Composable
 internal fun animatedParkColorScheme(dark: Boolean): ColorScheme {

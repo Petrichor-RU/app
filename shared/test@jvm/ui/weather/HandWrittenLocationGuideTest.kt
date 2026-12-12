@@ -48,7 +48,7 @@ class HandWrittenLocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = coldProfile, guide = guide, expanded = false, onToggleExpanded = {})
+                        LocationGuide(profile = coldProfile, guide = guide, expanded = false, onToggleExpand = {})
                     }
                 }
             }
@@ -65,7 +65,7 @@ class HandWrittenLocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = coldProfile, guide = null, expanded = false, onToggleExpanded = {})
+                        LocationGuide(profile = coldProfile, guide = null, expanded = false, onToggleExpand = {})
                     }
                 }
             }
@@ -82,7 +82,7 @@ class HandWrittenLocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = coldProfile, guide = guide, expanded = true, onToggleExpanded = {})
+                        LocationGuide(profile = coldProfile, guide = guide, expanded = true, onToggleExpand = {})
                     }
                 }
             }
@@ -109,7 +109,7 @@ class HandWrittenLocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = coldProfile, guide = emptyGeneralGuide, expanded = true, onToggleExpanded = {})
+                        LocationGuide(profile = coldProfile, guide = emptyGeneralGuide, expanded = true, onToggleExpand = {})
                     }
                 }
             }

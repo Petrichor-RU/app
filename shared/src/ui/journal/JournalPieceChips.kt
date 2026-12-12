@@ -14,12 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 
 /** Small chip used for piece names in journal rows and the detail sheet. */
 @Composable
 internal fun JournalPieceChips(
-    pieces: List<ClothingPiece>,
+    pieces: ImmutableList<ClothingPiece>,
     modifier: Modifier = Modifier,
 ) {
     FlowRow(

@@ -1,6 +1,7 @@
 package nl.petrichor.app.ui.wardrobe
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,7 +55,6 @@ import nl.petrichor.app.ui.shortLabel
  * and delete.
  */
 @Composable
-@Suppress("LongMethod", "LongParameterList") // full-screen overlay owned by the wardrobe tab
 fun ClothingDetailScreen(
     clothing: ClothingPiece,
     clothingType: ClothingTypeWithSupertype,
@@ -69,17 +69,7 @@ fun ClothingDetailScreen(
     var showLaundryChooser by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onEdit(clothing) },
-                modifier = Modifier.padding(16.dp),
-            ) {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.EDIT,
-                    contentDescription = "Edit clothing item",
-                )
-            }
-        },
+        floatingActionButton = { DetailEditFab(onEdit = { onEdit(clothing) }) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { paddingValues ->
         BoxWithConstraints(
@@ -105,25 +95,13 @@ fun ClothingDetailScreen(
                 )
 
                 if (wideLayout) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        val imageSize = minOf(560.dp, (maxWidth - 24.dp) / 2, maxHeight)
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        ) {
-                            ClothingDetailImage(clothing, Modifier.size(imageSize))
-                            ClothingDetails(
-                                clothing = clothing,
-                                clothingType = clothingType,
-                                laundryUntilEpochMs = laundryUntilEpochMs,
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .verticalScroll(contentScrollState)
-                                        .padding(bottom = 96.dp),
-                            )
-                        }
-                    }
+                    WideDetailLayout(
+                        clothing = clothing,
+                        clothingType = clothingType,
+                        laundryUntilEpochMs = laundryUntilEpochMs,
+                        scrollState = contentScrollState,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
                 } else {
                     ClothingDetailImage(clothing, Modifier.fillMaxWidth().aspectRatio(1f))
                     ClothingDetails(
@@ -138,29 +116,51 @@ fun ClothingDetailScreen(
     }
 
     if (showLaundryChooser) {
-        AlertDialog(
-            onDismissRequest = { showLaundryChooser = false },
-            title = { Text("Mark in laundry") },
-            text = { Text("For how long?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLaundryChooser = false
-                    onMarkLaundry(1)
-                }) { Text("For 1 day") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showLaundryChooser = false
-                    onMarkLaundry(2)
-                }) { Text("For 2 days") }
+        LaundryDurationDialog(
+            onDismiss = { showLaundryChooser = false },
+            onMarkLaundry = { days ->
+                showLaundryChooser = false
+                onMarkLaundry(days)
             },
         )
     }
 }
 
+/** The edit FAB shown on the detail screen. */
+@Composable
+private fun DetailEditFab(onEdit: () -> Unit) {
+    FloatingActionButton(
+        onClick = onEdit,
+        modifier = Modifier.padding(16.dp),
+    ) {
+        MaterialSymbol(
+            iconName = MaterialSymbols.EDIT,
+            contentDescription = "Edit clothing item",
+        )
+    }
+}
+
+/** Laundry duration chooser: 1 or 2 days. */
+@Composable
+private fun LaundryDurationDialog(
+    onDismiss: () -> Unit,
+    onMarkLaundry: (days: Int) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mark in laundry") },
+        text = { Text("For how long?") },
+        confirmButton = {
+            TextButton(onClick = { onMarkLaundry(1) }) { Text("For 1 day") }
+        },
+        dismissButton = {
+            TextButton(onClick = { onMarkLaundry(2) }) { Text("For 2 days") }
+        },
+    )
+}
+
 /** Title row with the overflow menu (laundry/delete) and the close button. */
 @Composable
-@Suppress("LongParameterList") // header inputs are passed individually; grouping them would obscure the call site
 private fun ClothingDetailHeader(
     clothing: ClothingPiece,
     inLaundry: Boolean,
@@ -364,6 +364,36 @@ internal fun DetailRow(
                 style = if (isMultiline) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                 maxLines = if (isMultiline) Int.MAX_VALUE else 1,
                 overflow = if (isMultiline) TextOverflow.Clip else TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Wide-screen variant: fixed photo beside an independently scrolling details column. */
+@Composable
+private fun WideDetailLayout(
+    clothing: ClothingPiece,
+    clothingType: ClothingTypeWithSupertype,
+    laundryUntilEpochMs: Long,
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val imageSize = minOf(560.dp, (maxWidth - 24.dp) / 2, maxHeight)
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            ClothingDetailImage(clothing, Modifier.size(imageSize))
+            ClothingDetails(
+                clothing = clothing,
+                clothingType = clothingType,
+                laundryUntilEpochMs = laundryUntilEpochMs,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(scrollState)
+                        .padding(bottom = 96.dp),
             )
         }
     }

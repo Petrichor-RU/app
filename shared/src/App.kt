@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,12 +29,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import nl.petrichor.app.data.affiliate.AffiliateFeed
+import nl.petrichor.app.data.background.BackgroundCondition
 import nl.petrichor.app.data.background.BackgroundConditionResolver
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.outfit.buildEntryWeatherSnapshot
@@ -64,12 +68,15 @@ import kotlin.time.Duration.Companion.milliseconds
  * ([AppBackgroundController]) shared with the Weather and Suggestions tabs, the sky-following
  * animated [MaterialTheme], and notification deep links into the Journal tab.
  *
- * @param onDarkThemeChanged called whenever the effective dark scheme changes; Android uses it
+ * @param modifier the modifier for the app shell's root box.
+ * @param onDarkThemeChange called whenever the effective dark scheme changes; Android uses it
  *   to switch system-bar icon contrast at the crossfade midpoint, other platforms ignore it.
  */
 @Composable
-@Suppress("LongMethod") // App shell composes navigation and its shared scene/theme state.
-fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
+fun App(
+    modifier: Modifier = Modifier,
+    onDarkThemeChange: (Boolean) -> Unit = {},
+) {
     // The app opens on the first tab (Suggestions).
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { AppTab.entries.size })
     val coroutineScope = rememberCoroutineScope()
@@ -84,32 +91,13 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
         controller?.condition?.collectAsStateWithLifecycle()?.value
             ?: remember { BackgroundConditionResolver.resolve(null, Clock.System.now()) }
     val colorScheme = animatedParkColorScheme(condition.isDark())
-    // Android system-bar icons still switch at the scene transition midpoint.
-    var dark by remember { mutableStateOf(condition.isDark()) }
-    LaunchedEffect(condition) {
-        delay((SCENE_FADE_MILLIS / 2L).milliseconds)
-        dark = condition.isDark()
-    }
-    LaunchedEffect(dark) { onDarkThemeChanged(dark) }
+    AppDarkThemeObserver(condition = condition, onDarkThemeChange = onDarkThemeChange)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(controller, lifecycle) {
-        if (controller != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { controller.run() }
-    }
     val scrimAlpha by animateFloatAsState(selectedTab.scrimAlpha, label = "Tab scene visibility")
 
     // One shared wardrobe and outfit repository across all tabs so laundry toggles and
     // built-in type seeding stay consistent between Suggestions, Wardrobe, and Journal.
     val outfitLogRepository = remember(inspection) { if (inspection) null else OutfitLogRepository() }
-
-    // Outfits logged today before the weather loaded (or offline) get today's weather once it arrives.
-    // Fresh weather only: an offline cached forecast must not be stamped onto today's outfits.
-    LaunchedEffect(outfitLogRepository, weatherState.freshWeather) {
-        val weather = weatherState.freshWeather
-        if (outfitLogRepository != null && weather != null) {
-            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-            outfitLogRepository.backfillWeather(today, buildEntryWeatherSnapshot(weather, today, today))
-        }
-    }
 
     // One shared affiliate feed, pre-warmed at app start so the sponsored items are ready by the
     // time the Wardrobe tab is opened (the pager only composes the visible tab). Only warmed once
@@ -122,6 +110,91 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
         remember(wardrobeRepository) {
             AffiliateFeed(typesProvider = { wardrobeRepository.getClothingTypes().first() })
         }
+
+    AppShellEffects(
+        controller = controller,
+        lifecycle = lifecycle,
+        outfitLogRepository = outfitLogRepository,
+        weatherState = weatherState,
+        affiliateFeed = affiliateFeed,
+        inspection = inspection,
+        pendingJournalAction = pendingJournalAction,
+        pagerState = pagerState,
+    )
+
+    MaterialSymbolsRenderingScope {
+        MaterialTheme(colorScheme = colorScheme) {
+            AppShellContent(
+                modifier = modifier,
+                condition = condition,
+                scrimAlpha = scrimAlpha,
+                pagerState = pagerState,
+                selectedTab = selectedTab,
+                coroutineScope = coroutineScope,
+                dependencies =
+                    TabDependencies(
+                        weatherState = weatherState,
+                        guideViewModel = guideViewModel,
+                        affiliateFeed = affiliateFeed,
+                        wardrobeRepository = wardrobeRepository,
+                        outfitLogRepository = outfitLogRepository,
+                        pendingJournalAction = pendingJournalAction,
+                        onActionConsume = { JournalActionBus.consume() },
+                        onRetryWeather = { controller?.retry() },
+                    ),
+            )
+        }
+    }
+}
+
+/**
+ * Reports the effective dark scheme to [onDarkThemeChange] (Android switches system-bar icon
+ * contrast at the scene crossfade midpoint). The delay matches the background fade.
+ */
+@Composable
+private fun AppDarkThemeObserver(
+    condition: BackgroundCondition,
+    onDarkThemeChange: (Boolean) -> Unit,
+) {
+    var dark by remember { mutableStateOf(condition.isDark()) }
+    LaunchedEffect(condition) {
+        delay((SCENE_FADE_MILLIS / 2L).milliseconds)
+        dark = condition.isDark()
+    }
+    // rememberUpdatedState so the effect captures a stable reference, not the lambda parameter.
+    val currentOnDarkThemeChange by rememberUpdatedState(onDarkThemeChange)
+    LaunchedEffect(dark) { currentOnDarkThemeChange(dark) }
+}
+
+/**
+ * The app shell's background side effects: the background controller's lifecycle, the weather
+ * backfill for today's outfits, the affiliate feed pre-warm, and journal notification deep links.
+ */
+@Composable
+private fun AppShellEffects(
+    controller: AppBackgroundController?,
+    lifecycle: Lifecycle,
+    outfitLogRepository: OutfitLogRepository?,
+    weatherState: AppWeatherState,
+    affiliateFeed: AffiliateFeed,
+    inspection: Boolean,
+    pendingJournalAction: JournalPendingAction?,
+    pagerState: PagerState,
+) {
+    LaunchedEffect(controller, lifecycle) {
+        if (controller != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { controller.run() }
+    }
+
+    // Outfits logged today before the weather loaded (or offline) get today's weather once it arrives.
+    // Fresh weather only: an offline cached forecast must not be stamped onto today's outfits.
+    LaunchedEffect(outfitLogRepository, weatherState.freshWeather) {
+        val weather = weatherState.freshWeather
+        if (outfitLogRepository != null && weather != null) {
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+            outfitLogRepository.backfillWeather(today, buildEntryWeatherSnapshot(weather, today, today))
+        }
+    }
+
     LaunchedEffect(affiliateFeed, weatherState.place, weatherState.weather) {
         val weather = weatherState.weather
         if (!inspection && weather != null) {
@@ -137,48 +210,46 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
             pagerState.scrollToPage(AppTab.JOURNAL.ordinal)
         }
     }
+}
 
-    MaterialSymbolsRenderingScope {
-        MaterialTheme(colorScheme = colorScheme) {
-            Box(Modifier.fillMaxSize()) {
-                ParkBackground(condition)
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = scrimAlpha)))
-                Scaffold(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        AppNavigationBar(
-                            selected = selectedTab,
-                            // Jump straight to the tab: sliding past the others would compose them too.
-                            onSelect = { tab -> coroutineScope.launch { pagerState.scrollToPage(tab.ordinal) } },
-                        )
-                    },
-                ) { padding ->
-                    HorizontalPager(
-                        state = pagerState,
-                        userScrollEnabled = false,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(padding),
-                    ) { page ->
-                        AppTabContent(
-                            tab = AppTab.entries[page],
-                            dependencies =
-                                TabDependencies(
-                                    weatherState = weatherState,
-                                    guideViewModel = guideViewModel,
-                                    affiliateFeed = affiliateFeed,
-                                    wardrobeRepository = wardrobeRepository,
-                                    outfitLogRepository = outfitLogRepository,
-                                    pendingJournalAction = pendingJournalAction,
-                                    onActionConsumed = { JournalActionBus.consume() },
-                                    onRetryWeather = { controller?.retry() },
-                                ),
-                        )
-                    }
-                }
+/** The shell's visible layers: park background, per-tab scrim, and the tab pager with the nav bar. */
+@Composable
+private fun AppShellContent(
+    modifier: Modifier = Modifier,
+    condition: BackgroundCondition,
+    scrimAlpha: Float,
+    pagerState: PagerState,
+    selectedTab: AppTab,
+    coroutineScope: CoroutineScope,
+    dependencies: TabDependencies,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        ParkBackground(condition)
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = scrimAlpha)))
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                AppNavigationBar(
+                    selected = selectedTab,
+                    // Jump straight to the tab: sliding past the others would compose them too.
+                    onSelect = { tab -> coroutineScope.launch { pagerState.scrollToPage(tab.ordinal) } },
+                )
+            },
+        ) { padding ->
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = false,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+            ) { page ->
+                AppTabContent(
+                    tab = AppTab.entries[page],
+                    dependencies = dependencies,
+                )
             }
         }
     }
@@ -192,7 +263,7 @@ private data class TabDependencies(
     val wardrobeRepository: WardrobeRepository,
     val outfitLogRepository: OutfitLogRepository?,
     val pendingJournalAction: JournalPendingAction?,
-    val onActionConsumed: () -> Unit,
+    val onActionConsume: () -> Unit,
     val onRetryWeather: () -> Unit,
 )
 
@@ -226,7 +297,7 @@ private fun AppTabContent(
                 wardrobeRepository = dependencies.wardrobeRepository,
                 outfitLogRepository = dependencies.outfitLogRepository,
                 pendingAction = dependencies.pendingJournalAction,
-                onActionConsumed = dependencies.onActionConsumed,
+                onActionConsume = dependencies.onActionConsume,
             )
         }
 

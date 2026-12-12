@@ -1,6 +1,7 @@
 package nl.petrichor.app.ui.journal
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
@@ -63,24 +66,40 @@ internal fun OutfitDetailContent(
         ) {
             header()
             if (wideLayout) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    val imageSize = minOf(560.dp, (maxWidth - 24.dp) / 2, maxHeight)
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    ) {
-                        SelfieCard(entryWithPieces.entry.photoPath, Modifier.size(imageSize))
-                        EntryDetails(
-                            entryWithPieces = entryWithPieces,
-                            onSurvey = onSurvey,
-                            modifier = Modifier.weight(1f).verticalScroll(scrollState),
-                        )
-                    }
-                }
+                WideLayout(
+                    entryWithPieces = entryWithPieces,
+                    onSurvey = onSurvey,
+                    scrollState = scrollState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
             } else {
                 SelfieCard(entryWithPieces.entry.photoPath, Modifier.fillMaxWidth().aspectRatio(1f))
                 EntryDetails(entryWithPieces, onSurvey)
             }
+        }
+    }
+}
+
+/** Wide-screen variant: fixed selfie beside an independently scrolling details column. */
+@Composable
+private fun WideLayout(
+    entryWithPieces: OutfitEntryWithPieces,
+    onSurvey: () -> Unit,
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val imageSize = minOf(560.dp, (maxWidth - 24.dp) / 2, maxHeight)
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            SelfieCard(entryWithPieces.entry.photoPath, Modifier.size(imageSize))
+            EntryDetails(
+                entryWithPieces = entryWithPieces,
+                onSurvey = onSurvey,
+                modifier = Modifier.weight(1f).verticalScroll(scrollState),
+            )
         }
     }
 }
@@ -100,7 +119,7 @@ private fun EntryDetails(
         entry.notes?.let { notes ->
             Text(notes, style = MaterialTheme.typography.bodyMedium)
         }
-        PiecesSection(pieces = entryWithPieces.pieces)
+        PiecesSection(pieces = entryWithPieces.pieces.toImmutableList())
         WeatherSection(entry = entry)
         SurveySection(entry = entry, onSurvey = onSurvey)
         LaundryNotice(laundryUntilEpochMs = entry.laundryUntilEpochMs)
@@ -139,7 +158,7 @@ private fun SelfieCard(
 
 /** "Pieces" chips of the worn clothing; hidden when the entry has none. */
 @Composable
-private fun PiecesSection(pieces: List<ClothingPiece>) {
+private fun PiecesSection(pieces: ImmutableList<ClothingPiece>) {
     if (pieces.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Pieces", style = MaterialTheme.typography.titleMedium)

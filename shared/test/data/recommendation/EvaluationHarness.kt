@@ -63,7 +63,6 @@ internal enum class EvaluationPolicy {
  * [EvaluationPolicy.ADDITIVE_LINEAR_V1] and [EvaluationPolicy.PRIOR_WEIGHTED_RIDGE] on rating
  * MAE/RMSE, thermal verdict accuracy, weather-reversal accuracy, and on-the-fly latency.
  */
-@Suppress("TooManyFunctions") // cohesive prequential evaluation and latency benchmark suite
 internal object EvaluationHarness {
     private const val SPARSE_HISTORY_CUTOFF = 10
     private const val LATENCY_CANDIDATE_COUNT = 120
@@ -94,12 +93,12 @@ internal object EvaluationHarness {
         val rankingLatenciesMs = mutableListOf<Double>()
 
         for (t in sorted.indices) {
-            val current = sorted[t]
-            val targetScore = current.entry.surveyFeelingScore!!.toDouble()
-            val tempC = entryTemperature(current.entry)!!
+            (val entry, val pieces) = sorted[t]
+            val targetScore = entry.surveyFeelingScore!!.toDouble()
+            val tempC = entryTemperature(entry)!!
             val history = sorted.subList(0, t)
 
-            val (modelRef, trainDuration) = fitPolicyTimed(policy, history, typeById)
+            val [modelRef, trainDuration] = fitPolicyTimed(policy, history, typeById)
             if (history.isNotEmpty()) trainLatenciesMs += durationMs(trainDuration)
 
             val mark = TimeSource.Monotonic.markNow()
@@ -107,9 +106,9 @@ internal object EvaluationHarness {
                 scoreCandidate(
                     policy = policy,
                     modelRef = modelRef,
-                    pieces = current.pieces,
+                    pieces = pieces,
                     tempC = tempC,
-                    isRainy = current.entry.isRainy,
+                    isRainy = entry.isRainy,
                     typeById = typeById,
                 )
             rankingLatenciesMs += durationMs(mark.elapsedNow())
@@ -117,7 +116,7 @@ internal object EvaluationHarness {
 
             val err = abs(pred.ratingEstimate - targetScore)
             records += ObservationError(error = err, squaredError = err * err, historyCount = history.size)
-            current.entry.surveyWarmthVerdict?.let { actual ->
+            entry.surveyWarmthVerdict?.let { actual ->
                 thermalTotal++
                 if (pred.predictedVerdict == actual) thermalCorrect++
             }
@@ -239,7 +238,6 @@ internal object EvaluationHarness {
         return fitted to mark.elapsedNow()
     }
 
-    @Suppress("LongParameterList") // shared scoring helper across prequential step and reversal probe
     private fun scoreCandidate(
         policy: EvaluationPolicy,
         modelRef: Any?,
@@ -286,8 +284,8 @@ internal object EvaluationHarness {
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double {
         if (history.isEmpty()) return 0.0
-        val (modelRef, _) = fitPolicyTimed(policy, history, typeById)
-        val (winterOutfit, summerOutfit) = dataset.coldPairTest
+        val [modelRef, _] = fitPolicyTimed(policy, history, typeById)
+        val [winterOutfit, summerOutfit] = dataset.coldPairTest
         val winterAt4 = scoreCandidate(policy, modelRef, winterOutfit, 4.0, false, typeById).score
         val summerAt4 = scoreCandidate(policy, modelRef, summerOutfit, 4.0, false, typeById).score
         val winterAt26 = scoreCandidate(policy, modelRef, winterOutfit, 26.0, false, typeById).score
@@ -384,7 +382,6 @@ internal object SyntheticPersonas {
         )
     }
 
-    @Suppress("LongParameterList") // concise test fixture factory over wardrobe items
     private fun candidateOutfits(
         kind: PersonaKind,
         linenTee: ClothingPiece,
@@ -437,7 +434,7 @@ internal object SyntheticPersonas {
         rng: Random,
     ): OutfitEntryWithPieces {
         val isRainy = kind != PersonaKind.SPARSE_COLLINEAR && (idx % 4 == 1)
-        val (score, verdict) = simulateOutcome(kind, chosenPieces, tempC, isRainy, rng)
+        val [score, verdict] = simulateOutcome(kind, chosenPieces, tempC, isRainy, rng)
         val date = baseDate.plus(DatePeriod(days = idx))
         val timestamp = 1_770_000_000_000L + idx * 86_400_000L
         return OutfitEntryWithPieces(
@@ -520,7 +517,7 @@ private object LegacyAdditiveModel {
         for (i in 1 until d) {
             normal[i * d + i] = LAMBDA * n
         }
-        for ((x, target) in samples) {
+        for ([x, target] in samples) {
             for (i in 0 until d) {
                 rhs[i] += x[i] * target
                 val offset = i * d

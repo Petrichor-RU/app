@@ -25,7 +25,7 @@ class RecommendationCalendarTest {
 
     private fun DesktopComposeUiTest.setCalendar(
         selectedDate: LocalDate = today,
-        onDateSelected: (LocalDate) -> Unit = {},
+        onDateSelect: (LocalDate) -> Unit = {},
         headerVisible: Boolean = true,
     ) {
         setContent {
@@ -34,7 +34,7 @@ class RecommendationCalendarTest {
                     RecommendationCalendar(
                         selectedDate = selectedDate,
                         today = today,
-                        onDateSelected = onDateSelected,
+                        onDateSelect = onDateSelect,
                         headerVisible = headerVisible,
                     )
                 }
@@ -67,7 +67,7 @@ class RecommendationCalendarTest {
     fun `clicking a day reports its date`() =
         runDesktopComposeUiTest {
             var selectedDate: LocalDate? = null
-            setCalendar(onDateSelected = { selectedDate = it })
+            setCalendar(onDateSelect = { selectedDate = it })
 
             onNodeWithText("7").performClick()
 
@@ -88,7 +88,7 @@ class RecommendationCalendarTest {
     fun `expanding to full month shows the month grid and navigates between months`() =
         runDesktopComposeUiTest {
             var selectedDate: LocalDate? = null
-            setCalendar(onDateSelected = { selectedDate = it })
+            setCalendar(onDateSelect = { selectedDate = it })
 
             onNodeWithContentDescription("Show full month").performClick()
             onNodeWithText("15").assertIsDisplayed()

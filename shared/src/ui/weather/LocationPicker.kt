@@ -36,10 +36,9 @@ import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-@Suppress("LongMethod") // screen-sized composable owned by the weather tab
 fun LocationPicker(
-    onLocationSelected: (Place) -> Unit,
-    onCurrentLocationSelected: () -> Unit,
+    onLocationSelect: (Place) -> Unit,
+    onCurrentLocationSelect: () -> Unit,
     modifier: Modifier = Modifier,
     controller: LocationPickerController = viewModel { LocationPickerController() },
 ) {
@@ -55,21 +54,10 @@ fun LocationPicker(
         }
 
     Column(modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = controller::search,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search for a city or area") },
-            leadingIcon = { MaterialSymbol(iconName = MaterialSymbols.SEARCH, contentDescription = null) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = { controller.search("") }) {
-                        MaterialSymbol(iconName = MaterialSymbols.CLOSE, contentDescription = "Clear search")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
+        LocationSearchField(
+            query = state.query,
+            onQueryChange = controller::search,
+            onClear = { controller.search("") },
         )
 
         Spacer(Modifier.height(8.dp))
@@ -84,7 +72,7 @@ fun LocationPicker(
                         title = "Use current location",
                         icon = MaterialSymbols.MY_LOCATION,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = onCurrentLocationSelected,
+                        onClick = onCurrentLocationSelect,
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -93,7 +81,7 @@ fun LocationPicker(
                     saved = state.saved,
                     reorderState = reorderState,
                     controller = controller,
-                    onLocationSelected = onLocationSelected,
+                    onLocationSelect = onLocationSelect,
                 )
             } else {
                 searchResults(
@@ -101,7 +89,7 @@ fun LocationPicker(
                     savedKeys = savedKeys,
                     onSelect = { location ->
                         controller.search("")
-                        onLocationSelected(location.toPlace())
+                        onLocationSelect(location.toPlace())
                     },
                     onAdd = controller::add,
                     onRemove = controller::remove,
@@ -111,11 +99,35 @@ fun LocationPicker(
     }
 }
 
+@Composable
+private fun LocationSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text("Search for a city or area") },
+        leadingIcon = { MaterialSymbol(iconName = MaterialSymbols.SEARCH, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = onClear) {
+                    MaterialSymbol(iconName = MaterialSymbols.CLOSE, contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+    )
+}
+
 private fun LazyListScope.savedLocations(
     saved: List<LocationResult>,
     reorderState: ReorderableLazyListState,
     controller: LocationPickerController,
-    onLocationSelected: (Place) -> Unit,
+    onLocationSelect: (Place) -> Unit,
 ) {
     item(key = "saved-header") {
         Text(
@@ -141,7 +153,7 @@ private fun LazyListScope.savedLocations(
                 title = location.name,
                 subtitle = location.region,
                 highlighted = isDragging,
-                onClick = { onLocationSelected(location.toPlace()) },
+                onClick = { onLocationSelect(location.toPlace()) },
                 modifier =
                     Modifier.longPressDraggableHandle(
                         onDragStopped = { controller.commitOrder() },

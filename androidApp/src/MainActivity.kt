@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         handleJournalAction(intent)
 
         setContent {
-            App(onDarkThemeChanged = { dark ->
+            App(onDarkThemeChange = { dark ->
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
@@ -72,6 +72,6 @@ class MainActivity : ComponentActivity() {
 
 @Preview
 @Composable
-fun AppAndroidPreview() {
+private fun AppAndroidPreview() {
     App()
 }

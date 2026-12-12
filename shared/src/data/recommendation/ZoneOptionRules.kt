@@ -59,7 +59,7 @@ internal object ZoneOptionRules {
         context: ZoneRankingContext,
         limit: Int,
     ): List<ClothingPiece> {
-        val (wetOnly, standard) = pieces.partition { isWetSuitableType(context.typeById[it.typeId]) }
+        val [wetOnly, standard] = pieces.partition { isWetSuitableType(context.typeById[it.typeId]) }
         val eligibleStandard =
             standard.filter { piece ->
                 val type = context.typeById[piece.typeId]

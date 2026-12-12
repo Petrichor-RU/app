@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
+import kotlinx.collections.immutable.persistentListOf
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,11 +24,11 @@ class WardrobeFilterBarTest {
                     MaterialTheme {
                         WardrobeFilterBar(
                             clothingTypes =
-                                listOf(
+                                persistentListOf(
                                     TestClothingTypes.entry("T-Shirts"),
                                     TestClothingTypes.entry("Jeans"),
                                 ),
-                            onTypeSelected = {},
+                            onTypeSelect = {},
                         )
                     }
                 }
@@ -49,8 +50,8 @@ class WardrobeFilterBarTest {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
                         WardrobeFilterBar(
-                            clothingTypes = emptyList(),
-                            onTypeSelected = { selectedType = it },
+                            clothingTypes = persistentListOf(),
+                            onTypeSelect = { selectedType = it },
                         )
                     }
                 }
@@ -72,10 +73,10 @@ class WardrobeFilterBarTest {
                     MaterialTheme {
                         WardrobeFilterBar(
                             clothingTypes =
-                                listOf(
+                                persistentListOf(
                                     TestClothingTypes.entry("Jackets"),
                                 ),
-                            onTypeSelected = { selectedType = it },
+                            onTypeSelect = { selectedType = it },
                         )
                     }
                 }

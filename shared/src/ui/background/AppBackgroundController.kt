@@ -21,6 +21,7 @@ import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherCache
 import nl.petrichor.app.data.weather.WeatherRepository
 import nl.petrichor.app.data.weather.WeatherSnapshot
+import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.failureMessage
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -111,7 +112,7 @@ class AppBackgroundController(
                 }
             }
             combine(selectedPlaces.distinctUntilChanged(), retries) { selection, attempt -> selection to attempt }
-                .collectLatest { (selection, attempt) ->
+                .collectLatest { [selection, attempt] ->
                     val newSelection = !hasSelection || selected != selection
                     val interruptedOrRetried = mutableWeather.value.loading || attempt != handledRetries
                     if (newSelection || interruptedOrRetried) {
@@ -153,10 +154,11 @@ class AppBackgroundController(
     ) = AppWeatherState(snapshot.place, snapshot, loading, error, loadedAt, stale = true)
 
     // The cache is a convenience: a storage failure must never block or break the weather load.
-    private suspend fun readCache(): CachedWeather? = runCatching { cache.read() }.getOrNull()
+    // suspendRunCatching keeps CancellationException propagating, unlike runCatching.
+    private suspend fun readCache(): CachedWeather? = suspendRunCatching({ cache.read() }) { null }
 
     private suspend fun writeCache(cached: CachedWeather) {
-        runCatching { cache.write(cached) }
+        suspendRunCatching({ cache.write(cached) }) { /* best-effort: never fail the load */ }
     }
 
     private fun resolve() {

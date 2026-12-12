@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.GridMaxWidth
 import nl.petrichor.app.ui.centredWithMaxWidth
@@ -23,15 +24,14 @@ import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
  * on top of this.
  */
 @Composable
-@Suppress("LongParameterList") // content inputs are passed individually; grouping them would obscure the call site
 internal fun WardrobeContent(
     snackbarHostState: SnackbarHostState,
-    clothingTypes: List<ClothingTypeWithSupertype>,
-    gridEntries: List<WardrobeGridEntry>,
+    clothingTypes: ImmutableList<ClothingTypeWithSupertype>,
+    gridEntries: ImmutableList<WardrobeGridEntry>,
     emptyMessage: String?,
     showFab: Boolean,
     onAddClick: () -> Unit,
-    onTypeSelected: (Long?) -> Unit,
+    onTypeSelect: (Long?) -> Unit,
     onClothingClick: (Long) -> Unit,
     onSponsoredClick: (String) -> Unit,
 ) {
@@ -58,7 +58,7 @@ internal fun WardrobeContent(
             clothingTypes = clothingTypes,
             gridEntries = gridEntries,
             emptyMessage = emptyMessage,
-            onTypeSelected = onTypeSelected,
+            onTypeSelect = onTypeSelect,
             onClothingClick = onClothingClick,
             onSponsoredClick = onSponsoredClick,
         )
