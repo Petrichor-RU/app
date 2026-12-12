@@ -21,7 +21,7 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = tagged,
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
                 type = TestClothingTypes.type("T-Shirts"),
@@ -37,7 +37,7 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = baseUrl,
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
                 type = TestClothingTypes.type("T-Shirts"),
@@ -53,7 +53,7 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = "http://www.flipkart.com/p/itm1",
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
                 type = TestClothingTypes.type("T-Shirts"),
@@ -62,20 +62,35 @@ class AffiliateAdapterTest {
     }
 
     @Test
-    fun `buildAffiliateItem carries a bundled base64 image through`() {
+    fun `buildAffiliateItem carries a bundled image through`() {
         val item =
             buildAffiliateItem(
                 store = AffiliateStore.HM,
                 name = "H&M Jeans",
                 url = baseUrl,
-                imageUrl = null,
-                imageBase64 = "aGVsbG8=",
+                image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
                 price = null,
                 description = null,
                 type = TestClothingTypes.type("Jeans"),
             )
-        assertEquals("aGVsbG8=", item?.imageBase64)
+        assertEquals(AffiliateImage.Bundled(BundledProductImage.HM_JEANS), item?.image)
         assertEquals(baseUrl, item?.url)
+    }
+
+    @Test
+    fun `buildAffiliateItem drops a non-https remote image`() {
+        val item =
+            buildAffiliateItem(
+                store = AffiliateStore.FLIPKART,
+                name = "Hoodie",
+                url = baseUrl,
+                image = AffiliateImage.Remote("http://rukmini1.flixcart.com/image/400/400/hoodie.jpeg"),
+                price = null,
+                description = null,
+                type = TestClothingTypes.type("T-Shirts"),
+            )
+        assertEquals(baseUrl, item?.url)
+        assertNull(item?.image)
     }
 
     @Test
@@ -85,7 +100,7 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = baseUrl,
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
                 type = TestClothingTypes.type("Hoodies"),

@@ -34,7 +34,8 @@ data class StoreAdapter(
 
 /**
  * Builds an [AffiliateItem] tagged with the [type] the adapter searched for, dropping it when
- * the link is not https. The [url] is used exactly as given: each adapter injects its own
+ * the link is not https (and dropping a non-https [AffiliateImage.Remote] photo). The [url] is
+ * used exactly as given: each adapter injects its own
  * store-specific affiliate code *before* calling this (see e.g. the Flipkart adapter), so the
  * returned [AffiliateItem.url] is a ready-to-go affiliate link — callers open it as-is.
  */
@@ -43,8 +44,7 @@ internal fun buildAffiliateItem(
     store: AffiliateStore,
     name: String,
     url: String,
-    imageUrl: String?,
-    imageBase64: String? = null,
+    image: AffiliateImage? = null,
     price: String?,
     description: String?,
     type: ClothingType,
@@ -57,8 +57,13 @@ internal fun buildAffiliateItem(
             name = name,
             store = store,
             url = url,
-            imageUrl = imageUrl?.takeIf { it.startsWith("https://") },
-            imageBase64 = imageBase64,
+            image =
+                when (image) {
+                    // Remote photos must be https too; anything else is dropped like a non-https url.
+                    is AffiliateImage.Remote -> image.takeIf { it.url.startsWith("https://") }
+
+                    is AffiliateImage.Bundled, null -> image
+                },
             price = price,
             description = description,
             type = type,

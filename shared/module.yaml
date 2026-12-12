@@ -23,6 +23,8 @@ dependencies:
   - $libs.androidx.room.runtime
   - $libs.imagepickerkmp
   - $libs.kizitonwose.calendar
+  - $libs.maplibre.spatialk.geojson
+  - $libs.maplibre.spatialk.turf
   - $libs.kotlinx.coroutines.test
 
 dependencies@android:
@@ -57,6 +59,7 @@ dependencies@wasmJs:
 
 settings:
   kotlin:
+    version: 2.5.0
     serialization: enabled
     freeCompilerArgs:
       - "-Xexpect-actual-classes"
