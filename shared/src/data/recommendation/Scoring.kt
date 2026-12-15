@@ -1,20 +1,48 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.min
 
+/** Independent per-region warmth targets derived from [Scoring.idealWarmth]. */
+internal data class RegionTargets(
+    val upper: Double,
+    val lower: Double,
+) {
+    companion object {
+        private const val MIN_TARGET = 0.10
+        private const val MAX_LOWER_TARGET = 0.55
+        private const val LOWER_MEAN_CAP_SCALE = 1.25
+        private const val LOWER_IDEAL_SHARE = 0.35
+
+        fun forModel(
+            model: FittedComfortModel,
+            idealWarmth: Double,
+        ): RegionTargets {
+            val lower =
+                minOf(
+                    model.scaler.warmthLowerMean * LOWER_MEAN_CAP_SCALE,
+                    idealWarmth * LOWER_IDEAL_SHARE,
+                ).coerceIn(MIN_TARGET, MAX_LOWER_TARGET)
+            val upper = (idealWarmth - lower).coerceAtLeast(MIN_TARGET)
+            return RegionTargets(upper = upper, lower = lower)
+        }
+    }
+}
+
 /**
- * Unified candidate scoring:
- * - Whenever forecast temperature exists (`tempC != null`), complete garment candidates
- *   (`candidate.pieces.isNotEmpty() && candidate.generalSuggestion == null`) are scored via
- *   [ComfortModel.predict]'s `combinedScore` using the on-the-fly [FittedComfortModel] (which
- *   falls back cleanly to [ComfortPrior] at zero surveys), without subtracting
- *   [temperaturePenalty] to avoid double-penalisation.
- * - Selfie-only logged candidates (empty piece list) compete using their past survey feeling
- *   score (default `3.0`) minus [temperaturePenalty].
- * - Missing-weather runs (`tempC == null`) and suggestion-bearing fallback candidates (including
- *   partial-wardrobe fallbacks) rank via [fallbackRank] so logged outfits appear above textual
- *   advice.
+ * Region-independent candidate scorer:
+ * - Upper and lower regions are scored independently and capped at `0.0` (`0.0` = ideal,
+ *   mismatch `< 0.0`) so neither region can generate a surplus to hide bad warmth in the other.
+ * - Full-body garments are evaluated on both their upper half and lower half separately.
+ * - Footwear, headwear, and accessories are selected on their own weather and habit rules and
+ *   never add to or compensate for torso warmth.
+ * - [ComfortModel] provides personalised warmth targets via [idealWarmth] ("I run cold/warm")
+ *   and a small, capped within-region [FittedComfortModel.pieceAffinity] tie-breaker.
+ * - Selfie-only logged candidates compete on the same 1–5 scale via past survey score minus
+ *   [temperaturePenalty]; missing-weather runs rank logged outfits ahead of non-logged entries.
  */
 internal object Scoring {
     const val MIN_IDEAL_WARMTH = 0.20
@@ -23,27 +51,41 @@ internal object Scoring {
     private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
     private const val IDEAL_SCAN_POINTS = 25
 
+    private const val MAX_OUTFIT_SCORE = 5.0
+    private const val REGION_PENALTY_SCALE = 2.0
+    private const val WORST_REGION_WEIGHT = 0.25
+    private const val THERMAL_COMFORT_SIGMA = 0.35
+    private const val STRUCTURAL_VIOLATION_PENALTY = -0.50
+    private const val RAIN_NO_OUTER_PENALTY = -0.25
+    private const val COOL_RAIN_EXPOSED_LOWER_PENALTY = -0.15
+    private const val BOUND_PENALTY_PER_DEGREE = 0.05
+    private const val AFFINITY_WEIGHT = 0.12
+    private const val MAX_AFFINITY_BONUS = 0.12
+
     fun evaluateCandidate(
         context: RecommendationScoringContext,
         candidate: OutfitCandidate,
     ): EvaluatedCandidate {
-        val input = context.input
-        val tempC = input.tempC
+        val tempC = context.input.tempC
         return when {
-            tempC == null || candidate.generalSuggestion != null -> {
+            tempC == null -> {
                 EvaluatedCandidate(
                     candidate = candidate,
                     score = fallbackRank(candidate),
-                    comfort = null,
+                    thermalComfort = null,
                 )
             }
 
             candidate.pieces.isNotEmpty() -> {
-                val comfort = ComfortModel.predict(context.model, tempC, input.isRainy, candidate.pieces, context.typeById)
+                val (upperScore, lowerScore) = scoreBodyRegions(candidate.pieces, context, tempC)
+                val bodyPenalty = upperScore + lowerScore + WORST_REGION_WEIGHT * minOf(upperScore, lowerScore)
+                val affinity = cappedAffinity(candidate.pieces, context.model)
+                val worstRegion = minOf(upperScore, lowerScore)
+                val thermalComfort = exp(-(worstRegion * worstRegion) / (2.0 * THERMAL_COMFORT_SIGMA * THERMAL_COMFORT_SIGMA))
                 EvaluatedCandidate(
                     candidate = candidate,
-                    score = comfort.combinedScore,
-                    comfort = comfort,
+                    score = MAX_OUTFIT_SCORE + REGION_PENALTY_SCALE * bodyPenalty + affinity,
+                    thermalComfort = thermalComfort,
                 )
             }
 
@@ -51,15 +93,15 @@ internal object Scoring {
                 EvaluatedCandidate(
                     candidate = candidate,
                     score = selfieHistoryScore(candidate) - temperaturePenalty(candidate, tempC),
-                    comfort = null,
+                    thermalComfort = null,
                 )
             }
 
             else -> {
                 EvaluatedCandidate(
                     candidate = candidate,
-                    score = fallbackRank(candidate),
-                    comfort = null,
+                    score = 0.0,
+                    thermalComfort = null,
                 )
             }
         }
@@ -70,24 +112,130 @@ internal object Scoring {
         candidate: OutfitCandidate,
     ): Double = evaluateCandidate(context, candidate).score
 
-    /** Missing-weather / suggestion-bearing fallback ranking: logged outfits rank above textual advice. */
-    fun fallbackRank(candidate: OutfitCandidate): Double =
-        when {
-            candidate.loggedEntry != null -> 2.0
-            candidate.generalSuggestion != null -> 1.0
-            else -> 0.0
+    /** Scores the upper and lower regions of [pieces] independently, each capped at `0.0`. */
+    fun scoreBodyRegions(
+        pieces: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): Pair<Double, Double> {
+        val byZone = GarmentEligibility.groupByZone(pieces, context.typeById)
+        val upperPieces = byZone[CoverageZone.UPPER].orEmpty()
+        val lowerPieces = byZone[CoverageZone.LOWER].orEmpty()
+        val fullBodyPieces = byZone[CoverageZone.FULL_BODY].orEmpty()
+        val isRainy = context.input.isRainy
+        return if (fullBodyPieces.isNotEmpty()) {
+            val upper =
+                scoreUpper(
+                    upperPieces = upperPieces,
+                    allWarmthPieces = fullBodyPieces + upperPieces,
+                    hasFullBodyBase = true,
+                    context = context,
+                    tempC = tempC,
+                )
+            val lower = scoreLower(fullBodyPieces, context, tempC, isRainy)
+            upper to lower
+        } else {
+            val upper =
+                scoreUpper(
+                    upperPieces = upperPieces,
+                    allWarmthPieces = upperPieces,
+                    hasFullBodyBase = false,
+                    context = context,
+                    tempC = tempC,
+                )
+            val lower = scoreLower(lowerPieces, context, tempC, isRainy)
+            upper to lower
+        }
+    }
+
+    /** Upper-body region score in `(-∞, 0.0]` judged strictly on upper warmth, layering, rain protection, and bounds. */
+    fun scoreUpper(
+        upperPieces: List<ClothingPiece>,
+        allWarmthPieces: List<ClothingPiece>,
+        hasFullBodyBase: Boolean,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): Double {
+        val typeById = context.typeById
+        val isRainy = context.input.isRainy
+        val upperWarmth = WarmthEncoding.zoneWarmth(allWarmthPieces, typeById, CoverageZone.UPPER)
+        val warmthPenalty = -abs(upperWarmth - context.targets.upper)
+
+        val roles = upperPieces.map { GarmentEligibility.upperRole(it, typeById) }
+        val hasBaseOrClosedMid = hasFullBodyBase || UpperRole.BASE in roles || UpperRole.CLOSED_MID in roles
+        val hasOpenMidOrOuter = UpperRole.OPEN_MID in roles || UpperRole.OUTER in roles
+        val structuralPenalty = if (hasOpenMidOrOuter && !hasBaseOrClosedMid) STRUCTURAL_VIOLATION_PENALTY else 0.0
+
+        val hasWetOuter =
+            upperPieces.any { piece ->
+                GarmentEligibility.upperRole(piece, typeById) == UpperRole.OUTER &&
+                    GarmentEligibility.typeOf(piece, typeById)?.suitableWhenWet == true
+            }
+        val rainPenalty =
+            if (isRainy && tempC < GarmentEligibility.RAINY_OUTER_MAX_TEMP_C && !hasWetOuter) {
+                RAIN_NO_OUTER_PENALTY
+            } else {
+                0.0
+            }
+
+        val layered = hasFullBodyBase || upperPieces.size > 1
+        val violationSum =
+            upperPieces.sumOf { piece ->
+                val type = GarmentEligibility.typeOf(piece, typeById)
+                if (type == null) {
+                    0.0
+                } else {
+                    val role = GarmentEligibility.upperRole(piece, typeById)
+                    GarmentEligibility.tempBoundViolationC(
+                        type = type,
+                        tempC = tempC,
+                        isRainy = isRainy,
+                        ignoreMin = role == UpperRole.BASE && layered,
+                        role = role,
+                    )
+                }
+            }
+        return warmthPenalty + structuralPenalty + rainPenalty - BOUND_PENALTY_PER_DEGREE * violationSum
+    }
+
+    /** Lower-body region score in `(-∞, 0.0]` judged strictly on lower warmth, cool-rain exposure, and bounds. */
+    fun scoreLower(
+        lowerPieces: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+        isRainy: Boolean = context.input.isRainy,
+    ): Double {
+        val typeById = context.typeById
+        val lowerWarmth = WarmthEncoding.zoneWarmth(lowerPieces, typeById, CoverageZone.LOWER)
+        val warmthPenalty = -abs(lowerWarmth - context.targets.lower)
+        val exposedInCoolRain =
+            isRainy &&
+                tempC < GarmentEligibility.RAINY_OUTER_MAX_TEMP_C &&
+                lowerPieces.any { GarmentEligibility.typeOf(it, typeById)?.minOfferTempC != null }
+        val rainPenalty = if (exposedInCoolRain) COOL_RAIN_EXPOSED_LOWER_PENALTY else 0.0
+        val violationSum =
+            lowerPieces.sumOf { piece ->
+                GarmentEligibility
+                    .typeOf(piece, typeById)
+                    ?.let { GarmentEligibility.tempBoundViolationC(it, tempC, isRainy) }
+                    ?: 0.0
+            }
+        return warmthPenalty + rainPenalty - BOUND_PENALTY_PER_DEGREE * violationSum
+    }
+
+    /** Gentle, strictly capped personal preference tie-breaker across [pieces]. */
+    fun cappedAffinity(
+        pieces: List<ClothingPiece>,
+        model: FittedComfortModel,
+    ): Double =
+        if (pieces.isEmpty()) {
+            0.0
+        } else {
+            (AFFINITY_WEIGHT * pieces.sumOf(model::pieceAffinity) / pieces.size).coerceIn(-MAX_AFFINITY_BONUS, MAX_AFFINITY_BONUS)
         }
 
-    private fun selfieHistoryScore(candidate: OutfitCandidate): Double =
-        candidate.loggedEntry
-            ?.entry
-            ?.surveyFeelingScore
-            ?.toDouble()
-            ?.coerceIn(ComfortModel.RATING_MIN, ComfortModel.RATING_MAX)
-            ?: DEFAULT_SELFIE_HISTORY_SCORE
-
     /**
-     * Computes target total warmth (upper + lower) once per recommendation run via
+     * Computes personalised target total warmth (upper + lower) once per recommendation run via
      * [modelIdealWarmth] when [tempC] is known, or [DEFAULT_IDEAL_WARMTH] when forecast
      * temperature is unavailable.
      */
@@ -150,4 +298,15 @@ internal object Scoring {
         }
         return bestWarmth.coerceIn(minW, maxW)
     }
+
+    /** Missing-weather fallback ranking: logged outfits rank above non-logged entries. */
+    private fun fallbackRank(candidate: OutfitCandidate): Double = if (candidate.loggedEntry != null) 2.0 else 0.0
+
+    private fun selfieHistoryScore(candidate: OutfitCandidate): Double =
+        candidate.loggedEntry
+            ?.entry
+            ?.surveyFeelingScore
+            ?.toDouble()
+            ?.coerceIn(ComfortModel.RATING_MIN, ComfortModel.RATING_MAX)
+            ?: DEFAULT_SELFIE_HISTORY_SCORE
 }

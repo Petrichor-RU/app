@@ -5,12 +5,11 @@ import nl.petrichor.app.data.recommendation.WarmthEncoding.warmth
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
-import kotlin.math.abs
 
 /**
  * Turns logged journal entries into [OutfitCandidate]s, skipping entries currently in laundry
  * or containing archived pieces, and substituting dirty pieces with the highest-scoring clean
- * same-zone replacements from the wardrobe pool.
+ * same-zone (and role/weather-aware) replacements from the wardrobe pool.
  */
 internal object LoggedCandidateBuilder {
     private const val LAUNDRY_REPLACEMENT_TOP_K = 5
@@ -36,12 +35,13 @@ internal object LoggedCandidateBuilder {
             }
 
             entryWithPieces.pieces.isEmpty() -> {
-                OutfitCandidate(entryWithPieces, emptyList(), entry.photoPath, null)
+                entry.photoPath?.let { OutfitCandidate(entryWithPieces, emptyList(), it) }
             }
 
             else -> {
                 resolvePieces(context, entryWithPieces)
-                    ?.let { OutfitCandidate(entryWithPieces, it, entry.photoPath, null) }
+                    ?.takeIf { it.isNotEmpty() || entry.photoPath != null }
+                    ?.let { OutfitCandidate(entryWithPieces, it, entry.photoPath) }
             }
         }
     }
@@ -50,7 +50,7 @@ internal object LoggedCandidateBuilder {
      * Resolves a logged entry's pieces against the clean pool; returns null when the outfit
      * cannot be worn (an archived piece or an essential zone in laundry with no clean replacement).
      * All clean pieces from the original outfit are reserved before dirty pieces evaluate the
-     * top-K clean same-zone replacements using the active scorer.
+     * top-K clean same-zone replacements using [Scoring.scoreCandidate].
      */
     private fun resolvePieces(
         context: RecommendationScoringContext,
@@ -80,41 +80,83 @@ internal object LoggedCandidateBuilder {
         context: RecommendationScoringContext,
         entryWithPieces: OutfitEntryWithPieces,
     ): ClothingPiece? {
-        val zones =
-            context.typeById[piece.typeId]
-                ?.supertype
-                ?.coveredZones
-                .orEmpty()
-        val originalWarmth = warmth(piece, context.typeById[piece.typeId])
+        val pieceType = GarmentEligibility.typeOf(piece, context.typeById)
+        val zones = pieceType?.supertype?.coveredZones.orEmpty()
         val usedIds = alreadyResolved.mapTo(mutableSetOf()) { it.id }
-        val topK =
+        val sameZone =
             if (zones.isEmpty()) {
                 emptyList()
             } else {
-                context.pool
-                    .filter { candidate ->
-                        candidate.id !in usedIds &&
-                            context.typeById[candidate.typeId]
-                                ?.supertype
-                                ?.coveredZones
-                                .orEmpty() == zones
-                    }.sortedBy { candidate ->
-                        abs(warmth(candidate, context.typeById[candidate.typeId]) - originalWarmth) -
-                            AFFINITY_TIE_SCALE * context.model.pieceAffinity(candidate)
-                    }.take(LAUNDRY_REPLACEMENT_TOP_K)
+                context.pool.filter { candidate ->
+                    candidate.id !in usedIds &&
+                        GarmentEligibility
+                            .typeOf(candidate, context.typeById)
+                            ?.supertype
+                            ?.coveredZones
+                            .orEmpty() == zones
+                }
             }
+        if (sameZone.isEmpty()) return null
+
+        val filteredPool = filterPreferredReplacements(piece, pieceType?.supertype?.groupZone, sameZone, context)
+        val originalWarmth = warmth(piece, pieceType)
+        val topK =
+            filteredPool
+                .sortedBy { candidate ->
+                    GarmentEligibility.targetRankKey(candidate, context.typeById, context.model, originalWarmth)
+                }.take(LAUNDRY_REPLACEMENT_TOP_K)
+
         return topK.maxByOrNull { replacement ->
             val trialPieces = alreadyResolved + replacement
-            val trialCandidate = OutfitCandidate(entryWithPieces, trialPieces, entryWithPieces.entry.photoPath, null)
+            val trialCandidate = OutfitCandidate(entryWithPieces, trialPieces, entryWithPieces.entry.photoPath)
             Scoring.scoreCandidate(context, trialCandidate)
         }
+    }
+
+    private fun filterPreferredReplacements(
+        originalPiece: ClothingPiece,
+        groupZone: CoverageZone?,
+        sameZone: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+    ): List<ClothingPiece> {
+        val tempC = context.input.tempC ?: return sameZone
+        val isRainy = context.input.isRainy
+        val preferred =
+            if (groupZone == CoverageZone.UPPER) {
+                val targetRole = GarmentEligibility.upperRole(originalPiece, context.typeById)
+                sameZone.filter { GarmentEligibility.upperRole(it, context.typeById) == targetRole }
+            } else {
+                sameZone.filter { candidate ->
+                    val type = GarmentEligibility.typeOf(candidate, context.typeById)
+                    type != null && isReplacementWeatherEligible(type, groupZone, tempC, isRainy)
+                }
+            }
+        return preferred.ifEmpty { sameZone }
+    }
+
+    private fun isReplacementWeatherEligible(
+        type: ClothingTypeWithSupertype,
+        groupZone: CoverageZone?,
+        tempC: Double,
+        isRainy: Boolean,
+    ): Boolean {
+        val wetOk = groupZone != CoverageZone.FEET || isRainy || !type.suitableWhenWet
+        val boundsOk =
+            (groupZone == CoverageZone.FEET && isRainy && type.suitableWhenWet) ||
+                GarmentEligibility.isWithinTempBounds(type, tempC, isRainy)
+        return wetOk && boundsOk
     }
 
     private fun isEssentialZone(
         piece: ClothingPiece,
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Boolean {
-        val zones = typeById[piece.typeId]?.supertype?.coveredZones.orEmpty()
+        val zones =
+            GarmentEligibility
+                .typeOf(piece, typeById)
+                ?.supertype
+                ?.coveredZones
+                .orEmpty()
         return CoverageZone.UPPER in zones || CoverageZone.LOWER in zones
     }
 }

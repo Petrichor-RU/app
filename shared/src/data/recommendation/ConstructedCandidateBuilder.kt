@@ -1,259 +1,373 @@
 package nl.petrichor.app.data.recommendation
 
-import nl.petrichor.app.data.recommendation.WarmthEncoding.zoneWarmth
+import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
-import kotlin.math.abs
 
 /**
- * Constructs warmth-matched, preference-aware outfits from the clean wardrobe pool using 3-role
- * upper layering (`BASE`, `MID`, `OUTER`), mutually exclusive split vs full-body combinations,
- * weather-bounded footwear, and accessory bundles. Falls back to a textual [OutfitCandidate]
- * (with best available partial pieces) when forecast temperature is missing, the pool is empty,
- * or no complete core outfit can be formed.
+ * Builds constructed outfit candidates by selecting each region independently:
+ * - Upper stacks and lowers are chosen and ranked strictly on their own region scores.
+ * - Full-body stacks are scored on both their upper and lower halves separately.
+ * - Footwear, headwear, and accessories follow their own weather and habit rules and never
+ *   compensate for upper/lower warmth.
  */
 internal object ConstructedCandidateBuilder {
-    private const val LAYERED_MAX_TEMP_C = 14.0
-    private const val RAIN_LAYERED_MAX_TEMP_C = 22.0
-    private const val LAYERED_MIN_IDEAL_WARMTH = 1.10
-    private const val THREE_LAYER_MAX_TEMP_C = 8.0
-    private const val THREE_LAYER_MIN_IDEAL_WARMTH = 1.55
-
-    private const val TOP_K_UPPER_BASE = 2
-    private const val TOP_K_UPPER_MID = 2
-    private const val TOP_K_UPPER_OUTER = 2
+    private const val TOP_K_BASE = 2
+    private const val TOP_K_MID = 2
+    private const val TOP_K_OUTER = 2
     private const val TOP_K_LOWER = 3
     private const val TOP_K_FULL_BODY = 2
-    private const val TOP_K_HEAD = 2
-    private const val TOP_K_FEET = 1
-
+    private const val TOP_K_OPTIONAL = 2
+    private const val MAX_ACCESSORIES = 2
+    private const val COLD_FOOTWEAR_MAX_TEMP_C = 10.0
+    private const val WARM_FOOTWEAR_THRESHOLD = 0.50
+    private const val COLD_EXTREMITY_MARGIN_C = 2.0
+    private const val DEFAULT_THERMAL_CUTOFF_C = 15.0
     private const val BASE_LAYERED_SHARE = 0.35
     private const val MID_LAYERED_SHARE = 0.45
     private const val OUTER_LAYERED_SHARE = 0.55
 
-    // Per-zone share of ideal total warmth used to prune warmth-driven zones before combining.
-    private val ZONE_SHARE =
-        mapOf(
-            CoverageZone.HEAD to 0.08,
-            CoverageZone.UPPER to 0.55,
-            CoverageZone.LOWER to 0.35,
-            CoverageZone.FULL_BODY to 1.0,
-        )
-
     fun build(
         context: RecommendationScoringContext,
         pool: List<ClothingPiece>,
-        typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitCandidate> {
         val tempC = context.input.tempC
-        val isRainy = context.input.isRainy
-        return if (tempC == null || pool.isEmpty()) {
-            listOf(suggestionCandidate(tempC, isRainy, emptyList()))
-        } else {
-            val rankingContext =
-                ZoneRankingContext(
-                    typeById = typeById,
-                    model = context.model,
-                    tempC = tempC,
-                    isRainy = isRainy,
-                    idealWarmth = context.idealWarmth,
-                )
-            val options = buildLayerOptions(rankingContext, pool)
-            val complete = combinationsOf(options, rankingContext)
-            if (complete.isNotEmpty()) {
-                complete
-                    .take(RecommendationEngine.MAX_CONSTRUCTED_CANDIDATES)
-                    .map { pieces ->
-                        OutfitCandidate(loggedEntry = null, pieces = pieces, selfiePath = null, generalSuggestion = null)
-                    }
+        if (tempC == null || pool.isEmpty()) return emptyList()
+
+        val byZone = GarmentEligibility.groupByZone(pool, context.typeById)
+        val upper = selectUpper(byZone[CoverageZone.UPPER].orEmpty(), context, tempC)
+        val lowers = selectLowers(byZone[CoverageZone.LOWER].orEmpty(), context, tempC)
+        val fullBodies = selectFullBody(byZone[CoverageZone.FULL_BODY].orEmpty(), upper, context, tempC)
+
+        val splitBodies =
+            if (lowers.isEmpty()) {
+                emptyList()
             } else {
-                val partial = bestPartialPieces(options, rankingContext)
-                listOf(suggestionCandidate(tempC, isRainy, partial))
+                upper.stacks.flatMap { upperStack -> lowers.map { lower -> upperStack + lower } }
             }
+        val bodyOptions =
+            (splitBodies + fullBodies).sortedByDescending { pieces ->
+                val (u, l) = Scoring.scoreBodyRegions(pieces, context, tempC)
+                u + l + Scoring.cappedAffinity(pieces, context.model)
+            }
+        return if (bodyOptions.isEmpty()) {
+            emptyList()
+        } else {
+            val headOptions = selectHeadwear(byZone[CoverageZone.HEAD].orEmpty(), context, tempC)
+            val feetOptions = selectFootwear(byZone[CoverageZone.FEET].orEmpty(), context, tempC)
+            val accessoryBundle = selectAccessories(byZone[CoverageZone.ACCESSORIES].orEmpty(), context, tempC)
+
+            combineOptions(bodyOptions, headOptions, feetOptions, accessoryBundle)
+                .take(RecommendationEngine.MAX_CONSTRUCTED_CANDIDATES)
+                .map { pieces -> OutfitCandidate(loggedEntry = null, pieces = pieces, selfiePath = null) }
+                .toList()
         }
     }
 
-    private fun buildLayerOptions(
-        context: ZoneRankingContext,
-        pool: List<ClothingPiece>,
-    ): LayerOptions {
-        val byZone = pool.groupBy { context.typeById[it.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
-        val upperPool = byZone[CoverageZone.UPPER].orEmpty()
-        val offerLayered =
-            context.tempC < LAYERED_MAX_TEMP_C ||
-                (context.isRainy && context.tempC < RAIN_LAYERED_MAX_TEMP_C) ||
-                context.idealWarmth > LAYERED_MIN_IDEAL_WARMTH
-        val offerThreeLayer =
-            context.tempC < THREE_LAYER_MAX_TEMP_C || context.idealWarmth > THREE_LAYER_MIN_IDEAL_WARMTH
+    private fun selectUpper(
+        upperPool: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): UpperSelection {
+        val grouped = upperPool.groupBy { GarmentEligibility.upperRole(it, context.typeById) }
+        val basesPool = grouped[UpperRole.BASE].orEmpty()
+        val midsPool = grouped[UpperRole.CLOSED_MID].orEmpty() + grouped[UpperRole.OPEN_MID].orEmpty()
+        val outersPool = grouped[UpperRole.OUTER].orEmpty()
 
-        val upperTarget = context.idealWarmth * ZONE_SHARE.getValue(CoverageZone.UPPER)
-        val basesPool = upperPool.filter { upperRole(it, context.typeById) == UpperRole.BASE }
-        val midsPool = upperPool.filter { upperRole(it, context.typeById) == UpperRole.MID }
-        val outersPool = upperPool.filter { upperRole(it, context.typeById) == UpperRole.OUTER }
+        val isRainy = context.input.isRainy
+        val upperTarget = context.targets.upper
+        val offerLayered = GarmentEligibility.needsMidOrOuterLayer(tempC, isRainy, context.idealWarmth)
+        val offerThreeLayer = GarmentEligibility.needsHeavyUpperStack(tempC, context.idealWarmth)
+
+        fun filterLayers(
+            pool: List<ClothingPiece>,
+            allowFallback: Boolean,
+        ): List<ClothingPiece> {
+            if (!offerLayered && !allowFallback) return emptyList()
+            val inBounds =
+                pool.filter { piece ->
+                    val type = GarmentEligibility.typeOf(piece, context.typeById)
+                    type != null &&
+                        GarmentEligibility.isWithinTempBounds(
+                            type = type,
+                            tempC = tempC,
+                            isRainy = isRainy,
+                            role = GarmentEligibility.upperRole(piece, context.typeById),
+                        )
+                }
+            return if (inBounds.isEmpty() && allowFallback) pool else inBounds
+        }
+
+        val eligibleBases =
+            basesPool
+                .filter { piece ->
+                    GarmentEligibility
+                        .typeOf(piece, context.typeById)
+                        ?.let { GarmentEligibility.isWithinTempBounds(it, tempC, isRainy, ignoreMin = true, role = UpperRole.BASE) } == true
+                }.ifEmpty { basesPool }
+        val eligibleMids = filterLayers(midsPool, basesPool.isEmpty())
+        val rawOuters = filterLayers(outersPool, basesPool.isEmpty() && midsPool.isEmpty())
+        val eligibleOuters =
+            if (isRainy && tempC < GarmentEligibility.RAINY_OUTER_MAX_TEMP_C) {
+                rawOuters
+                    .filter { GarmentEligibility.typeOf(it, context.typeById)?.suitableWhenWet == true }
+                    .ifEmpty { rawOuters }
+            } else {
+                rawOuters
+            }
 
         val baseTarget =
-            if (offerLayered && (midsPool.isNotEmpty() || outersPool.isNotEmpty())) {
+            if (offerLayered && (eligibleMids.isNotEmpty() || eligibleOuters.isNotEmpty())) {
                 upperTarget * BASE_LAYERED_SHARE
             } else {
                 upperTarget
             }
-        val selectedBases = ZoneOptionRules.rankByTarget(basesPool, context, baseTarget, TOP_K_UPPER_BASE)
-        val selectedMids =
-            if (offerLayered || basesPool.isEmpty()) {
-                ZoneOptionRules.rankByTarget(midsPool, context, upperTarget * MID_LAYERED_SHARE, TOP_K_UPPER_MID)
-            } else {
-                emptyList()
-            }
-        val selectedOuters =
-            if (offerLayered || (basesPool.isEmpty() && midsPool.isEmpty())) {
-                ZoneOptionRules.rankByTarget(
-                    pieces = outersPool,
-                    context = context,
-                    target = upperTarget * OUTER_LAYERED_SHARE,
-                    limit = TOP_K_UPPER_OUTER,
-                    preferWetSuitable = context.isRainy,
-                )
-            } else {
-                emptyList()
-            }
+        val selectedBases = rankByTarget(eligibleBases, context, baseTarget, TOP_K_BASE)
+        val selectedMids = rankByTarget(eligibleMids, context, upperTarget * MID_LAYERED_SHARE, TOP_K_MID)
+        val selectedOuters = rankByTarget(eligibleOuters, context, upperTarget * OUTER_LAYERED_SHARE, TOP_K_OUTER)
 
-        return LayerOptions(
-            upperBases = selectedBases,
-            upperMids = selectedMids,
-            upperOuters = selectedOuters,
-            lowers = rankZone(byZone, CoverageZone.LOWER, context, TOP_K_LOWER),
-            fullBodies = rankZone(byZone, CoverageZone.FULL_BODY, context, TOP_K_FULL_BODY),
-            heads = rankZone(byZone, CoverageZone.HEAD, context, TOP_K_HEAD),
-            feet = ZoneOptionRules.selectFootwear(byZone[CoverageZone.FEET].orEmpty(), context, TOP_K_FEET),
-            accessoryBundles = ZoneOptionRules.buildAccessoryBundles(byZone[CoverageZone.ACCESSORIES].orEmpty(), context),
-            offerLayered = offerLayered,
-            offerThreeLayer = offerThreeLayer,
-        )
+        val stacks =
+            buildUpperStacks(selectedBases, selectedMids, selectedOuters, context, tempC)
+                .sortedByDescending { stack ->
+                    Scoring.scoreUpper(stack, stack, hasFullBodyBase = false, context = context, tempC = tempC) +
+                        Scoring.cappedAffinity(stack, context.model)
+                }
+        return UpperSelection(stacks, selectedMids, selectedOuters, offerLayered, offerThreeLayer)
     }
 
-    private fun combinationsOf(
-        options: LayerOptions,
-        context: ZoneRankingContext,
+    private fun buildUpperStacks(
+        selectedBases: List<ClothingPiece>,
+        selectedMids: List<ClothingPiece>,
+        selectedOuters: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
     ): List<List<ClothingPiece>> {
-        val upperStacks = buildUpperLayerStacks(options)
-        val splitBody =
-            if (options.lowers.isEmpty()) {
-                emptyList()
+        val offerLayered = GarmentEligibility.needsMidOrOuterLayer(tempC, context.input.isRainy, context.idealWarmth)
+        val offerThreeLayer = GarmentEligibility.needsHeavyUpperStack(tempC, context.idealWarmth)
+        val (openMids, closedMids) = selectedMids.partition { GarmentEligibility.upperRole(it, context.typeById) == UpperRole.OPEN_MID }
+        val singleLayers =
+            selectedBases.map(::listOf) +
+                (if (offerLayered || selectedBases.isEmpty()) closedMids.map(::listOf) else emptyList()) +
+                (if (selectedBases.isEmpty() && closedMids.isEmpty()) openMids.map(::listOf) else emptyList()) +
+                (if (selectedBases.isEmpty() && closedMids.isEmpty() && openMids.isEmpty()) selectedOuters.map(::listOf) else emptyList())
+        val twoLayers =
+            if (offerLayered) {
+                selectedBases.flatMap { a -> (closedMids + openMids + selectedOuters).map { b -> listOf(a, b) } } +
+                    closedMids.flatMap { a -> selectedOuters.map { b -> listOf(a, b) } }
             } else {
-                upperStacks.flatMap { upper -> options.lowers.map { lower -> upper + lower } }
+                emptyList()
             }
-        val extraLayers = options.upperMids + options.upperOuters
-        val fullBody =
-            options.fullBodies.map { listOf(it) } +
-                if (options.offerLayered) {
-                    options.fullBodies.flatMap { full -> extraLayers.map { layer -> listOf(full, layer) } }
+        val threeLayers =
+            if (offerThreeLayer) {
+                selectedBases.flatMap { base ->
+                    selectedMids.flatMap { mid -> selectedOuters.map { outer -> listOf(base, mid, outer) } }
+                }
+            } else {
+                emptyList()
+            }
+        return singleLayers + twoLayers + threeLayers
+    }
+
+    private fun selectLowers(
+        lowerPool: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): List<ClothingPiece> {
+        if (lowerPool.isEmpty()) return emptyList()
+        val isRainy = context.input.isRainy
+        val lowerTarget = context.targets.lower
+        val inBounds =
+            lowerPool.filter { piece ->
+                GarmentEligibility
+                    .typeOf(piece, context.typeById)
+                    ?.let { GarmentEligibility.isWithinTempBounds(it, tempC, isRainy) } == true
+            }
+        val eligible =
+            if (inBounds.isNotEmpty()) {
+                rankByTarget(inBounds, context, lowerTarget, TOP_K_LOWER)
+            } else {
+                lowerPool
+                    .sortedWith(
+                        compareBy<ClothingPiece> { piece ->
+                            GarmentEligibility
+                                .typeOf(piece, context.typeById)
+                                ?.let { GarmentEligibility.tempBoundViolationC(it, tempC, isRainy) }
+                                ?: 0.0
+                        }.thenBy { piece ->
+                            GarmentEligibility.targetRankKey(piece, context.typeById, context.model, lowerTarget)
+                        },
+                    ).take(TOP_K_LOWER)
+            }
+        return eligible.sortedByDescending { piece ->
+            Scoring.scoreLower(listOf(piece), context, tempC, isRainy) + Scoring.cappedAffinity(listOf(piece), context.model)
+        }
+    }
+
+    private fun selectFullBody(
+        fullBodyPool: List<ClothingPiece>,
+        upper: UpperSelection,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): List<List<ClothingPiece>> {
+        if (fullBodyPool.isEmpty()) return emptyList()
+        val inBounds =
+            fullBodyPool.filter { piece ->
+                GarmentEligibility
+                    .typeOf(piece, context.typeById)
+                    ?.let { GarmentEligibility.isWithinTempBounds(it, tempC, context.input.isRainy) } == true
+            }
+        val selected = rankByTarget(inBounds.ifEmpty { fullBodyPool }, context, context.idealWarmth, TOP_K_FULL_BODY)
+        val extraLayers = upper.selectedMids + upper.selectedOuters
+        return selected.flatMap { fullBody ->
+            val standalone = listOf(listOf(fullBody))
+            val twoLayer = if (upper.offerLayered) extraLayers.map { listOf(fullBody, it) } else emptyList()
+            val threeLayer =
+                if (upper.offerThreeLayer) {
+                    upper.selectedMids.flatMap { mid -> upper.selectedOuters.map { outer -> listOf(fullBody, mid, outer) } }
                 } else {
                     emptyList()
                 }
-        val bodyOptions =
-            (splitBody + fullBody).sortedBy { body ->
-                abs(outfitWarmth(body, context.typeById) - context.idealWarmth) -
-                    AFFINITY_TIE_SCALE * body.sumOf(context.model::pieceAffinity)
-            }
-        if (bodyOptions.isEmpty()) return emptyList()
+            standalone + twoLayer + threeLayer
+        }
+    }
 
-        val headOptions = listOf(emptyList<ClothingPiece>()) + options.heads.map { listOf(it) }
-        val feetOptions = listOf(emptyList<ClothingPiece>()) + options.feet.map { listOf(it) }
-        val accessoryOptions = listOf(emptyList<ClothingPiece>()) + options.accessoryBundles
-        return bodyOptions.flatMap { body ->
-            headOptions.flatMap { head ->
-                feetOptions.flatMap { feet ->
-                    accessoryOptions.map { acc -> head + body + feet + acc }
+    private fun selectFootwear(
+        feetPool: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): List<List<ClothingPiece>> {
+        val isRainy = context.input.isRainy
+        val (wetOnly, standard) = feetPool.partition { GarmentEligibility.typeOf(it, context.typeById)?.suitableWhenWet == true }
+        val eligibleStandard =
+            standard.filter { piece ->
+                GarmentEligibility
+                    .typeOf(piece, context.typeById)
+                    ?.let { GarmentEligibility.isWithinTempBounds(it, tempC, isRainy) } == true
+            }
+        val pool = if (isRainy && wetOnly.isNotEmpty()) wetOnly else eligibleStandard
+        if (pool.isEmpty()) return listOf(emptyList())
+
+        val preferWarmer = tempC < COLD_FOOTWEAR_MAX_TEMP_C
+        val (warmTier, lightTier) =
+            pool.partition { WarmthEncoding.typeWarmth(GarmentEligibility.typeOf(it, context.typeById)) >= WARM_FOOTWEAR_THRESHOLD }
+        val preferred = if (preferWarmer) warmTier.ifEmpty { lightTier } else lightTier.ifEmpty { warmTier }
+        return preferred
+            .sortedBy { piece ->
+                val pieceWarmth = WarmthEncoding.warmth(piece, GarmentEligibility.typeOf(piece, context.typeById))
+                val warmthRank = if (preferWarmer) -pieceWarmth else pieceWarmth
+                warmthRank - GarmentEligibility.AFFINITY_TIE_SCALE * context.model.pieceAffinity(piece)
+            }.take(TOP_K_OPTIONAL)
+            .map(::listOf)
+    }
+
+    private fun selectHeadwear(
+        headPool: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): List<List<ClothingPiece>> {
+        val typed =
+            headPool.mapNotNull { piece ->
+                GarmentEligibility
+                    .typeOf(piece, context.typeById)
+                    ?.takeIf { GarmentEligibility.isWithinTempBounds(it, tempC, context.input.isRainy) }
+                    ?.let { piece to it }
+            }
+        val coldHead =
+            typed
+                .filter { (_, type) ->
+                    GarmentEligibility.isColdHeadwear(type) &&
+                        tempC < (type.maxOfferTempC ?: BuiltInClothingTypes.COLD_LAYER_MAX_TEMP_C) - COLD_EXTREMITY_MARGIN_C
+                }.sortedByDescending { (piece, _) -> context.model.pieceAffinity(piece) }
+                .take(TOP_K_OPTIONAL)
+                .map { (piece, _) -> listOf(piece) }
+        if (coldHead.isNotEmpty()) return coldHead
+
+        val habitHead =
+            typed
+                .filter { (piece, type) -> !GarmentEligibility.isColdHeadwear(type) && context.habits.isUnlocked(piece, tempC) }
+                .maxByOrNull { (piece, _) -> context.model.pieceAffinity(piece) }
+                ?.first
+        return if (habitHead != null) listOf(listOf(habitHead)) else listOf(emptyList())
+    }
+
+    private fun selectAccessories(
+        accessoryPool: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        tempC: Double,
+    ): List<ClothingPiece> {
+        val isRainy = context.input.isRainy
+        val typed =
+            accessoryPool.mapNotNull { piece ->
+                GarmentEligibility
+                    .typeOf(piece, context.typeById)
+                    ?.takeIf { GarmentEligibility.isWithinTempBounds(it, tempC, isRainy) }
+                    ?.let { piece to it }
+            }
+        val coldThermal =
+            typed
+                .filter { (_, type) ->
+                    type.warmth > 0.0 && tempC < (type.maxOfferTempC ?: DEFAULT_THERMAL_CUTOFF_C) - COLD_EXTREMITY_MARGIN_C
+                }.groupBy { (piece, _) -> piece.typeId }
+                .values
+                .map { sameType -> sameType.maxBy { (piece, _) -> context.model.pieceAffinity(piece) } }
+                .sortedWith(
+                    compareBy<Pair<ClothingPiece, ClothingTypeWithSupertype>> { (_, type) ->
+                        type.maxOfferTempC ?: DEFAULT_THERMAL_CUTOFF_C
+                    }.thenByDescending { (piece, _) -> context.model.pieceAffinity(piece) },
+                ).map { (piece, _) -> piece }
+        val nonThermal = typed.filter { (_, type) -> type.warmth == 0.0 }
+        val warmDry =
+            nonThermal
+                .filter { (_, type) -> !isRainy && type.minOfferTempC != null }
+                .maxByOrNull { (piece, _) -> context.model.pieceAffinity(piece) }
+                ?.first
+        val habit =
+            nonThermal
+                .filter { (piece, type) -> type.minOfferTempC == null && context.habits.isUnlocked(piece, tempC) }
+                .maxByOrNull { (piece, _) -> context.model.pieceAffinity(piece) }
+                ?.first
+        return (coldThermal + listOfNotNull(warmDry, habit)).distinctBy { it.id }.take(MAX_ACCESSORIES)
+    }
+
+    private fun rankByTarget(
+        pieces: List<ClothingPiece>,
+        context: RecommendationScoringContext,
+        targetWarmth: Double,
+        limit: Int,
+    ): List<ClothingPiece> =
+        pieces
+            .sortedBy { GarmentEligibility.targetRankKey(it, context.typeById, context.model, targetWarmth) }
+            .take(limit)
+
+    private fun combineOptions(
+        bodyOptions: List<List<ClothingPiece>>,
+        headOptions: List<List<ClothingPiece>>,
+        feetOptions: List<List<ClothingPiece>>,
+        accessoryBundle: List<ClothingPiece>,
+    ): Sequence<List<ClothingPiece>> =
+        sequence {
+            val bestHead = headOptions.first()
+            val bestFeet = feetOptions.first()
+            for (body in bodyOptions) {
+                yield(bestHead + body + bestFeet + accessoryBundle)
+            }
+            for (body in bodyOptions) {
+                for (hIdx in headOptions.indices) {
+                    val head = headOptions[hIdx]
+                    for (fIdx in feetOptions.indices) {
+                        if (hIdx == 0 && fIdx == 0) continue
+                        yield(head + body + feetOptions[fIdx] + accessoryBundle)
+                    }
                 }
             }
         }
-    }
-
-    /** Picks the best available partial pieces when no complete core outfit can be constructed. */
-    private fun bestPartialPieces(
-        options: LayerOptions,
-        context: ZoneRankingContext,
-    ): List<ClothingPiece> {
-        val upperTarget = context.idealWarmth * ZONE_SHARE.getValue(CoverageZone.UPPER)
-        val bestUpper =
-            buildUpperLayerStacks(options)
-                .minByOrNull { stack ->
-                    abs(zoneWarmth(stack, context.typeById, CoverageZone.UPPER) - upperTarget) -
-                        AFFINITY_TIE_SCALE * stack.sumOf(context.model::pieceAffinity)
-                }.orEmpty()
-        return listOfNotNull(options.heads.firstOrNull()) +
-            bestUpper +
-            listOfNotNull(
-                options.lowers.firstOrNull(),
-                options.feet.firstOrNull(),
-            ) +
-            options.accessoryBundles.firstOrNull().orEmpty()
-    }
-
-    private fun rankZone(
-        byZone: Map<CoverageZone, List<ClothingPiece>>,
-        zone: CoverageZone,
-        context: ZoneRankingContext,
-        limit: Int,
-    ): List<ClothingPiece> =
-        ZoneOptionRules.rankByTarget(
-            pieces = byZone[zone].orEmpty(),
-            context = context,
-            target = context.idealWarmth * ZONE_SHARE.getValue(zone),
-            limit = limit,
-        )
-
-    private fun suggestionCandidate(
-        tempC: Double?,
-        isRainy: Boolean,
-        pieces: List<ClothingPiece>,
-    ): OutfitCandidate =
-        OutfitCandidate(
-            loggedEntry = null,
-            pieces = pieces,
-            selfiePath = null,
-            generalSuggestion = RecommendationEngine.bandSuggestion(tempC, isRainy),
-        )
 }
 
-private data class LayerOptions(
-    val upperBases: List<ClothingPiece>,
-    val upperMids: List<ClothingPiece>,
-    val upperOuters: List<ClothingPiece>,
-    val lowers: List<ClothingPiece>,
-    val fullBodies: List<ClothingPiece>,
-    val heads: List<ClothingPiece>,
-    val feet: List<ClothingPiece>,
-    val accessoryBundles: List<List<ClothingPiece>>,
+private data class UpperSelection(
+    val stacks: List<List<ClothingPiece>>,
+    val selectedMids: List<ClothingPiece>,
+    val selectedOuters: List<ClothingPiece>,
     val offerLayered: Boolean,
     val offerThreeLayer: Boolean,
 )
-
-private fun buildUpperLayerStacks(options: LayerOptions): List<List<ClothingPiece>> {
-    val singleLayers =
-        options.upperBases.map { listOf(it) } +
-            (if (options.offerLayered || options.upperBases.isEmpty()) options.upperMids.map { listOf(it) } else emptyList()) +
-            (if (options.upperBases.isEmpty() && options.upperMids.isEmpty()) options.upperOuters.map { listOf(it) } else emptyList())
-    val twoLayers =
-        if (options.offerLayered) {
-            pairStacks(options.upperBases, options.upperMids) +
-                pairStacks(options.upperBases, options.upperOuters) +
-                pairStacks(options.upperMids, options.upperOuters)
-        } else {
-            emptyList()
-        }
-    val threeLayers =
-        if (options.offerThreeLayer) {
-            pairStacks(options.upperBases, options.upperMids)
-                .flatMap { baseMid -> options.upperOuters.map { outer -> baseMid + outer } }
-        } else {
-            emptyList()
-        }
-    return singleLayers + twoLayers + threeLayers
-}
-
-private fun pairStacks(
-    first: List<ClothingPiece>,
-    second: List<ClothingPiece>,
-): List<List<ClothingPiece>> = first.flatMap { a -> second.map { b -> listOf(a, b) } }

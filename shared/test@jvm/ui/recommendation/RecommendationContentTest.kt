@@ -15,7 +15,6 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.recommendation.OutfitCandidate
-import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
@@ -62,10 +61,8 @@ class RecommendationContentTest {
                                 piece(6, "Sneakers", 15),
                             ),
                         selfiePath = null,
-                        generalSuggestion = null,
                     ),
-                    OutfitCandidate(null, listOf(piece(3, "Other tee", 10)), null, null),
-                    OutfitCandidate(null, emptyList(), null, "T-shirt or shirt"),
+                    OutfitCandidate(null, listOf(piece(3, "Other tee", 10)), null),
                 )
             setContent {
                 MaterialSymbolsRenderingScope {
@@ -99,76 +96,6 @@ class RecommendationContentTest {
         }
 
     @Test
-    fun `fallback suggestion text is shown for a suggestion-only candidate`() =
-        runDesktopComposeUiTest(width = 800, height = 600) {
-            val suggestion = RecommendationEngine.bandSuggestion(10.0, isRainy = false)
-            val candidates =
-                listOf(
-                    OutfitCandidate(null, emptyList(), null, suggestion),
-                )
-            setContent {
-                MaterialSymbolsRenderingScope {
-                    MaterialTheme {
-                        RecommendationContent(
-                            uiState =
-                                RecommendationUiState(
-                                    locationName = "Amsterdam",
-                                    weather = null,
-                                    today = today,
-                                    candidates = candidates,
-                                    typeById = typeById,
-                                    laundryVersion = 0,
-                                ),
-                            onDateSelect = {},
-                            onMarkPieceLaundry = { _, _ -> },
-                        )
-                    }
-                }
-            }
-            waitForIdle()
-
-            onNodeWithText(suggestion).assertIsDisplayed()
-        }
-
-    @Test
-    fun `partial-wardrobe candidate displays both rainy suggestion and available piece card`() =
-        runDesktopComposeUiTest(width = 360, height = 640) {
-            val rainySuggestion = RecommendationEngine.bandSuggestion(4.0, isRainy = true)
-            val candidates =
-                listOf(
-                    OutfitCandidate(
-                        loggedEntry = null,
-                        pieces = listOf(piece(1, "Raincoat", 10)),
-                        selfiePath = null,
-                        generalSuggestion = rainySuggestion,
-                    ),
-                )
-            setContent {
-                MaterialSymbolsRenderingScope {
-                    MaterialTheme {
-                        RecommendationContent(
-                            uiState =
-                                RecommendationUiState(
-                                    locationName = "Amsterdam",
-                                    weather = null,
-                                    today = today,
-                                    candidates = candidates,
-                                    typeById = typeById,
-                                    laundryVersion = 0,
-                                ),
-                            onDateSelect = {},
-                            onMarkPieceLaundry = { _, _ -> },
-                        )
-                    }
-                }
-            }
-            waitForIdle()
-
-            onNodeWithText(rainySuggestion).assertIsDisplayed()
-            onNodeWithText("Raincoat").assertIsDisplayed()
-        }
-
-    @Test
     fun `calendar top bar stays hidden at the top until a pull-down reveals it`() =
         runDesktopComposeUiTest(width = 800, height = 600) {
             // Tall candidate so the list opens scrolled below the calendar and can scroll up to it.
@@ -177,7 +104,6 @@ class RecommendationContentTest {
                     OutfitCandidate(
                         null,
                         listOf(piece(1, "Tee", 10), piece(2, "Jeans", 12), piece(5, "Cap", 14), piece(6, "Sneakers", 15)),
-                        null,
                         null,
                     ),
                 )

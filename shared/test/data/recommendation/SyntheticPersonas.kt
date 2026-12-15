@@ -183,8 +183,6 @@ internal fun coldStartInput(
     types: List<ClothingTypeWithSupertype> = emptyList(),
     isRainy: Boolean = false,
 ) = RecommendationInput(
-    date = LocalDate(2026, 6, 1),
-    today = LocalDate(2026, 6, 1),
     tempC = tempC,
     isRainy = isRainy,
     wardrobePieces = wardrobe,

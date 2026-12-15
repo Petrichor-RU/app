@@ -125,7 +125,7 @@ class RecommendationControllerTest {
             val state = controller(UnconfinedTestDispatcher(testScheduler)).state.first()
 
             assertEquals(today, state.selectedDate)
-            assertEquals(today, inputs.last().date)
+            assertEquals(now.toEpochMilliseconds(), inputs.last().nowEpochMs)
             assertEquals(5.0, inputs.last().tempC)
         }
 
@@ -138,7 +138,7 @@ class RecommendationControllerTest {
             val state = controller.state.first()
 
             assertEquals(tomorrow, state.selectedDate)
-            assertEquals(tomorrow, inputs.last().date)
+            assertEquals(Instant.parse("2026-12-02T08:00:00Z").toEpochMilliseconds(), inputs.last().nowEpochMs)
             assertEquals(17.0, inputs.last().tempC)
         }
 
@@ -163,7 +163,7 @@ class RecommendationControllerTest {
 
             assertEquals(tomorrow, state.today)
             assertEquals(tomorrow, state.selectedDate)
-            assertEquals(tomorrow, inputs.last().today)
+            assertEquals(now.toEpochMilliseconds(), inputs.last().nowEpochMs)
         }
 
     @Test

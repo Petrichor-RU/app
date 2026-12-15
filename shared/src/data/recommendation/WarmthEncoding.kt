@@ -6,51 +6,6 @@ import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.WarmthLevel
 
-/** Fixed display order and labels for outfit groups. */
-val groupDisplayOrder: List<CoverageZone> =
-    listOf(
-        CoverageZone.HEAD,
-        CoverageZone.UPPER,
-        CoverageZone.LOWER,
-        CoverageZone.FULL_BODY,
-        CoverageZone.FEET,
-        CoverageZone.ACCESSORIES,
-    )
-
-fun groupLabel(zone: CoverageZone): String =
-    when (zone) {
-        CoverageZone.HEAD -> "Headwear"
-        CoverageZone.UPPER -> "Upper body"
-        CoverageZone.LOWER -> "Lower body"
-        CoverageZone.FULL_BODY -> "Full body"
-        CoverageZone.FEET -> "Footwear"
-        CoverageZone.ACCESSORIES -> "Accessories"
-    }
-
-internal enum class UpperRole {
-    BASE,
-    MID,
-    OUTER,
-}
-
-private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies", "Vests", "Blazers")
-private val OUTER_TYPE_NAMES = setOf("Jackets", "Coats")
-private const val OUTER_WARMTH_THRESHOLD = 0.95
-private const val MID_WARMTH_THRESHOLD = 0.60
-
-internal fun upperRole(
-    piece: ClothingPiece,
-    typeById: Map<Long, ClothingTypeWithSupertype>,
-): UpperRole {
-    val type = typeById[piece.typeId] ?: return UpperRole.BASE
-    val typeWarmth = WarmthEncoding.typeWarmth(type)
-    return when {
-        type.name in OUTER_TYPE_NAMES || type.suitableWhenWet || typeWarmth >= OUTER_WARMTH_THRESHOLD -> UpperRole.OUTER
-        type.name in MID_TYPE_NAMES || typeWarmth >= MID_WARMTH_THRESHOLD -> UpperRole.MID
-        else -> UpperRole.BASE
-    }
-}
-
 /**
  * Warmth encoding for pieces and coverage zones.
  *
@@ -118,7 +73,7 @@ internal object WarmthEncoding {
         zone: CoverageZone,
     ): Double =
         pieces.sumOf { piece ->
-            val type = typeById[piece.typeId]
+            val type = GarmentEligibility.typeOf(piece, typeById)
             val coveredZones = type?.supertype?.coveredZones
             if (type != null && coveredZones != null && zone in coveredZones) {
                 warmth(piece, type) / coveredZones.size
@@ -133,7 +88,7 @@ internal object WarmthEncoding {
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): Double =
         pieces.sumOf { piece ->
-            val type = typeById[piece.typeId]
+            val type = GarmentEligibility.typeOf(piece, typeById)
             if (type != null && type.supertype.groupZone == CoverageZone.ACCESSORIES && typeWarmth(type) > 0.0) {
                 warmth(piece, type)
             } else {
@@ -148,7 +103,7 @@ internal object WarmthEncoding {
         zone: CoverageZone,
     ): Int =
         pieces.count { piece ->
-            val type = typeById[piece.typeId]
+            val type = GarmentEligibility.typeOf(piece, typeById)
             type != null && zone in type.supertype.coveredZones
         }
 }

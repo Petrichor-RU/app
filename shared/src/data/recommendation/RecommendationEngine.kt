@@ -1,7 +1,6 @@
 package nl.petrichor.app.data.recommendation
 
 import kotlinx.coroutines.yield
-import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
@@ -13,7 +12,6 @@ data class OutfitCandidate(
     val loggedEntry: OutfitEntryWithPieces?,
     val pieces: List<ClothingPiece>,
     val selfiePath: String?,
-    val generalSuggestion: String?,
 )
 
 /** A labelled display group of pieces. */
@@ -23,9 +21,28 @@ data class OutfitGroup(
     val pieces: List<ClothingPiece>,
 )
 
+/** Fixed display order and labels for outfit groups. */
+internal val groupDisplayOrder: List<CoverageZone> =
+    listOf(
+        CoverageZone.HEAD,
+        CoverageZone.UPPER,
+        CoverageZone.LOWER,
+        CoverageZone.FULL_BODY,
+        CoverageZone.FEET,
+        CoverageZone.ACCESSORIES,
+    )
+
+internal fun groupLabel(zone: CoverageZone): String =
+    when (zone) {
+        CoverageZone.HEAD -> "Headwear"
+        CoverageZone.UPPER -> "Upper body"
+        CoverageZone.LOWER -> "Lower body"
+        CoverageZone.FULL_BODY -> "Full body"
+        CoverageZone.FEET -> "Footwear"
+        CoverageZone.ACCESSORIES -> "Accessories"
+    }
+
 data class RecommendationInput(
-    val date: LocalDate,
-    val today: LocalDate,
     val tempC: Double?,
     val isRainy: Boolean,
     val wardrobePieces: List<ClothingPiece>,
@@ -40,23 +57,22 @@ internal data class RecommendationScoringContext(
     val typeById: Map<Long, ClothingTypeWithSupertype>,
     val model: FittedComfortModel,
     val idealWarmth: Double,
+    val targets: RegionTargets = RegionTargets.forModel(model, idealWarmth),
+    val habits: HabitHistory = HabitHistory.EMPTY,
 )
 
 /**
- * Zone-based recommendation engine: fits a [FittedComfortModel] on the fly (or falls back directly
- * to the [ComfortPrior] at zero surveys), computes target warmth once per run, builds candidates
- * via [CandidateGenerator], scores them via [Scoring], and delegates deterministic top-3 selection
- * to [SlateSelector].
+ * Region-independent recommendation engine: fits a [FittedComfortModel] on the fly (or falls back
+ * directly to [ComfortPrior] at zero surveys) for personalised warmth targets and piece affinity,
+ * builds logged and constructed candidates via [LoggedCandidateBuilder] and
+ * [ConstructedCandidateBuilder], scores upper and lower regions independently via [Scoring], and
+ * delegates deterministic top-3 selection to [SlateSelector].
  */
 object RecommendationEngine {
     const val MAX_CANDIDATES = 3
     const val MAX_LOGGED_CANDIDATES = 120
     const val MAX_CONSTRUCTED_CANDIDATES = 120
     private const val SCORING_YIELD_INTERVAL = 16
-    private const val COLD_BAND_MAX_C = 5.0
-    private const val COOL_BAND_MAX_C = 12.0
-    private const val MILD_BAND_MAX_C = 18.0
-    private const val WARM_BAND_MAX_C = 24.0
 
     fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, PopulationPrior.prior)
 
@@ -65,7 +81,7 @@ object RecommendationEngine {
         prior: ComfortPrior,
     ): List<OutfitCandidate> {
         val context = prepareContext(input, prior)
-        val candidates = CandidateGenerator.generate(context)
+        val candidates = generateCandidates(context)
         val evaluated = candidates.map { candidate -> Scoring.evaluateCandidate(context, candidate) }
         return SlateSelector.select(context, evaluated)
     }
@@ -84,7 +100,7 @@ object RecommendationEngine {
         prior: ComfortPrior,
     ): List<OutfitCandidate> {
         val context = prepareContext(input, prior)
-        val candidates = CandidateGenerator.generate(context)
+        val candidates = generateCandidates(context)
         val evaluated = ArrayList<EvaluatedCandidate>(candidates.size)
         candidates.forEachIndexed { index, candidate ->
             if (index > 0 && index % SCORING_YIELD_INTERVAL == 0) yield()
@@ -93,20 +109,46 @@ object RecommendationEngine {
         return SlateSelector.select(context, evaluated)
     }
 
+    internal fun generateCandidates(
+        context: RecommendationScoringContext,
+        augmentWithDefaults: Boolean = true,
+    ): List<OutfitCandidate> {
+        val logged = LoggedCandidateBuilder.build(context)
+        val tempC = context.input.tempC
+        val constructedPool =
+            if (augmentWithDefaults && tempC != null) {
+                DefaultWardrobeCatalogue.augmentConstructedPool(
+                    realPool = context.pool,
+                    typeById = context.typeById,
+                    tempC = tempC,
+                    isRainy = context.input.isRainy,
+                    idealWarmth = context.idealWarmth,
+                )
+            } else {
+                context.pool
+            }
+        val constructed = ConstructedCandidateBuilder.build(context, constructedPool)
+        return logged + constructed
+    }
+
     internal fun prepareContext(
         input: RecommendationInput,
         prior: ComfortPrior = PopulationPrior.prior,
     ): RecommendationScoringContext {
-        val typeById = input.typeById
-        val model = ComfortModel.fit(input.entries, typeById, prior)
+        val typeById = DefaultWardrobeCatalogue.effectiveTypeMap(input.typeById)
+        val model = ComfortModel.fit(input.entries, input.typeById, prior)
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
         val idealWarmth = Scoring.idealWarmth(model, input.tempC, input.isRainy)
+        val targets = RegionTargets.forModel(model, idealWarmth)
+        val habits = HabitHistory.extract(input.entries)
         return RecommendationScoringContext(
             input = input,
             pool = pool,
             typeById = typeById,
             model = model,
             idealWarmth = idealWarmth,
+            targets = targets,
+            habits = habits,
         )
     }
 
@@ -119,7 +161,7 @@ object RecommendationEngine {
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
+        val byZone = GarmentEligibility.groupByZone(pieces, typeById)
         val hasFullBody = CoverageZone.FULL_BODY in byZone
         return groupDisplayOrder.mapNotNull { zone ->
             val zonePieces =
@@ -129,7 +171,7 @@ object RecommendationEngine {
                     }
 
                     hasFullBody && zone == CoverageZone.UPPER -> {
-                        byZone[zone].orEmpty().filter { upperRole(it, typeById) != UpperRole.BASE }
+                        byZone[zone].orEmpty().filter { GarmentEligibility.upperRole(it, typeById) != UpperRole.BASE }
                     }
 
                     else -> {
@@ -138,25 +180,5 @@ object RecommendationEngine {
                 }
             zonePieces.takeIf { it.isNotEmpty() }?.let { OutfitGroup(zone = zone, label = groupLabel(zone), pieces = it) }
         }
-    }
-
-    /**
-     * Textual temperature band used when no forecast is available, the clean wardrobe is empty,
-     * or no complete core outfit can be constructed.
-     */
-    fun bandSuggestion(
-        tempC: Double?,
-        isRainy: Boolean = false,
-    ): String {
-        if (tempC == null) return "No forecast available — check the Weather tab"
-        val base =
-            when {
-                tempC < COLD_BAND_MAX_C -> "Winter jacket, sweater and long trousers"
-                tempC < COOL_BAND_MAX_C -> "Sweater and long trousers"
-                tempC < MILD_BAND_MAX_C -> "Long-sleeved shirt or light sweater"
-                tempC < WARM_BAND_MAX_C -> "T-shirt or shirt"
-                else -> "T-shirt, shorts if you like"
-            }
-        return if (isRainy) "$base — bring a waterproof jacket or umbrella" else base
     }
 }

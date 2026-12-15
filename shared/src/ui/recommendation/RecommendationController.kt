@@ -178,8 +178,6 @@ internal class RecommendationController(
     ): RecommendationInput {
         val dayWeather = snapshot.dayWeatherFor(date, today)
         return RecommendationInput(
-            date = date,
-            today = today,
             tempC = dayWeather.tempC,
             isRainy = dayWeather.isRainy,
             wardrobePieces = data.pieces,

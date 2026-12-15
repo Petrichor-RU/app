@@ -2,11 +2,12 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
+import nl.petrichor.app.data.wardrobe.isDefaultPiece
 
 internal data class EvaluatedCandidate(
     val candidate: OutfitCandidate,
     val score: Double,
-    val comfort: ComfortPrediction?,
+    val thermalComfort: Double?,
 )
 
 private sealed interface CandidateDedupKey {
@@ -14,26 +15,18 @@ private sealed interface CandidateDedupKey {
         val sortedPieceIds: List<Long>,
     ) : CandidateDedupKey
 
-    data class PartialSuggestion(
-        val sortedPieceIds: List<Long>,
-        val text: String,
-    ) : CandidateDedupKey
-
     data class SelfieOnly(
         val entryId: Long,
     ) : CandidateDedupKey
 
-    data class SuggestionOnly(
-        val text: String?,
-    ) : CandidateDedupKey
+    data object Empty : CandidateDedupKey
 }
 
 /**
  * Deterministic top-3 slate selector:
  * 1. Sorts descending by score with stable tie-breaking in favour of logged outfits, higher past
  *    survey score, newer wear date, and newer creation timestamp.
- * 2. Deduplicates piece-based candidates by sorted piece IDs, selfie-only entries by entry ID,
- *    and text-only suggestions by text.
+ * 2. Deduplicates piece-based candidates by sorted piece IDs and selfie-only entries by entry ID.
  * 3. Enforces core-body diversity (`UPPER`, `LOWER`, `FULL_BODY`) across Slots 1–3 so swapping
  *    only headwear or footwear does not occupy multiple slots.
  * 4. Applies a small deterministic novelty bonus ([SLOT3_NOVELTY_BONUS]) in Slot 3 for thermally
@@ -44,20 +37,19 @@ internal object SlateSelector {
     const val SLOT3_MIN_THERMAL_COMFORT = 0.40
     const val SLOT3_NOVELTY_BONUS = 0.20
 
-    private val evaluatedRankOrder =
-        Comparator<EvaluatedCandidate> { left, right ->
-            val scoreCmp = right.score.compareTo(left.score)
-            if (scoreCmp != 0) return@Comparator scoreCmp
-            val loggedCmp = (left.candidate.loggedEntry == null).compareTo(right.candidate.loggedEntry == null)
-            if (loggedCmp != 0) return@Comparator loggedCmp
-            val leftEntry = left.candidate.loggedEntry?.entry
-            val rightEntry = right.candidate.loggedEntry?.entry
-            val surveyCmp = (rightEntry?.surveyFeelingScore ?: Int.MIN_VALUE).compareTo(leftEntry?.surveyFeelingScore ?: Int.MIN_VALUE)
-            if (surveyCmp != 0) return@Comparator surveyCmp
-            val dateCmp = compareValues(rightEntry?.wornOnDate, leftEntry?.wornOnDate)
-            if (dateCmp != 0) return@Comparator dateCmp
-            (rightEntry?.createdAtEpochMs ?: Long.MIN_VALUE).compareTo(leftEntry?.createdAtEpochMs ?: Long.MIN_VALUE)
-        }
+    private val evaluatedRankOrder: Comparator<EvaluatedCandidate> =
+        compareByDescending<EvaluatedCandidate> { it.score }
+            .thenBy { it.candidate.loggedEntry == null }
+            .thenByDescending { candidate ->
+                val entry = candidate.candidate.loggedEntry?.entry
+                entry?.surveyFeelingScore ?: Int.MIN_VALUE
+            }.thenByDescending { candidate ->
+                val entry = candidate.candidate.loggedEntry?.entry
+                entry?.wornOnDate
+            }.thenByDescending { candidate ->
+                val entry = candidate.candidate.loggedEntry?.entry
+                entry?.createdAtEpochMs ?: Long.MIN_VALUE
+            }
 
     fun select(
         context: RecommendationScoringContext,
@@ -98,7 +90,7 @@ internal object SlateSelector {
             candidate.pieces
                 .asSequence()
                 .filter { piece ->
-                    val zone = typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES
+                    val zone = GarmentEligibility.groupZoneOf(piece, typeById)
                     zone == CoverageZone.UPPER || zone == CoverageZone.LOWER || zone == CoverageZone.FULL_BODY
                 }.map { it.id }
                 .sorted()
@@ -157,28 +149,17 @@ internal object SlateSelector {
         slot1Score: Double,
     ): Boolean {
         val withinScoreGap = eval.score >= slot1Score - SLOT3_MAX_SCORE_GAP
-        val thermalSafe = eval.comfort == null || eval.comfort.thermalComfort >= SLOT3_MIN_THERMAL_COMFORT
+        val thermalSafe = eval.thermalComfort == null || eval.thermalComfort >= SLOT3_MIN_THERMAL_COMFORT
         return withinScoreGap && thermalSafe
     }
 
     private fun hasNovelPiece(
         candidate: OutfitCandidate,
         loggedPieceIds: Set<Long>,
-    ): Boolean = candidate.pieces.any { it.id >= 0L && it.id !in loggedPieceIds }
+    ): Boolean = candidate.pieces.any { !it.isDefaultPiece && it.id !in loggedPieceIds }
 
     private fun dedupKey(candidate: OutfitCandidate): CandidateDedupKey =
         when {
-            candidate.generalSuggestion != null && candidate.pieces.isNotEmpty() -> {
-                CandidateDedupKey.PartialSuggestion(
-                    sortedPieceIds = candidate.pieces.map { it.id }.sorted(),
-                    text = candidate.generalSuggestion,
-                )
-            }
-
-            candidate.generalSuggestion != null -> {
-                CandidateDedupKey.SuggestionOnly(candidate.generalSuggestion)
-            }
-
             candidate.pieces.isNotEmpty() -> {
                 CandidateDedupKey.PieceSet(candidate.pieces.map { it.id }.sorted())
             }
@@ -188,7 +169,7 @@ internal object SlateSelector {
             }
 
             else -> {
-                CandidateDedupKey.SuggestionOnly(null)
+                CandidateDedupKey.Empty
             }
         }
 }

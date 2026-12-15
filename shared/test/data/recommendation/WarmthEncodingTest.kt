@@ -109,6 +109,24 @@ class WarmthEncodingTest {
     }
 
     @Test
+    fun `upperRole keeps custom base types in BASE at 5 of 5 while heavy custom outer types reach OUTER`() {
+        val customBase = TestClothingTypes.entry("T-Shirts").copy(id = 99L, name = "Thermal Tunic", warmth = 0.50)
+        val customHeavyOuter = TestClothingTypes.entry("T-Shirts").copy(id = 100L, name = "Parka Shell", warmth = 0.90)
+        val extendedTypeById = (SurveyHistoryFixtures.allTypes + customBase + customHeavyOuter).associateBy { it.id }
+
+        assertEquals(
+            UpperRole.BASE,
+            GarmentEligibility.upperRole(piece(1, customBase.id, Material.WOOL, warmthLevel = 5), extendedTypeById),
+        )
+        assertEquals(
+            UpperRole.OUTER,
+            GarmentEligibility.upperRole(piece(2, customHeavyOuter.id, Material.WOOL, warmthLevel = 5), extendedTypeById),
+        )
+        val ratedSweater = piece(3, SurveyHistoryFixtures.sweaterType.id, Material.WOOL, warmthLevel = 5)
+        assertEquals(UpperRole.CLOSED_MID, GarmentEligibility.upperRole(ratedSweater, extendedTypeById))
+    }
+
+    @Test
     fun `group zones and labels follow the fixed display order`() {
         assertEquals(CoverageZone.FULL_BODY, BuiltInClothingTypes.supertypes.single { it.name == "FULL_BODY" }.groupZone)
         assertEquals(CoverageZone.ACCESSORIES, BuiltInClothingTypes.supertypes.single { it.name == "ACCESSORIES" }.groupZone)
@@ -138,30 +156,52 @@ class WarmthEncodingTest {
                 SurveyHistoryFixtures.longsleeveType,
                 customUpper,
             )
-        val midTypes =
+        val closedMidTypes =
             listOf(
                 SurveyHistoryFixtures.sweaterType,
                 SurveyHistoryFixtures.hoodieType,
+            )
+        val openMidTypes =
+            listOf(
                 SurveyHistoryFixtures.vestType,
                 SurveyHistoryFixtures.blazerType,
             )
         val outerTypes = listOf(SurveyHistoryFixtures.jacketType, SurveyHistoryFixtures.coatType)
 
         for (type in baseTypes) {
-            assertEquals(UpperRole.BASE, upperRole(piece(1, type.id), extendedTypeById), "Expected BASE for ${type.name}")
+            assertEquals(
+                UpperRole.BASE,
+                GarmentEligibility.upperRole(piece(1, type.id), extendedTypeById),
+                "Expected BASE for ${type.name}",
+            )
         }
-        for (type in midTypes) {
-            assertEquals(UpperRole.MID, upperRole(piece(1, type.id), extendedTypeById), "Expected MID for ${type.name}")
+        for (type in closedMidTypes) {
+            assertEquals(
+                UpperRole.CLOSED_MID,
+                GarmentEligibility.upperRole(piece(1, type.id), extendedTypeById),
+                "Expected CLOSED_MID for ${type.name}",
+            )
+        }
+        for (type in openMidTypes) {
+            assertEquals(
+                UpperRole.OPEN_MID,
+                GarmentEligibility.upperRole(piece(1, type.id), extendedTypeById),
+                "Expected OPEN_MID for ${type.name}",
+            )
         }
         for (type in outerTypes) {
-            assertEquals(UpperRole.OUTER, upperRole(piece(1, type.id), extendedTypeById), "Expected OUTER for ${type.name}")
+            assertEquals(
+                UpperRole.OUTER,
+                GarmentEligibility.upperRole(piece(1, type.id), extendedTypeById),
+                "Expected OUTER for ${type.name}",
+            )
         }
     }
 
     @Test
     fun `accessoryWarmth sums thermal accessories only and excludes non-thermal or non-accessory pieces`() {
         val extendedTypeById = SurveyHistoryFixtures.allTypes.associateBy { it.id }
-        val woolScarf = piece(1, SurveyHistoryFixtures.scarvesType.id, Material.WOOL) // 1.0 * 0.20 = 0.20
+        val woolScarf = piece(1, SurveyHistoryFixtures.scarfType.id, Material.WOOL) // 1.0 * 0.20 = 0.20
         val woolGloves = piece(2, SurveyHistoryFixtures.glovesType.id, Material.WOOL) // 1.0 * 0.30 = 0.30
         val leatherBelt = piece(3, SurveyHistoryFixtures.beltType.id, Material.LEATHER) // 0.0
         val silkTie = piece(4, SurveyHistoryFixtures.tieType.id, Material.SILK) // 0.0
