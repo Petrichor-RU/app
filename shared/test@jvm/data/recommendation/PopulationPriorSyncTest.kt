@@ -49,7 +49,7 @@ class PopulationPriorSyncTest {
         )
 
         val pop = fit.populationHoldout
-        for ((label, baseline) in listOf("DefaultComfortPrior" to fit.handTunedHoldout, "neutral fallback" to fit.neutralHoldout)) {
+        for ([label, baseline] in listOf("DefaultComfortPrior" to fit.handTunedHoldout, "neutral fallback" to fit.neutralHoldout)) {
             assertTrue(pop.mae < baseline.mae, "MAE (${pop.mae}) did not beat $label (${baseline.mae})")
             assertTrue(pop.logLoss < baseline.logLoss, "LogLoss (${pop.logLoss}) did not beat $label (${baseline.logLoss})")
             assertTrue(pop.brier < baseline.brier, "Brier (${pop.brier}) did not beat $label (${baseline.brier})")

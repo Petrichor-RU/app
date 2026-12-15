@@ -481,8 +481,8 @@ class RecommendationEngineTest {
 
         val winterInput = input(pieces = wardrobe, tempC = 2.0, entries = history)
         val winterCtx = RecommendationEngine.prepareContext(winterInput)
-        val (_, shortsLower) = Scoring.scoreBodyRegions(listOf(tee, parka, shorts), winterCtx, 2.0)
-        val (_, jeansLower) = Scoring.scoreBodyRegions(listOf(tee, parka, jeans), winterCtx, 2.0)
+        val [_, shortsLower] = Scoring.scoreBodyRegions(listOf(tee, parka, shorts), winterCtx, 2.0)
+        val [_, jeansLower] = Scoring.scoreBodyRegions(listOf(tee, parka, jeans), winterCtx, 2.0)
         assertTrue(jeansLower > shortsLower, "Jeans lower score ($jeansLower) must beat shorts ($shortsLower) in winter")
 
         val withJeansScore = Scoring.scoreCandidate(winterCtx, OutfitCandidate(null, listOf(tee, parka, jeans), null))

@@ -7,7 +7,7 @@ import nl.petrichor.app.data.recommendation.model.ComfortModel
 import nl.petrichor.app.data.recommendation.model.ComfortPrior
 import nl.petrichor.app.data.recommendation.model.FeatureExtractor
 import nl.petrichor.app.data.recommendation.model.FittedComfortModel
-import nl.petrichor.app.data.recommendation.scoring.Scoring
+import nl.petrichor.app.data.recommendation.scoring.WarmthTargets
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,7 +48,7 @@ class ComfortModelTest {
 
         // Day-0 ideal warmth decreases monotonically as temperature increases.
         val temps = listOf(0.0, 6.0, 12.0, 18.0, 24.0, 30.0)
-        val ideals = temps.map { temp -> Scoring.modelIdealWarmth(fittedEmpty, temp, isRainy = false) }
+        val ideals = temps.map { temp -> WarmthTargets.modelIdealWarmth(fittedEmpty, temp, isRainy = false) }
         for (i in 0 until ideals.lastIndex) {
             assertTrue(ideals[i] >= ideals[i + 1], "Expected monotonic cooling: ${ideals[i]} >= ${ideals[i + 1]}")
         }
@@ -119,8 +119,8 @@ class ComfortModelTest {
         val warmModel = ComfortModel.fit(warmDataset.entries, warmDataset.types.associateBy { it.id })
         val rainModel = ComfortModel.fit(rainDataset.entries, rainDataset.types.associateBy { it.id })
 
-        val coldIdeal15 = Scoring.modelIdealWarmth(coldModel, 15.0, isRainy = false)
-        val warmIdeal15 = Scoring.modelIdealWarmth(warmModel, 15.0, isRainy = false)
+        val coldIdeal15 = WarmthTargets.modelIdealWarmth(coldModel, 15.0, isRainy = false)
+        val warmIdeal15 = WarmthTargets.modelIdealWarmth(warmModel, 15.0, isRainy = false)
         assertTrue(
             coldIdeal15 > warmIdeal15,
             "Cold-sensitive user should need higher warmth than warm-running user: $coldIdeal15 vs $warmIdeal15",
@@ -289,7 +289,7 @@ class ComfortModelTest {
     fun `model idealWarmth matches DefaultComfortPrior idealWarmth across temperatures`() {
         val priorModel = FittedComfortModel.fromPrior(DefaultComfortPrior.prior)
         for (temp in listOf(4.0, 15.0, 26.0)) {
-            val scanned = Scoring.idealWarmth(priorModel, tempC = temp, isRainy = false)
+            val scanned = WarmthTargets.idealWarmth(priorModel, tempC = temp, isRainy = false)
             assertEquals(DefaultComfortPrior.idealWarmth(temp, isRainy = false), scanned, 0.02)
         }
     }

@@ -66,7 +66,7 @@ internal data class HoldoutEvaluation(
     val concordanceByKind: Map<String, Pair<Int, Int>>,
 ) {
     fun concordanceRate(kind: String): Double {
-        val (hits, total) = concordanceByKind[kind] ?: return Double.NaN
+        val [hits, total] = concordanceByKind[kind] ?: return Double.NaN
         return if (total > 0) hits.toDouble() / total else Double.NaN
     }
 }
@@ -124,12 +124,12 @@ internal object PopulationPriorFitter {
 
     fun fit(records: List<CompactWalkRecord>): PopulationPriorFitResult {
         val samples = records.map(::toSample)
-        val (train, validation, test) = stratifiedGroupSplit(samples, seed = SPLIT_SEED)
+        val [train, validation, test] = stratifiedGroupSplit(samples, seed = SPLIT_SEED)
         val scaler = fitScaler(train)
         val trainX = train.map { FeatureExtractor.buildCoreFeatures(it.raw, scaler) }
 
         val thermal = selectBestThermal(trainX, train, validation, scaler)
-        val (bestRatingReg, bestRatingWeights) = selectBestRating(trainX, train, validation, scaler)
+        val [bestRatingReg, bestRatingWeights] = selectBestRating(trainX, train, validation, scaler)
         val foldedThermal = OrdinalProbitMath.foldThermalBaseline(scaler, thermal.weights, thermal.tau)
         val prior = ComfortPrior(scaler, bestRatingWeights, foldedThermal)
 
@@ -205,7 +205,7 @@ internal object PopulationPriorFitter {
                 "DefaultComfortPrior" to fit.handTunedHoldout,
                 "Neutral fallback" to fit.neutralHoldout,
             )
-        for ((label, eval) in rows) {
+        for ([label, eval] in rows) {
             lines +=
                 String.format(
                     Locale.US,
@@ -225,8 +225,8 @@ internal object PopulationPriorFitter {
             lines += "Counterfactual concordance (PopulationPrior | DefaultComfortPrior | Neutral):"
             for (kind in kinds) {
                 val summary =
-                    rows.joinToString(" | ") { (_, eval) ->
-                        val (hits, total) = eval.concordanceByKind[kind] ?: (0 to 0)
+                    rows.joinToString(" | ") { [_, eval] ->
+                        val [hits, total] = eval.concordanceByKind[kind] ?: (0 to 0)
                         val pct = if (total > 0) String.format(Locale.US, "%.1f%%", hits * 100.0 / total) else "n/a"
                         "$hits/$total ($pct)"
                     }
@@ -251,7 +251,7 @@ internal object PopulationPriorFitter {
         for (tau in tauGrid) {
             for (reg in regGrid) {
                 val weights = OrdinalProbitMath.fitThermalMap(trainX, train, tau, reg)
-                val (logLoss, brier) = evaluateThermalVal(validation, scaler, weights, tau)
+                val [logLoss, brier] = evaluateThermalVal(validation, scaler, weights, tau)
                 val score = logLoss + 0.5 * brier
                 if (score < bestScore) {
                     bestScore = score
@@ -423,14 +423,14 @@ internal object PopulationPriorFitter {
         }
 
     private fun fitScaler(samples: List<FittedWalkSample>): FeatureScaler {
-        val (tM, tS) = meanAndStd(samples.map { it.raw.tempC })
-        val (uM, uS) = meanAndStd(samples.map { it.raw.warmthUpper })
-        val (lM, lS) = meanAndStd(samples.map { it.raw.warmthLower })
-        val (hM, hS) = meanAndStd(samples.map { it.raw.warmthHead })
-        val (fM, fS) = meanAndStd(samples.map { it.raw.warmthFeet })
-        val (aM, aS) = meanAndStd(samples.map { it.raw.warmthAccessories })
-        val (lyM, lyS) = meanAndStd(samples.map { it.raw.layerCountUpper })
-        val (totM, totS) = meanAndStd(samples.map { it.raw.totalWarmth })
+        val [tM, tS] = meanAndStd(samples.map { it.raw.tempC })
+        val [uM, uS] = meanAndStd(samples.map { it.raw.warmthUpper })
+        val [lM, lS] = meanAndStd(samples.map { it.raw.warmthLower })
+        val [hM, hS] = meanAndStd(samples.map { it.raw.warmthHead })
+        val [fM, fS] = meanAndStd(samples.map { it.raw.warmthFeet })
+        val [aM, aS] = meanAndStd(samples.map { it.raw.warmthAccessories })
+        val [lyM, lyS] = meanAndStd(samples.map { it.raw.layerCountUpper })
+        val [totM, totS] = meanAndStd(samples.map { it.raw.totalWarmth })
         return FeatureScaler(
             tempCMean = tM,
             tempCStd = tS,
@@ -499,7 +499,7 @@ internal object PopulationPriorFitter {
         var correct = 0
         val scores = HashMap<Int, Double>(samples.size)
         for (s in samples) {
-            val (rating, probs, comfort) = predict(s.raw)
+            val [rating, probs, comfort] = predict(s.raw)
             val actual = OrdinalProbitMath.verdictIndex(s.thermalSensation)
             val err = rating - s.comfortScore.toDouble()
             absErr += abs(err)
@@ -534,7 +534,7 @@ internal object PopulationPriorFitter {
         val byCid = samples.filter { it.comparisonId != null && it.comparisonKind == kind }.groupBy { it.comparisonId }
         val distinctPairs = byCid.values.filter { pair -> pair.size == 2 && pair[0].comfortScore != pair[1].comfortScore }
         val hits =
-            distinctPairs.count { (a, b) ->
+            distinctPairs.count { [a, b] ->
                 val ratingDiff = a.comfortScore - b.comfortScore
                 val scoreDiff = scores.getValue(a.sampleId) - scores.getValue(b.sampleId)
                 (ratingDiff > 0 && scoreDiff > 0.0) || (ratingDiff < 0 && scoreDiff < 0.0)

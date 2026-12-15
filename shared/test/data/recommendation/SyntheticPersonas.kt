@@ -121,7 +121,7 @@ internal object SyntheticPersonas {
         rng: Random,
     ): OutfitEntryWithPieces {
         val isRainy = kind != PersonaKind.SPARSE_COLLINEAR && (idx % 4 == 1)
-        val (score, verdict) = simulateOutcome(kind, chosenPieces, tempC, isRainy, rng)
+        val [score, verdict] = simulateOutcome(kind, chosenPieces, tempC, isRainy, rng)
         val date = baseDate.plus(DatePeriod(days = idx))
         val timestamp = 1_770_000_000_000L + idx * 86_400_000L
         return OutfitEntryWithPieces(

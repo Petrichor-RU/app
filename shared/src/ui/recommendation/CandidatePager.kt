@@ -110,7 +110,7 @@ private fun EmptyCandidatesMessage(
     hasForecast: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val (emptyMessage, emptyTag) =
+    val [emptyMessage, emptyTag] =
         if (!hasForecast) {
             "No forecast available — check the Weather tab" to "empty_candidates_no_forecast"
         } else {

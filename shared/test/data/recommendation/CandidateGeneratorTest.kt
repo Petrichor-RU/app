@@ -285,7 +285,7 @@ class CandidateGeneratorTest {
                 listOf(cleanJumper, dirtyShirt, jeans),
             )
 
-        for ((index, orderedPieces) in orderings.withIndex()) {
+        for ([index, orderedPieces] in orderings.withIndex()) {
             val logged = OutfitEntryWithPieces(entry(index + 1L, tempC = 12.0, score = 5), orderedPieces)
             val context =
                 RecommendationEngine.prepareContext(
@@ -336,7 +336,7 @@ class CandidateGeneratorTest {
         val leggings = SurveyHistoryFixtures.piece(10, SurveyHistoryFixtures.leggingsType.id, Material.COTTON)
         val joggers = SurveyHistoryFixtures.piece(11, SurveyHistoryFixtures.joggersType.id, Material.COTTON)
         val shorts = SurveyHistoryFixtures.piece(12, shortsType.id, Material.COTTON)
-        for ((lower, tempC) in listOf(leggings to 22.0, joggers to 22.0, shorts to 20.0)) {
+        for ([lower, tempC] in listOf(leggings to 22.0, joggers to 22.0, shorts to 20.0)) {
             val result = generate(listOf(tee, lower), tempC)
             assertTrue(result.isNotEmpty())
             assertTrue(result.first().pieces.any { it.id == lower.id })

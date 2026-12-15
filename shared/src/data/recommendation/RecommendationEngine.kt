@@ -16,6 +16,7 @@ import nl.petrichor.app.data.recommendation.scoring.EvaluatedCandidate
 import nl.petrichor.app.data.recommendation.scoring.RegionTargets
 import nl.petrichor.app.data.recommendation.scoring.Scoring
 import nl.petrichor.app.data.recommendation.scoring.SlateSelector
+import nl.petrichor.app.data.recommendation.scoring.WarmthTargets
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
@@ -152,7 +153,7 @@ object RecommendationEngine {
         val typeById = DefaultWardrobeCatalogue.effectiveTypeMap(input.typeById)
         val model = ComfortModel.fit(input.entries, input.typeById, prior)
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        val idealWarmth = Scoring.idealWarmth(model, input.tempC, input.isRainy)
+        val idealWarmth = WarmthTargets.idealWarmth(model, input.tempC, input.isRainy)
         val targets = RegionTargets.forModel(model, idealWarmth)
         val habits = HabitHistory.extract(input.entries)
         return RecommendationScoringContext(

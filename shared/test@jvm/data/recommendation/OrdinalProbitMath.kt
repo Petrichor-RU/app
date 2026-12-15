@@ -174,7 +174,7 @@ internal object OrdinalProbitMath {
             val x = featuresList[idx]
             val sample = samples[idx]
             val mu = thermalPriorSensation(sample.raw) + LinearAlgebra.dot(x, weights)
-            val (d1, d2) = truncatedNormalDeltaMoments(sample.thermalSensation, mu, tau)
+            val [d1, d2] = truncatedNormalDeltaMoments(sample.thermalSensation, mu, tau)
             for (j in 0 until d) {
                 grad[j] -= d1 * x[j]
             }
@@ -296,12 +296,12 @@ internal object OrdinalProbitMath {
     ): Pair<Double, Double> =
         when (verdict) {
             "too_cold" -> {
-                val (m, mMinus) = upperTailMillsRatio(-(-tau - mu))
+                val [m, mMinus] = upperTailMillsRatio(-(-tau - mu))
                 -m to (m * mMinus).coerceIn(0.0, MAX_DELTA2)
             }
 
             "too_warm" -> {
-                val (m, mMinus) = upperTailMillsRatio(tau - mu)
+                val [m, mMinus] = upperTailMillsRatio(tau - mu)
                 m to (m * mMinus).coerceIn(0.0, MAX_DELTA2)
             }
 
@@ -320,7 +320,7 @@ internal object OrdinalProbitMath {
             }
 
             beta < -TAIL_GUARD_Z -> {
-                val (posD1, d2) = perfectRightTailMoments(-beta, -alpha)
+                val [posD1, d2] = perfectRightTailMoments(-beta, -alpha)
                 -posD1 to d2
             }
 
@@ -344,8 +344,8 @@ internal object OrdinalProbitMath {
     ): Pair<Double, Double> {
         val delta = beta - alpha
         val ratioExp = exp(-0.5 * delta * (alpha + beta))
-        val (mAlpha, mAlphaMinus) = upperTailMillsRatio(alpha)
-        val (mBeta, _) = upperTailMillsRatio(beta)
+        val [mAlpha, mAlphaMinus] = upperTailMillsRatio(alpha)
+        val [mBeta, _] = upperTailMillsRatio(beta)
         val denom = 1.0 / mAlpha - ratioExp / mBeta
         return when {
             ratioExp < 1e-15 -> {

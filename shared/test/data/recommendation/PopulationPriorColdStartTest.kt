@@ -89,7 +89,7 @@ class PopulationPriorColdStartTest {
                         assertPriorSlate(slate, "$forecast at $tempC °C")
                         warmth(slate.first())
                     }
-                if (warmth.zipWithNext().any { (cold, warm) -> cold <= warm }) reversals += "$forecast: $warmth"
+                if (warmth.zipWithNext().any { [cold, warm] -> cold <= warm }) reversals += "$forecast: $warmth"
             }
         }
         assertTrue(reversals.isEmpty(), reversals.joinToString("\n"))
@@ -115,10 +115,10 @@ class PopulationPriorColdStartTest {
         val linenShorts = wardrobe.first { it.typeId == shortsType.id && it.material == Material.LINEN }
         val beanie = piece(99, beanieType.id, Material.WOOL, "Beanie")
 
-        val (underdressedUpper, warmLower) = Scoring.scoreBodyRegions(listOf(lightTee, woolJeans), coldContext, 4.0)
-        val (underdressedWithBeanie, _) = Scoring.scoreBodyRegions(listOf(lightTee, woolJeans, beanie), coldContext, 4.0)
-        val (properUpper, coldLower) = Scoring.scoreBodyRegions(listOf(woolSweater, woolJacket, linenShorts), coldContext, 4.0)
-        val (balancedUpper, balancedLower) = Scoring.scoreBodyRegions(listOf(woolSweater, woolJacket, woolJeans), coldContext, 4.0)
+        val [underdressedUpper, warmLower] = Scoring.scoreBodyRegions(listOf(lightTee, woolJeans), coldContext, 4.0)
+        val [underdressedWithBeanie, _] = Scoring.scoreBodyRegions(listOf(lightTee, woolJeans, beanie), coldContext, 4.0)
+        val [properUpper, coldLower] = Scoring.scoreBodyRegions(listOf(woolSweater, woolJacket, linenShorts), coldContext, 4.0)
+        val [balancedUpper, balancedLower] = Scoring.scoreBodyRegions(listOf(woolSweater, woolJacket, woolJeans), coldContext, 4.0)
 
         assertTrue(underdressedUpper <= 0.0 && warmLower <= 0.0 && properUpper <= 0.0 && coldLower <= 0.0)
         assertEquals(underdressedUpper, underdressedWithBeanie, 1e-12)

@@ -5,42 +5,12 @@ import nl.petrichor.app.data.recommendation.RecommendationScoringContext
 import nl.petrichor.app.data.recommendation.candidates.GarmentEligibility
 import nl.petrichor.app.data.recommendation.candidates.UpperRole
 import nl.petrichor.app.data.recommendation.model.ComfortModel
-import nl.petrichor.app.data.recommendation.model.FeatureExtractor
 import nl.petrichor.app.data.recommendation.model.FittedComfortModel
-import nl.petrichor.app.data.recommendation.model.LinearAlgebra
-import nl.petrichor.app.data.recommendation.model.RawOutfitSignals
 import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.min
-
-/** Independent per-region warmth targets derived from [Scoring.idealWarmth]. */
-internal data class RegionTargets(
-    val upper: Double,
-    val lower: Double,
-) {
-    companion object {
-        private const val MIN_TARGET = 0.10
-        private const val MAX_LOWER_TARGET = 0.55
-        private const val LOWER_MEAN_CAP_SCALE = 1.25
-        private const val LOWER_IDEAL_SHARE = 0.35
-
-        fun forModel(
-            model: FittedComfortModel,
-            idealWarmth: Double,
-        ): RegionTargets {
-            val lower =
-                minOf(
-                    model.scaler.warmthLowerMean * LOWER_MEAN_CAP_SCALE,
-                    idealWarmth * LOWER_IDEAL_SHARE,
-                ).coerceIn(MIN_TARGET, MAX_LOWER_TARGET)
-            val upper = (idealWarmth - lower).coerceAtLeast(MIN_TARGET)
-            return RegionTargets(upper = upper, lower = lower)
-        }
-    }
-}
 
 /**
  * Region-independent candidate scorer:
@@ -49,18 +19,14 @@ internal data class RegionTargets(
  * - Full-body garments are evaluated on both their upper half and lower half separately.
  * - Footwear, headwear, and accessories are selected on their own weather and habit rules and
  *   never add to or compensate for torso warmth.
- * - [ComfortModel] provides personalised warmth targets via [idealWarmth] ("I run cold/warm"),
- *   per-piece calibrated warmth via [FittedComfortModel.effectiveWarmth], and a small, capped
- *   within-region [FittedComfortModel.pieceAffinity] tie-breaker.
+ * - [ComfortModel] provides personalised warmth targets via [WarmthTargets.idealWarmth]
+ *   ("I run cold/warm"), per-piece calibrated warmth via [FittedComfortModel.effectiveWarmth],
+ *   and a small, capped within-region [FittedComfortModel.pieceAffinity] tie-breaker.
  * - Selfie-only logged candidates compete on the same 1–5 scale via past survey score minus
  *   [temperaturePenalty]; missing-weather runs rank logged outfits ahead of non-logged entries.
  */
 internal object Scoring {
-    const val MIN_IDEAL_WARMTH = 0.20
-    const val MAX_IDEAL_WARMTH = 2.60
-    private const val DEFAULT_IDEAL_WARMTH = 1.05
     private const val DEFAULT_SELFIE_HISTORY_SCORE = 3.0
-    private const val IDEAL_SCAN_POINTS = 25
 
     private const val MAX_OUTFIT_SCORE = 5.0
     private const val REGION_PENALTY_SCALE = 2.0
@@ -88,7 +54,7 @@ internal object Scoring {
             }
 
             candidate.pieces.isNotEmpty() -> {
-                val (upperScore, lowerScore) = scoreBodyRegions(candidate.pieces, context, tempC)
+                val [upperScore, lowerScore] = scoreBodyRegions(candidate.pieces, context, tempC)
                 val bodyPenalty = upperScore + lowerScore + WORST_REGION_WEIGHT * minOf(upperScore, lowerScore)
                 val affinity = cappedAffinity(candidate.pieces, context.model)
                 val worstRegion = minOf(upperScore, lowerScore)
@@ -244,73 +210,6 @@ internal object Scoring {
         } else {
             (AFFINITY_WEIGHT * pieces.sumOf(model::pieceAffinity) / pieces.size).coerceIn(-MAX_AFFINITY_BONUS, MAX_AFFINITY_BONUS)
         }
-
-    /**
-     * Computes personalised target total warmth (upper + lower) once per recommendation run via
-     * [modelIdealWarmth] when [tempC] is known, or [DEFAULT_IDEAL_WARMTH] when forecast
-     * temperature is unavailable.
-     */
-    fun idealWarmth(
-        model: FittedComfortModel,
-        tempC: Double?,
-        isRainy: Boolean,
-    ): Double = if (tempC == null) DEFAULT_IDEAL_WARMTH else modelIdealWarmth(model, tempC, isRainy)
-
-    /**
-     * Scans [IDEAL_SCAN_POINTS] warmth points across `[0.20, 2.60]` to find where the model's
-     * baseline `thermalSensation` crosses `0.0`, evaluating only the core feature weights.
-     */
-    fun modelIdealWarmth(
-        model: FittedComfortModel,
-        tempC: Double,
-        isRainy: Boolean,
-    ): Double {
-        val minW = MIN_IDEAL_WARMTH
-        val maxW = MAX_IDEAL_WARMTH
-        val step = (maxW - minW) / (IDEAL_SCAN_POINTS - 1)
-        val coreThermalWeights = model.thermalWeights.copyOf(FeatureExtractor.CORE_FEATURE_COUNT)
-
-        var bestWarmth = minW
-        var bestAbsSensation = Double.POSITIVE_INFINITY
-        var prevWarmth = minW
-        var prevSensation = Double.NaN
-
-        for (i in 0 until IDEAL_SCAN_POINTS) {
-            val w = minW + i * step
-            val lower = min(model.scaler.warmthLowerMean, w / 2.0)
-            val raw =
-                RawOutfitSignals(
-                    tempC = tempC,
-                    isRainy = isRainy,
-                    warmthUpper = w - lower,
-                    warmthLower = lower,
-                    warmthHead = model.scaler.warmthHeadMean,
-                    warmthFeet = model.scaler.warmthFeetMean,
-                    warmthAccessories = model.scaler.warmthAccessoriesMean,
-                    layerCountUpper = model.scaler.layerCountUpperMean,
-                )
-            val coreFeatures = FeatureExtractor.buildCoreFeatures(raw, model.scaler)
-            val sensation = LinearAlgebra.dot(coreFeatures, coreThermalWeights)
-            if (i == 0 && sensation >= 0.0) return minW
-            if (abs(sensation) < bestAbsSensation) {
-                bestAbsSensation = abs(sensation)
-                bestWarmth = w
-            }
-            if (prevSensation <= 0.0 && sensation >= 0.0) {
-                val denom = sensation - prevSensation
-                bestWarmth =
-                    if (denom != 0.0) {
-                        prevWarmth + (-prevSensation / denom) * (w - prevWarmth)
-                    } else {
-                        w
-                    }
-                break
-            }
-            prevWarmth = w
-            prevSensation = sensation
-        }
-        return bestWarmth.coerceIn(minW, maxW)
-    }
 
     /** Missing-weather fallback ranking: logged outfits rank above non-logged entries. */
     private fun fallbackRank(candidate: OutfitCandidate): Double = if (candidate.loggedEntry != null) 2.0 else 0.0

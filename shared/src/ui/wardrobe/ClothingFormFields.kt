@@ -92,7 +92,7 @@ private fun WarmthSelector(form: ClothingFormState) {
                         form.showWarmthMenu = false
                     },
                 ) +
-                    WarmthLevel.options.map { (level, label) ->
+                    WarmthLevel.options.map { [level, label] ->
                         label to {
                             form.selectedWarmthLevel = level
                             form.showWarmthMenu = false

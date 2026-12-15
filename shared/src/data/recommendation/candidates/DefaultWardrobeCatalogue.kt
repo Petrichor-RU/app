@@ -101,11 +101,11 @@ internal object DefaultWardrobeCatalogue {
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): WardrobeRoleCoverage {
         val typedPieces = realPool.mapNotNull { piece -> GarmentEligibility.typeOf(piece, typeById)?.let { piece to it } }
-        val zones = typedPieces.map { (_, type) -> type.supertype.groupZone }.toSet()
+        val zones = typedPieces.map { [_, type] -> type.supertype.groupZone }.toSet()
         val upperRoles =
             typedPieces
-                .filter { (_, type) -> type.supertype.groupZone == CoverageZone.UPPER }
-                .map { (piece, _) -> GarmentEligibility.upperRole(piece, typeById) }
+                .filter { [_, type] -> type.supertype.groupZone == CoverageZone.UPPER }
+                .map { [piece, _] -> GarmentEligibility.upperRole(piece, typeById) }
                 .toSet()
         return WardrobeRoleCoverage(
             hasRealFullBody = CoverageZone.FULL_BODY in zones,
@@ -114,13 +114,13 @@ internal object DefaultWardrobeCatalogue {
             hasRealUpperOuter = UpperRole.OUTER in upperRoles,
             hasRealLower = CoverageZone.LOWER in zones,
             hasRealColdHeadwear =
-                typedPieces.any { (_, type) ->
+                typedPieces.any { [_, type] ->
                     type.supertype.groupZone == CoverageZone.HEAD && GarmentEligibility.isColdHeadwear(type)
                 },
             realAccessoryTypeKeys =
                 typedPieces
-                    .filter { (_, type) -> type.supertype.groupZone == CoverageZone.ACCESSORIES }
-                    .mapTo(HashSet()) { (_, type) -> type.typeKey },
+                    .filter { [_, type] -> type.supertype.groupZone == CoverageZone.ACCESSORIES }
+                    .mapTo(HashSet()) { [_, type] -> type.typeKey },
         )
     }
 

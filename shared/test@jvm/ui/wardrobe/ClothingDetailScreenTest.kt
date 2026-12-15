@@ -36,7 +36,7 @@ class ClothingDetailScreenTest {
     @Test
     fun `details move beside the photo on wide screens and remain reachable in short windows`() {
         val sizes = listOf(360 to 800, 599 to 800, 600 to 800, 840 to 800, 1200 to 800, 1920 to 900, 1200 to 360)
-        for ((width, height) in sizes) {
+        for ([width, height] in sizes) {
             runDesktopComposeUiTest(width = width, height = height) {
                 setContent {
                     MaterialSymbolsRenderingScope {
@@ -103,7 +103,7 @@ class ClothingDetailScreenTest {
     @Test
     fun `laundry menu item toggles between mark and take out based on the until time`() {
         val now = Clock.System.now().toEpochMilliseconds()
-        for ((until, expected) in listOf(0L to "Mark in laundry", now + 86_400_000L to "Take out of laundry")) {
+        for ([until, expected] in listOf(0L to "Mark in laundry", now + 86_400_000L to "Take out of laundry")) {
             runDesktopComposeUiTest(width = 360, height = 800) {
                 var cleared = false
                 var laundryDays = 0
@@ -143,7 +143,7 @@ class ClothingDetailScreenTest {
     @Test
     fun `laundry row is shown only while the until time is in the future`() {
         val now = Clock.System.now().toEpochMilliseconds()
-        for ((until, visible) in listOf(1L to false, now to false, now + 86_400_000L to true)) {
+        for ([until, visible] in listOf(1L to false, now to false, now + 86_400_000L to true)) {
             runDesktopComposeUiTest(width = 360, height = 800) {
                 setContent {
                     MaterialSymbolsRenderingScope {
@@ -170,7 +170,7 @@ class ClothingDetailScreenTest {
 
     @Test
     fun `warmth detail row is displayed only when warmthLevel is set`() {
-        for ((level, expectedLabel) in listOf(null to null, 4 to "Warm")) {
+        for ([level, expectedLabel] in listOf(null to null, 4 to "Warm")) {
             runDesktopComposeUiTest(width = 360, height = 800) {
                 setContent {
                     MaterialSymbolsRenderingScope {

@@ -7,6 +7,7 @@ import nl.petrichor.app.data.recommendation.model.ComfortPrior
 import nl.petrichor.app.data.recommendation.model.FeatureExtractor
 import nl.petrichor.app.data.recommendation.model.FittedComfortModel
 import nl.petrichor.app.data.recommendation.scoring.Scoring
+import nl.petrichor.app.data.recommendation.scoring.WarmthTargets
 import nl.petrichor.app.data.recommendation.scoring.entryTemperature
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
@@ -153,7 +154,7 @@ internal object EvaluationHarness {
                     pool = emptyList(),
                     typeById = fixture.typeById,
                     model = m,
-                    idealWarmth = Scoring.idealWarmth(m, 14.0, isRainy = false),
+                    idealWarmth = WarmthTargets.idealWarmth(m, 14.0, isRainy = false),
                 )
             for (candidate in benchCandidates) {
                 Scoring.evaluateCandidate(ctx, candidate)
@@ -176,7 +177,7 @@ internal object EvaluationHarness {
                     pool = emptyList(),
                     typeById = fixture.typeById,
                     model = model,
-                    idealWarmth = Scoring.idealWarmth(model, 14.0, isRainy = false),
+                    idealWarmth = WarmthTargets.idealWarmth(model, 14.0, isRainy = false),
                 )
             for (candidate in benchCandidates) {
                 val score = Scoring.evaluateCandidate(ctx, candidate).score

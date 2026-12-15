@@ -3,7 +3,7 @@ package nl.petrichor.app.data.recommendation
 import nl.petrichor.app.data.recommendation.model.ComfortPrior
 import nl.petrichor.app.data.recommendation.model.FeatureScaler
 import nl.petrichor.app.data.recommendation.model.WarmthEncoding
-import nl.petrichor.app.data.recommendation.scoring.Scoring
+import nl.petrichor.app.data.recommendation.scoring.WarmthTargets
 
 /**
  * Analytical, scale-calibrated baseline prior retained in test code as a benchmark baseline
@@ -58,5 +58,5 @@ internal object DefaultComfortPrior {
         isRainy: Boolean = false,
     ): Double =
         (IDEAL_INTERCEPT - IDEAL_TEMP_SLOPE * tempC + if (isRainy) IDEAL_RAIN_BONUS else 0.0)
-            .coerceIn(Scoring.MIN_IDEAL_WARMTH, Scoring.MAX_IDEAL_WARMTH)
+            .coerceIn(WarmthTargets.MIN_IDEAL_WARMTH, WarmthTargets.MAX_IDEAL_WARMTH)
 }

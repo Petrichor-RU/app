@@ -35,7 +35,7 @@ internal object LegacyAdditiveModel {
         for (i in 1 until d) {
             normal[i * d + i] = LAMBDA * n
         }
-        for ((x, target) in samples) {
+        for ([x, target] in samples) {
             for (i in 0 until d) {
                 rhs[i] += x[i] * target
                 val offset = i * d

@@ -309,7 +309,7 @@ class DefaultWardrobeAdaptationTest {
                 .toSet()
 
         // Shorts withheld below 24C (dry and rainy) and eligible at >= 24C (dry and rainy); T-Shirt stays year-round.
-        for ((tempC, rainy) in listOf(18.0 to false, 23.0 to false, 20.0 to true, 23.0 to true)) {
+        for ([tempC, rainy] in listOf(18.0 to false, 23.0 to false, 20.0 to true, 23.0 to true)) {
             val samples = emptySamplesAt(tempC, rainy)
             assertFalse("Shorts" in samples, "Unexpected Shorts at $tempC C rainy=$rainy")
             assertTrue("T-Shirt" in samples, "Expected T-Shirt base layer at $tempC C rainy=$rainy")

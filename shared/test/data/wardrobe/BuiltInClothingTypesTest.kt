@@ -75,7 +75,7 @@ class BuiltInClothingTypesTest {
                 "HEADWEAR" to CoverageZone.HEAD,
                 "ACCESSORIES" to CoverageZone.ACCESSORIES,
             )
-        for ((name, zone) in expected) {
+        for ([name, zone] in expected) {
             assertEquals(zone, BuiltInClothingTypes.supertypes.single { it.name == name }.groupZone)
         }
     }
