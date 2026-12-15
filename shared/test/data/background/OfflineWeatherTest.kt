@@ -62,6 +62,21 @@ class OfflineWeatherTest {
         }
 
     @Test
+    fun `cached weather for the current location stays labelled as the current location when offline`() =
+        runTest {
+            val cache = FakeWeatherCache(cachedAt(hoursAgo = 1, selection = null))
+            val controller = controller(cache, selection = null) { Result.failure(IllegalStateException("Offline")) }
+
+            backgroundScope.launch { controller.run() }
+            runCurrent()
+
+            val state = controller.weather.value
+            assertTrue(state.stale)
+            assertEquals(amsterdam, state.place)
+            assertTrue(state.isCurrentLocation)
+        }
+
+    @Test
     fun `cached weather shows while the fresh load runs then is replaced`() =
         runTest {
             val gate = CompletableDeferred<Unit>()

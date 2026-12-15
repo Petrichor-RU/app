@@ -99,6 +99,7 @@ fun WeatherScreen(
         Spacer(Modifier.height(16.dp))
         LocationHeader(
             locationName = weatherState.place?.name ?: "Finding your location...",
+            isCurrentLocation = weatherState.isCurrentLocation,
             pickerOpen = pickerOpen,
             onTogglePicker = {
                 if (pickerOpen) closePicker() else pickerOpen = true

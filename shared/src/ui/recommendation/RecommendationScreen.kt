@@ -89,6 +89,7 @@ internal fun RecommendationScreen(
         uiState =
             RecommendationUiState(
                 locationName = weatherState.place?.name ?: "Finding your location...",
+                isCurrentLocation = weatherState.isCurrentLocation,
                 weather = weather,
                 today = current.today,
                 candidates = current.candidates,
@@ -201,7 +202,11 @@ internal fun RecommendationContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LocationNote(locationName = uiState.locationName, dayWeather = dayWeather)
+                LocationNote(
+                    locationName = uiState.locationName,
+                    dayWeather = dayWeather,
+                    isCurrentLocation = uiState.isCurrentLocation,
+                )
                 Spacer(Modifier.height(16.dp))
                 CandidatePager(
                     candidates = uiState.candidates.toImmutableList(),
