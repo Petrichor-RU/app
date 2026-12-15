@@ -1,0 +1,68 @@
+name: Deploy wasm web app to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+      # Test deploy: verify this workflow on the ticket branch before it
+      # only runs on main. Remove this entry once the deploy is verified.
+      - PET-68-GitHub-pages
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Queue deployments instead of cancelling them: a cancelled Pages deploy can
+# leave the site half-updated.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # AppConfig.kt is git-ignored so the API key is never committed.
+      # Generate it from the template and inject the OPENWEATHER_API_KEY
+      # repository secret (Settings -> Secrets and variables -> Actions).
+      - name: Generate AppConfig.kt from the OpenWeather secret
+        env:
+          OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+        run: |
+          cp shared/src/AppConfig.kt.template shared/src/AppConfig.kt
+          sed -i "s|const val OPENWEATHER_API_KEY = \"\"|const val OPENWEATHER_API_KEY = \"${OPENWEATHER_API_KEY}\"|" shared/src/AppConfig.kt
+
+      - name: Build the wasm web app (release)
+        run: ./kotlin build -m webApp -p wasmJs -v release
+
+      - name: Configure GitHub Pages to deploy from Actions
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+          build_type: workflow
+
+      - name: Upload the static site as a Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # Release distribution written by the Kotlin toolchain. index.html
+          # references its assets with relative URLs, so a project Pages
+          # subpath (/<repo>/) works without rewriting anything.
+          # Note: GitHub Pages cannot send the COOP/COEP headers that the
+          # SQLite OPFS worker needs for cross-origin isolation; see README.
+          path: build/tasks/_webApp_buildWasmJsAppWasmJsRelease
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
