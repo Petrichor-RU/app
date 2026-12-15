@@ -16,12 +16,15 @@ import androidx.compose.ui.unit.dp
 import nl.petrichor.app.data.guide.AdviceKind
 
 /**
- * The "General" section of the location guide: advice that holds for all four seasons, on a
- * neutral card (the same translucent surface base as the forecast cards, no seasonal tint).
+ * The "General" section of the location guide: with a bundled hand-written guide its manually
+ * chosen advice and note, otherwise the [nl.petrichor.app.data.guide.GuideEngine] advice that
+ * holds for all four seasons. Neutral card (the same translucent surface base as the forecast
+ * cards, no seasonal tint). Only rendered when the section has something to show.
  */
 @Composable
 internal fun GuideGeneralCard(
     advice: List<AdviceKind>,
+    note: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -36,6 +39,10 @@ internal fun GuideGeneralCard(
             )
             Spacer(Modifier.height(10.dp))
             advice.forEach { kind -> AdviceRow(kind) }
+            if (!note.isNullOrBlank()) {
+                Spacer(Modifier.height(if (advice.isEmpty()) 0.dp else 6.dp))
+                GuideNoteRow(note)
+            }
         }
     }
 }

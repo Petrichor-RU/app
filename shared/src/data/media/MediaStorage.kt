@@ -57,6 +57,20 @@ internal expect suspend fun deleteStoredImage(path: String)
 
 internal expect fun imageUriForLoading(path: String): String
 
-internal expect fun loadImagePainter(path: String): Painter?
+/**
+ * Whether [loadImagePainter] honours its `maxDimension`. False where the platform always decodes
+ * at full size, so the shared loader keeps one cache entry per photo instead of one per size.
+ */
+internal expect val decodesAtRequestedSize: Boolean
+
+/**
+ * Decodes the stored photo at [path] (as kept in the database), upright and scaled down so its
+ * longest side is at most [maxDimension] pixels. Blocking: call it off the UI thread, normally
+ * through `rememberStoredImagePainter`, which also caches the result. Null when unreadable.
+ */
+internal expect fun loadImagePainter(
+    path: String,
+    maxDimension: Int,
+): Painter?
 
 internal expect suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter?

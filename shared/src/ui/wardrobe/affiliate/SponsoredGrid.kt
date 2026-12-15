@@ -5,7 +5,6 @@ package nl.petrichor.app.ui.wardrobe.affiliate
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.MAX_AFFILIATE_ITEMS
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
 import kotlin.random.Random
 
 /** One cell of the wardrobe grid: either the user's own item or a sponsored card. */
@@ -19,8 +18,9 @@ sealed interface WardrobeGridEntry {
     ) : WardrobeGridEntry
 }
 
-/** Sponsored-card count rule: `(wardrobe count) / 4`, clamped to [MIN_SPONSORED]..[MAX_SPONSORED].
- * See also: MAX_AFFILIATE_ITEMS in AffiliateFeed.kt
+/** Sponsored-card count rule: `(wardrobe count) / 4`, clamped to [MIN_SPONSORED]..[MAX_SPONSORED],
+ * never more than [MAX_AFFILIATE_ITEMS] (the feed shows at most that many). See also:
+ * MAX_AFFILIATE_ITEMS in AffiliateFeed.kt
  * */
 private const val MIN_SPONSORED = 1
 private const val MAX_SPONSORED = 5
@@ -59,10 +59,10 @@ fun mergeSponsoredIntoGrid(
 
 /**
  * Applies the wardrobe type filter to sponsored cards: with no filter everything passes;
- * otherwise the card's mapped type name must equal the selected type's name, exactly like the
- * user's own items are matched by type id.
+ * otherwise the card's mapped type row must have the selected id, exactly like the user's own
+ * items are matched by typeId.
  */
 internal fun filterSponsoredByType(
     items: List<AffiliateItem>,
-    selectedType: ClothingType?,
-): List<AffiliateItem> = if (selectedType == null) items else items.filter { it.typeName == selectedType.name }
+    selectedTypeId: Long?,
+): List<AffiliateItem> = if (selectedTypeId == null) items else items.filter { it.type.id == selectedTypeId }

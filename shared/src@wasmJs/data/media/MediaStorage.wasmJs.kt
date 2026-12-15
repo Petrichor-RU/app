@@ -56,12 +56,17 @@ internal actual suspend fun deleteStoredImage(path: String) = Unit
 
 internal actual fun imageUriForLoading(path: String): String = path
 
-internal actual fun loadImagePainter(path: String): Painter? =
+internal actual val decodesAtRequestedSize: Boolean = true
+
+internal actual fun loadImagePainter(
+    path: String,
+    maxDimension: Int,
+): Painter? =
     runCatching {
         val encoded = path.substringAfter(";base64,", missingDelimiterValue = "")
         if (encoded.isEmpty()) return@runCatching null
         // Stored data URLs are already normalized (upright, no EXIF) at save time.
-        decodeImagePainter(Base64.decode(encoded))
+        decodeImagePainter(Base64.decode(encoded), maxDimension)
     }.getOrNull()
 
 internal actual suspend fun loadPickedPhotoPainter(photo: PhotoResult): Painter? {

@@ -12,9 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -26,9 +25,6 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class)
 class PiecePickerOverlayTest {
-    private val teeType = ClothingType(id = 10, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    private val jeansType = ClothingType(id = 12, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
-
     private fun piece(
         id: Long,
         name: String,
@@ -53,7 +49,11 @@ class PiecePickerOverlayTest {
                 MaterialTheme {
                     PiecePickerOverlay(
                         pieces = listOf(piece(1, "White tee", 10), piece(2, "Blue jeans", 12)),
-                        clothingTypes = listOf(teeType, jeansType),
+                        clothingTypes =
+                            listOf(
+                                TestClothingTypes.entry("T-Shirts").copy(id = 10L),
+                                TestClothingTypes.entry("Jeans").copy(id = 12L),
+                            ),
                         selectedPieceIds = selectedPieceIds,
                         onToggle = onToggle,
                         onDone = onDone,

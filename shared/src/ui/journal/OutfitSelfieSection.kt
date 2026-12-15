@@ -22,9 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.platform.isCameraAvailable
+import nl.petrichor.app.ui.ImageSize
+import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
 @Composable
 internal fun SelfieSection(
@@ -81,7 +83,7 @@ internal fun SelfiePreviewBox(
             }
 
             !currentPhotoPath.isNullOrEmpty() -> {
-                val painter = loadImagePainter(currentPhotoPath)
+                val painter = rememberStoredImagePainter(currentPhotoPath, ImageSize.FULL)
                 if (painter != null) {
                     Image(
                         painter = painter,
@@ -114,7 +116,7 @@ internal fun PickerStatusText(result: ImagePickerResult?) {
     when (result) {
         is ImagePickerResult.Error -> {
             Text(
-                text = "Could not select image: ${result.exception.message ?: "Unknown error"}",
+                text = failureMessage("use that photo", result.exception),
                 color = MaterialTheme.colorScheme.error,
             )
         }

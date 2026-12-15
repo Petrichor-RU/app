@@ -15,22 +15,23 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.recommendation.OutfitCandidate
-import nl.petrichor.app.data.recommendation.RecommendationSource
+import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class RecommendationContentTest {
     private val today = LocalDate(2026, 6, 10)
-    private val teeType = ClothingType(id = 10, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    private val jeansType = ClothingType(id = 12, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
-    private val capType = ClothingType(id = 14, name = "Caps", supertype = ClothingSupertype.HEADWEAR)
-    private val sneakerType = ClothingType(id = 15, name = "Sneakers", supertype = ClothingSupertype.FOOTWEAR)
-    private val types = listOf(teeType, jeansType, capType, sneakerType)
+    private val typeById =
+        mapOf(
+            10L to TestClothingTypes.entry("T-Shirts").copy(id = 10L),
+            12L to TestClothingTypes.entry("Jeans").copy(id = 12L),
+            14L to TestClothingTypes.entry("Caps").copy(id = 14L),
+            15L to TestClothingTypes.entry("Sneakers").copy(id = 15L),
+        )
 
     private fun piece(
         id: Long,
@@ -62,10 +63,9 @@ class RecommendationContentTest {
                             ),
                         selfiePath = null,
                         generalSuggestion = null,
-                        source = RecommendationSource.HEURISTIC,
                     ),
-                    OutfitCandidate(null, listOf(piece(3, "Other tee", 10)), null, null, RecommendationSource.HEURISTIC),
-                    OutfitCandidate(null, emptyList(), null, "T-shirt or shirt", RecommendationSource.FALLBACK),
+                    OutfitCandidate(null, listOf(piece(3, "Other tee", 10)), null, null),
+                    OutfitCandidate(null, emptyList(), null, "T-shirt or shirt"),
                 )
             setContent {
                 MaterialSymbolsRenderingScope {
@@ -77,9 +77,10 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -100,9 +101,10 @@ class RecommendationContentTest {
     @Test
     fun `fallback suggestion text is shown for a suggestion-only candidate`() =
         runDesktopComposeUiTest(width = 800, height = 600) {
+            val suggestion = RecommendationEngine.bandSuggestion(10.0, isRainy = false)
             val candidates =
                 listOf(
-                    OutfitCandidate(null, emptyList(), null, "Sweater and long pants", RecommendationSource.FALLBACK),
+                    OutfitCandidate(null, emptyList(), null, suggestion),
                 )
             setContent {
                 MaterialSymbolsRenderingScope {
@@ -114,9 +116,10 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -124,7 +127,45 @@ class RecommendationContentTest {
             }
             waitForIdle()
 
-            onNodeWithText("Sweater and long pants").assertIsDisplayed()
+            onNodeWithText(suggestion).assertIsDisplayed()
+        }
+
+    @Test
+    fun `partial-wardrobe candidate displays both rainy suggestion and available piece card`() =
+        runDesktopComposeUiTest(width = 360, height = 640) {
+            val rainySuggestion = RecommendationEngine.bandSuggestion(4.0, isRainy = true)
+            val candidates =
+                listOf(
+                    OutfitCandidate(
+                        loggedEntry = null,
+                        pieces = listOf(piece(1, "Raincoat", 10)),
+                        selfiePath = null,
+                        generalSuggestion = rainySuggestion,
+                    ),
+                )
+            setContent {
+                MaterialSymbolsRenderingScope {
+                    MaterialTheme {
+                        RecommendationContent(
+                            uiState =
+                                RecommendationUiState(
+                                    locationName = "Amsterdam",
+                                    weather = null,
+                                    today = today,
+                                    candidates = candidates,
+                                    typeById = typeById,
+                                    laundryVersion = 0,
+                                ),
+                            onDateSelected = {},
+                            onMarkPieceLaundry = { _, _ -> },
+                        )
+                    }
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText(rainySuggestion).assertIsDisplayed()
+            onNodeWithText("Raincoat").assertIsDisplayed()
         }
 
     @Test
@@ -138,7 +179,6 @@ class RecommendationContentTest {
                         listOf(piece(1, "Tee", 10), piece(2, "Jeans", 12), piece(5, "Cap", 14), piece(6, "Sneakers", 15)),
                         null,
                         null,
-                        RecommendationSource.HEURISTIC,
                     ),
                 )
             setContent {
@@ -151,9 +191,10 @@ class RecommendationContentTest {
                                     weather = null,
                                     today = today,
                                     candidates = candidates,
-                                    clothingTypes = types,
+                                    typeById = typeById,
                                     laundryVersion = 0,
                                 ),
+                            onDateSelected = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }

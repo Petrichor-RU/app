@@ -8,8 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -25,8 +24,8 @@ class WardrobeFilterBarTest {
                         WardrobeFilterBar(
                             clothingTypes =
                                 listOf(
-                                    ClothingType(id = 1L, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY),
-                                    ClothingType(id = 2L, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY),
+                                    TestClothingTypes.entry("T-Shirts"),
+                                    TestClothingTypes.entry("Jeans"),
                                 ),
                             onTypeSelected = {},
                         )
@@ -43,15 +42,15 @@ class WardrobeFilterBarTest {
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun `selecting all types reports a null type id`() =
+    fun `selecting all types reports null`() =
         runDesktopComposeUiTest {
-            var selectedTypeId: Long? = 42L
+            var selectedType: Long? = TestClothingTypes.entry("Jackets").id
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
                         WardrobeFilterBar(
                             clothingTypes = emptyList(),
-                            onTypeSelected = { selectedTypeId = it },
+                            onTypeSelected = { selectedType = it },
                         )
                     }
                 }
@@ -60,23 +59,23 @@ class WardrobeFilterBarTest {
             onNodeWithContentDescription("Filter").performClick()
             onNodeWithText("All Types").performClick()
 
-            assertNull(selectedTypeId)
+            assertNull(selectedType)
         }
 
     @Test
     @OptIn(ExperimentalTestApi::class)
-    fun `selecting a clothing type reports its id`() =
+    fun `selecting a clothing type reports its row id`() =
         runDesktopComposeUiTest {
-            var selectedTypeId: Long? = null
+            var selectedType: Long? = null
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
                         WardrobeFilterBar(
                             clothingTypes =
                                 listOf(
-                                    ClothingType(id = 7L, name = "Jackets", supertype = ClothingSupertype.UPPER_BODY),
+                                    TestClothingTypes.entry("Jackets"),
                                 ),
-                            onTypeSelected = { selectedTypeId = it },
+                            onTypeSelected = { selectedType = it },
                         )
                     }
                 }
@@ -85,6 +84,6 @@ class WardrobeFilterBarTest {
             onNodeWithContentDescription("Filter").performClick()
             onNodeWithText("Jackets").performClick()
 
-            assertEquals(7L, selectedTypeId)
+            assertEquals(TestClothingTypes.entry("Jackets").id, selectedType)
         }
 }

@@ -1,13 +1,15 @@
 package nl.petrichor.app.data.location
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.WeatherFailure
+import nl.petrichor.app.data.weather.WeatherLoadException
+import nl.petrichor.app.data.weather.getOpenWeather
+import nl.petrichor.app.data.weather.parseOpenWeather
 import nl.petrichor.app.data.weather.weatherHttpClient
 
 @Serializable
@@ -27,17 +29,32 @@ class LocationSearchRepository(
 ) {
     suspend fun search(query: String): Result<List<LocationResult>> =
         runCatching {
-            require(apiKey.isNotBlank()) {
-                "Add your OpenWeather API key to AppConfig.OPENWEATHER_API_KEY (see README)."
-            }
-            val response =
-                client.get("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/direct") {
+            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
+            // Offline, bad key, rate limit and malformed replies get the same readable reasons as the weather.
+            val body =
+                client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/direct") {
                     parameter("q", query)
                     parameter("limit", 5)
                     parameter("appid", apiKey)
                 }
-            val body = response.bodyAsText()
-            parseGeoResults(body)
+            parseOpenWeather { parseGeoResults(body) }
+        }
+
+    /**
+     * Reverse-geocodes [coordinates] to the nearest named place, or null when OpenWeather knows
+     * none. Used to name the user's device location (see [currentPlace]) and to resolve its country.
+     */
+    suspend fun reverseGeocode(coordinates: Coordinates): Result<LocationResult?> =
+        runCatching {
+            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
+            val body =
+                client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/reverse") {
+                    parameter("lat", coordinates.latitude)
+                    parameter("lon", coordinates.longitude)
+                    parameter("limit", 1)
+                    parameter("appid", apiKey)
+                }
+            parseOpenWeather { parseGeoResults(body).firstOrNull() }
         }
 
     /**
@@ -45,22 +62,11 @@ class LocationSearchRepository(
      * country of the user's real device location and of legacy saved locations that predate
      * [nl.petrichor.app.data.weather.Place.countryCode]; failures return null and callers fall back (see data/affiliate).
      */
-    suspend fun countryCodeFor(coordinates: Coordinates): Result<String?> =
-        runCatching {
-            require(apiKey.isNotBlank()) {
-                "Add your OpenWeather API key to AppConfig.OPENWEATHER_API_KEY (see README)."
-            }
-            val response =
-                client.get("${AppConfig.OPENWEATHER_API_BASE}/geo/1.0/reverse") {
-                    parameter("lat", coordinates.latitude)
-                    parameter("lon", coordinates.longitude)
-                    parameter("limit", 1)
-                    parameter("appid", apiKey)
-                }
-            val body = response.bodyAsText()
-            parseReverseCountryCode(body)
-        }
+    suspend fun countryCodeFor(coordinates: Coordinates): Result<String?> = reverseGeocode(coordinates).map { it?.countryCode }
 }
+
+/** One shared repository for app-wide reverse-geocoding lookups, so each lookup does not spin up a new HTTP client. */
+internal val sharedLocationSearchRepository: LocationSearchRepository by lazy { LocationSearchRepository() }
 
 /**
  * Parses a geocoding response into location results, keeping only the first result per coordinate key so that
@@ -77,11 +83,3 @@ internal fun parseGeoResults(body: String): List<LocationResult> =
                 countryCode = dto.country?.uppercase(),
             )
         }.distinctBy { it.key }
-
-/** Extracts the alpha-2 country code from a reverse-geocoding response; null when empty/unknown. */
-internal fun parseReverseCountryCode(body: String): String? =
-    json
-        .decodeFromString<List<GeoDto>>(body)
-        .firstOrNull()
-        ?.country
-        ?.uppercase()

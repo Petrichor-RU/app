@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.affiliate
 
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -20,10 +21,10 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = tagged,
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
-                typeText = "Cotton T-Shirt",
+                type = TestClothingTypes.type("T-Shirts"),
             )
         assertEquals(tagged, item?.url)
         assertEquals(tagged, item?.id)
@@ -36,10 +37,10 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = baseUrl,
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
-                typeText = "Cotton T-Shirt",
+                type = TestClothingTypes.type("T-Shirts"),
             )
         assertEquals(baseUrl, item?.url)
         assertEquals(baseUrl, item?.id)
@@ -52,43 +53,58 @@ class AffiliateAdapterTest {
                 store = AffiliateStore.FLIPKART,
                 name = "Hoodie",
                 url = "http://www.flipkart.com/p/itm1",
-                imageUrl = null,
+                image = null,
                 price = null,
                 description = null,
-                typeText = "Cotton T-Shirt",
+                type = TestClothingTypes.type("T-Shirts"),
             )
         assertNull(item)
     }
 
     @Test
-    fun `buildAffiliateItem carries a bundled base64 image through`() {
+    fun `buildAffiliateItem carries a bundled image through`() {
         val item =
             buildAffiliateItem(
                 store = AffiliateStore.HM,
                 name = "H&M Jeans",
                 url = baseUrl,
-                imageUrl = null,
-                imageBase64 = "aGVsbG8=",
+                image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
                 price = null,
                 description = null,
-                typeText = "Jeans",
+                type = TestClothingTypes.type("Jeans"),
             )
-        assertEquals("aGVsbG8=", item?.imageBase64)
+        assertEquals(AffiliateImage.Bundled(BundledProductImage.HM_JEANS), item?.image)
         assertEquals(baseUrl, item?.url)
     }
 
     @Test
-    fun `buildAffiliateItem drops unmappable types`() {
+    fun `buildAffiliateItem drops a non-https remote image`() {
         val item =
             buildAffiliateItem(
                 store = AffiliateStore.FLIPKART,
-                name = "Mystery",
+                name = "Hoodie",
                 url = baseUrl,
-                imageUrl = null,
+                image = AffiliateImage.Remote("http://rukmini1.flixcart.com/image/400/400/hoodie.jpeg"),
                 price = null,
                 description = null,
-                typeText = "kitchen sink",
+                type = TestClothingTypes.type("T-Shirts"),
             )
-        assertNull(item)
+        assertEquals(baseUrl, item?.url)
+        assertNull(item?.image)
+    }
+
+    @Test
+    fun `buildAffiliateItem tags the item with the type the adapter searched for`() {
+        val item =
+            buildAffiliateItem(
+                store = AffiliateStore.FLIPKART,
+                name = "Hoodie",
+                url = baseUrl,
+                image = null,
+                price = null,
+                description = null,
+                type = TestClothingTypes.type("Hoodies"),
+            )
+        assertEquals(TestClothingTypes.type("Hoodies"), item?.type)
     }
 }

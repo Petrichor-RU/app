@@ -15,17 +15,22 @@ import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class AddOutfitDialogTest {
     private val today = LocalDate(2026, 6, 10)
-    private val teeType = ClothingType(id = 10, name = "T-Shirts", supertype = ClothingSupertype.UPPER_BODY)
-    private val jeansType = ClothingType(id = 12, name = "Jeans", supertype = ClothingSupertype.LOWER_BODY)
+    private val tee = TestClothingTypes.entry("T-Shirts").copy(id = 10L)
+    private val jeans = TestClothingTypes.entry("Jeans").copy(id = 12L)
+    private val typeCatalog =
+        ClothingTypeCatalog(
+            types = listOf(tee, jeans),
+            byId = mapOf(10L to tee, 12L to jeans),
+        )
 
     private fun piece(
         id: Long,
@@ -74,7 +79,7 @@ class AddOutfitDialogTest {
                         params =
                             AddOutfitDialogParams(
                                 outfit = outfit,
-                                clothingTypes = listOf(teeType, jeansType),
+                                typeCatalog = typeCatalog,
                                 wardrobePieces = wardrobePieces,
                                 today = today,
                                 onDismiss = {},

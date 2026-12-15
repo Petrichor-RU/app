@@ -70,11 +70,3 @@ val parkDarkScheme =
         surfaceVariant = Color(0xFF3F4A42),
         onSurfaceVariant = Color(0xFFC0CCC1),
     )
-
-/**
- * Per-tab scrim alpha applied in App.kt between the park scene and the tab content, indexed by
- * tab order (Wardrobe, Journal, Suggestions, Weather): the scene stays most visible on the
- * Weather tab and is dimmed most on Wardrobe so grid text stays readable. Tunable constants;
- * asserted against the product decisions in BackgroundConditionTest.
- */
-val tabScrimAlphas = listOf(0.60f, 0.50f, 0.35f, 0.10f)

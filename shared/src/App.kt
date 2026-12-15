@@ -10,10 +10,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,21 +26,25 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.background.BackgroundConditionResolver
 import nl.petrichor.app.data.outfit.OutfitLogRepository
+import nl.petrichor.app.data.outfit.buildEntryWeatherSnapshot
+import nl.petrichor.app.data.wardrobe.WardrobeRepository
+import nl.petrichor.app.ui.AppNavigationBar
+import nl.petrichor.app.ui.AppTab
 import nl.petrichor.app.ui.background.AppBackgroundController
 import nl.petrichor.app.ui.background.AppWeatherState
 import nl.petrichor.app.ui.background.ParkBackground
 import nl.petrichor.app.ui.background.SCENE_FADE_MILLIS
 import nl.petrichor.app.ui.background.animatedParkColorScheme
 import nl.petrichor.app.ui.background.isDark
-import nl.petrichor.app.ui.background.tabScrimAlphas
 import nl.petrichor.app.ui.journal.JournalActionBus
 import nl.petrichor.app.ui.journal.JournalPendingAction
 import nl.petrichor.app.ui.journal.JournalScreen
@@ -54,27 +55,12 @@ import nl.petrichor.app.ui.weather.WeatherScreen
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
-private const val TAB_COUNT = 4
-private const val JOURNAL_TAB = 1
-private const val SUGGESTIONS_TAB = 2
-
-private data class TabSpec(
-    val label: String,
-    val icon: String,
-)
-
-private val tabs =
-    listOf(
-        TabSpec(label = "Wardrobe", icon = MaterialSymbols.CHECKROOM),
-        TabSpec(label = "Journal", icon = MaterialSymbols.BOOK),
-        TabSpec(label = "Suggestions", icon = MaterialSymbols.FOR_YOU),
-        TabSpec(label = "Weather", icon = MaterialSymbols.CLOUD),
-    )
-
 /**
  * App shell: owns the park background and everything shared across tabs. Layers, back to front:
- * the [ParkBackground] scene, a per-tab scrim ([tabScrimAlphas]) that follows the active scheme,
- * then a transparent [Scaffold] with the tab pager. Also owns the single weather load
+ * the [ParkBackground] scene, a per-tab scrim ([AppTab.scrimAlpha]) that follows the active
+ * scheme, then a transparent [Scaffold] with the tabs. Tabs switch only from the bottom bar
+ * ([AppNavigationBar]); swiping never changes tab, so swipeable content inside a tab (outfit
+ * cards, the calendar) cannot flip it by accident. Also owns the single weather load
  * ([AppBackgroundController]) shared with the Weather and Suggestions tabs, the sky-following
  * animated [MaterialTheme], and notification deep links into the Journal tab.
  *
@@ -84,10 +70,10 @@ private val tabs =
 @Composable
 @Suppress("LongMethod") // App shell composes navigation and its shared scene/theme state.
 fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
-    // The app opens on the Suggestions tab.
-    val pagerState = rememberPagerState(initialPage = SUGGESTIONS_TAB, pageCount = { TAB_COUNT })
+    // The app opens on the first tab (Suggestions).
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { AppTab.entries.size })
     val coroutineScope = rememberCoroutineScope()
-    val selectedTab = pagerState.currentPage
+    val selectedTab = AppTab.entries[pagerState.currentPage]
     val pendingJournalAction by JournalActionBus.action.collectAsStateWithLifecycle()
 
     val inspection = LocalInspectionMode.current
@@ -109,29 +95,46 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
     LaunchedEffect(controller, lifecycle) {
         if (controller != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { controller.run() }
     }
-    val scrimAlpha by animateFloatAsState(tabScrimAlphas[selectedTab], label = "Tab scene visibility")
+    val scrimAlpha by animateFloatAsState(selectedTab.scrimAlpha, label = "Tab scene visibility")
 
-    // Retrain the recommendation model lazily at app start when the stored model is stale.
-    LaunchedEffect(Unit) {
-        if (!inspection) OutfitLogRepository().ensureModelFresh()
+    // One shared wardrobe and outfit repository across all tabs so laundry toggles and
+    // built-in type seeding stay consistent between Suggestions, Wardrobe, and Journal.
+    val outfitLogRepository = remember(inspection) { if (inspection) null else OutfitLogRepository() }
+
+    // Outfits logged today before the weather loaded (or offline) get today's weather once it arrives.
+    // Fresh weather only: an offline cached forecast must not be stamped onto today's outfits.
+    LaunchedEffect(outfitLogRepository, weatherState.freshWeather) {
+        val weather = weatherState.freshWeather
+        if (outfitLogRepository != null && weather != null) {
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+            outfitLogRepository.backfillWeather(today, buildEntryWeatherSnapshot(weather, today, today))
+        }
     }
 
     // One shared affiliate feed, pre-warmed at app start so the sponsored items are ready by the
     // time the Wardrobe tab is opened (the pager only composes the visible tab). Only warmed once
     // the weather snapshot exists — the shopping context comes from it, and a null-weather fetch
-    // must not populate the cache. The wardrobe's own refresh then hits the cache.
-    val affiliateFeed = remember { AffiliateFeed() }
+    // must not populate the cache. The wardrobe's own refresh then hits the cache. The feed reads
+    // the clothing-type rows through the app's one wardrobe repository, so adverts always match
+    // the same database rows the rest of the app uses.
+    val wardrobeRepository = remember { WardrobeRepository() }
+    val affiliateFeed =
+        remember(wardrobeRepository) {
+            AffiliateFeed(typesProvider = { wardrobeRepository.getClothingTypes().first() })
+        }
     LaunchedEffect(affiliateFeed, weatherState.place, weatherState.weather) {
         val weather = weatherState.weather
         if (!inspection && weather != null) {
-            affiliateFeed.fetch(weatherState.place, weather)
+            // Collect the whole stream so every store finishes and the final merged adverts
+            // land in the feed cache; the wardrobe's own refresh then hits the cache.
+            affiliateFeed.fetch(weatherState.place, weather).collect { /* pre-warm only; emissions discarded */ }
         }
     }
 
-    // Notification deep links: animate to the Journal tab when an action is pending.
+    // Notification deep links: open the Journal tab when an action is pending.
     LaunchedEffect(pendingJournalAction) {
         if (pendingJournalAction != null) {
-            pagerState.animateScrollToPage(JOURNAL_TAB)
+            pagerState.scrollToPage(AppTab.JOURNAL.ordinal)
         }
     }
 
@@ -145,41 +148,33 @@ fun App(onDarkThemeChanged: (Boolean) -> Unit = {}) {
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)) {
-                            tabs.forEachIndexed { index, tab ->
-                                NavigationBarItem(
-                                    selected = selectedTab == index,
-                                    onClick = {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                                    },
-                                    icon = {
-                                        MaterialSymbol(
-                                            iconName = tab.icon,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    label = { Text(tab.label) },
-                                )
-                            }
-                        }
+                        AppNavigationBar(
+                            selected = selectedTab,
+                            // Jump straight to the tab: sliding past the others would compose them too.
+                            onSelect = { tab -> coroutineScope.launch { pagerState.scrollToPage(tab.ordinal) } },
+                        )
                     },
                 ) { padding ->
                     HorizontalPager(
                         state = pagerState,
+                        userScrollEnabled = false,
                         modifier =
                             Modifier
                                 .fillMaxSize()
                                 .padding(padding),
                     ) { page ->
                         AppTabContent(
-                            page = page,
+                            tab = AppTab.entries[page],
                             dependencies =
                                 TabDependencies(
                                     weatherState = weatherState,
                                     guideViewModel = guideViewModel,
                                     affiliateFeed = affiliateFeed,
+                                    wardrobeRepository = wardrobeRepository,
+                                    outfitLogRepository = outfitLogRepository,
                                     pendingJournalAction = pendingJournalAction,
                                     onActionConsumed = { JournalActionBus.consume() },
+                                    onRetryWeather = { controller?.retry() },
                                 ),
                         )
                     }
@@ -194,37 +189,53 @@ private data class TabDependencies(
     val weatherState: AppWeatherState,
     val guideViewModel: GuideViewModel?,
     val affiliateFeed: AffiliateFeed,
+    val wardrobeRepository: WardrobeRepository,
+    val outfitLogRepository: OutfitLogRepository?,
     val pendingJournalAction: JournalPendingAction?,
     val onActionConsumed: () -> Unit,
+    val onRetryWeather: () -> Unit,
 )
 
-/** Hosts the tab for [page], forwarding the shell-shared [TabDependencies] to the tabs that consume them. */
+/** Hosts the screen for [tab], forwarding the shell-shared [TabDependencies] to the tabs that consume them. */
 @Composable
 private fun AppTabContent(
-    page: Int,
+    tab: AppTab,
     dependencies: TabDependencies,
 ) {
-    when (page) {
-        0 -> {
-            WardrobeScreen(weatherState = dependencies.weatherState, affiliateFeed = dependencies.affiliateFeed)
+    when (tab) {
+        AppTab.SUGGESTIONS -> {
+            RecommendationScreen(
+                weatherState = dependencies.weatherState,
+                wardrobeRepository = dependencies.wardrobeRepository,
+                outfitLogRepository = dependencies.outfitLogRepository,
+                modifier = Modifier.statusBarsPadding(),
+            )
         }
 
-        1 -> {
+        AppTab.WARDROBE -> {
+            WardrobeScreen(
+                weatherState = dependencies.weatherState,
+                affiliateFeed = dependencies.affiliateFeed,
+                wardrobeRepository = dependencies.wardrobeRepository,
+            )
+        }
+
+        AppTab.JOURNAL -> {
             JournalScreen(
+                weather = dependencies.weatherState.freshWeather,
+                wardrobeRepository = dependencies.wardrobeRepository,
+                outfitLogRepository = dependencies.outfitLogRepository,
                 pendingAction = dependencies.pendingJournalAction,
                 onActionConsumed = dependencies.onActionConsumed,
             )
         }
 
-        2 -> {
-            RecommendationScreen(weatherState = dependencies.weatherState, modifier = Modifier.statusBarsPadding())
-        }
-
-        3 -> {
+        AppTab.WEATHER -> {
             WeatherScreen(
                 weatherState = dependencies.weatherState,
                 guideViewModel = dependencies.guideViewModel,
                 modifier = Modifier.statusBarsPadding(),
+                onRetry = dependencies.onRetryWeather,
             )
         }
     }

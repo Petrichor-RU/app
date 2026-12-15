@@ -10,7 +10,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.ui.wardrobe.affiliate.SponsoredClothingCard
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,11 +23,10 @@ class SponsoredClothingCardTest {
             name = name,
             store = AffiliateStore.FLIPKART,
             url = "https://www.flipkart.com/p/itm123",
-            imageUrl = null, // no network in tests: the placeholder icon path
+            image = null, // no network in tests: the placeholder icon path
             price = "€ 12.00",
             description = null,
-            typeName = "Hoodies",
-            supertype = ClothingSupertype.UPPER_BODY,
+            type = TestClothingTypes.type("Hoodies"),
         )
 
     @Test

@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.await
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 import kotlin.io.encoding.Base64
 import kotlin.js.JsAny
 import kotlin.js.Promise
@@ -64,8 +66,23 @@ internal suspend fun decodeExifOrientedImagePainter(bytes: ByteArray): Painter? 
     return decodeImagePainter(Base64.decode(dataUrl.substringAfter(";base64,", missingDelimiterValue = "")))
 }
 
-/** Plain decode for already-normalized images (e.g. stored data URLs). */
-internal fun decodeImagePainter(bytes: ByteArray): Painter = BitmapPainter(Image.makeFromEncoded(bytes).toComposeImageBitmap())
+/**
+ * Plain decode for already-normalized images (e.g. stored data URLs), scaled down so its longest
+ * side is at most [maxDimension]; full size by default.
+ */
+internal fun decodeImagePainter(
+    bytes: ByteArray,
+    maxDimension: Int = Int.MAX_VALUE,
+): Painter {
+    val image = Image.makeFromEncoded(bytes)
+    val scale = minOf(1f, maxDimension.toFloat() / maxOf(image.width, image.height))
+    if (scale >= 1f) return BitmapPainter(image.toComposeImageBitmap())
+    val width = maxOf(1, (image.width * scale).toInt())
+    val height = maxOf(1, (image.height * scale).toInt())
+    val surface = Surface.makeRasterN32Premul(width, height)
+    surface.canvas.drawImageRect(image, Rect.makeWH(width.toFloat(), height.toFloat()))
+    return BitmapPainter(surface.makeImageSnapshot().toComposeImageBitmap())
+}
 
 @OptIn(ExperimentalWasmJsInterop::class)
 private suspend fun decodeUprightToDataUrl(

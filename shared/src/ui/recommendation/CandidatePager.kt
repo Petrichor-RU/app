@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -29,13 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.longLabel
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
  * Horizontal pager over the top-3 outfit candidates. Each page shows the
@@ -45,7 +47,7 @@ import nl.petrichor.app.ui.longLabel
 @Composable
 internal fun CandidatePager(
     candidates: List<OutfitCandidate>,
-    clothingTypes: List<ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     if (candidates.isEmpty()) {
@@ -63,7 +65,7 @@ internal fun CandidatePager(
         ) { page ->
             CandidatePage(
                 candidate = candidates[page],
-                typeById = clothingTypes.associateBy { it.id },
+                typeById = typeById,
                 onMarkPieceLaundry = onMarkPieceLaundry,
             )
         }
@@ -97,7 +99,7 @@ internal fun CandidatePager(
 @Composable
 private fun CandidatePage(
     candidate: OutfitCandidate,
-    typeById: Map<Long, ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     var laundryTarget by remember { mutableStateOf<ClothingPiece?>(null) }
@@ -119,7 +121,7 @@ private fun CandidatePage(
         candidate.generalSuggestion?.let { suggestion ->
             RecommendationSlotCard(
                 suggestion = suggestion,
-                modifier = Modifier.fillMaxWidth().height(72.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
             )
         }
         val groups = RecommendationEngine.groupsFor(candidate.pieces, typeById)
@@ -154,7 +156,7 @@ private fun SelfieCard(photoPath: String) {
         modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f),
         shape = MaterialTheme.shapes.medium,
     ) {
-        val painter = loadImagePainter(photoPath)
+        val painter = rememberStoredImagePainter(photoPath, ImageSize.FULL)
         if (painter != null) {
             Image(
                 painter = painter,

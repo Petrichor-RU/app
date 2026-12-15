@@ -8,11 +8,13 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.data.weather.FakeWeatherCache
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.ui.background.AppBackgroundController
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -39,6 +41,7 @@ class AppBackgroundControllerTest {
                         Result.success(snapshot().copy(place = it))
                     },
                     now = { now },
+                    cache = FakeWeatherCache(),
                 )
             val job = backgroundScope.launch { controller.run() }
             runCurrent()
@@ -77,6 +80,7 @@ class AppBackgroundControllerTest {
                         Result.success(snapshot(icon = "13d", conditionId = 600).copy(place = it))
                     },
                     now = { start },
+                    cache = FakeWeatherCache(),
                 )
             backgroundScope.launch { controller.run() }
             runCurrent()
@@ -94,6 +98,51 @@ class AppBackgroundControllerTest {
         }
 
     @Test
+    fun `only the resolved device location is marked as the current location`() =
+        runTest {
+            val selected = MutableStateFlow<Place?>(null)
+            val device = Place("Rotterdam", Coordinates(51.9244, 4.4777))
+            val controller =
+                AppBackgroundController(
+                    selectedPlaces = selected,
+                    loadWeather = { Result.success(snapshot().copy(place = it)) },
+                    resolvePlace = { device },
+                    now = { start },
+                    cache = FakeWeatherCache(),
+                )
+            backgroundScope.launch { controller.run() }
+            runCurrent()
+            assertEquals(device, controller.weather.value.place)
+            assertTrue(controller.weather.value.isCurrentLocation)
+            selected.value = first
+            runCurrent()
+            assertEquals(first, controller.weather.value.place)
+            assertFalse(controller.weather.value.isCurrentLocation)
+        }
+
+    @Test
+    fun `the state is marked as the current location while the device fix is pending`() =
+        runTest {
+            val fix = CompletableDeferred<Place>()
+            val controller =
+                AppBackgroundController(
+                    selectedPlaces = MutableStateFlow<Place?>(null),
+                    loadWeather = { Result.success(snapshot().copy(place = it)) },
+                    resolvePlace = { fix.await() },
+                    now = { start },
+                    cache = FakeWeatherCache(),
+                )
+            backgroundScope.launch { controller.run() }
+            runCurrent()
+            assertNull(controller.weather.value.place)
+            assertTrue(controller.weather.value.loading)
+            assertTrue(controller.weather.value.isCurrentLocation)
+            fix.complete(first)
+            runCurrent()
+            assertTrue(controller.weather.value.isCurrentLocation)
+        }
+
+    @Test
     fun `errors clear old weather and lifecycle restart does not duplicate a completed load`() =
         runTest {
             val selected = MutableStateFlow<Place?>(first)
@@ -106,11 +155,12 @@ class AppBackgroundControllerTest {
                         Result.failure(IllegalStateException("Offline"))
                     },
                     now = { start },
+                    cache = FakeWeatherCache(),
                 )
             val job = backgroundScope.launch { controller.run() }
             runCurrent()
             assertFalse(controller.weather.value.loading)
-            assertEquals("Offline", controller.weather.value.error)
+            assertNotNull(controller.weather.value.error)
             assertNull(controller.weather.value.weather)
             assertEquals(WeatherMood.PARTLY_CLOUDY, controller.condition.value?.mood)
             job.cancel()

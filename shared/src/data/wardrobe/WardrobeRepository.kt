@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
@@ -15,6 +16,21 @@ import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.outfit.OutfitDao
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import kotlin.time.Clock
+
+/**
+ * Database-first view of the clothing-type tables for the app layer: [types] in display order
+ * for dropdowns and filter bars (each joined with its supertype row), [byId] to resolve a
+ * piece's `typeId`. Because it is backed by a Room flow, a type inserted into the database
+ * re-emits and becomes available everywhere without an app change.
+ */
+data class ClothingTypeCatalog(
+    val types: List<ClothingTypeWithSupertype>,
+    val byId: Map<Long, ClothingTypeWithSupertype>,
+) {
+    companion object {
+        val EMPTY = ClothingTypeCatalog(emptyList(), emptyMap())
+    }
+}
 
 /** Outcome of [WardrobeRepository.deletePieceWithArchive]. */
 enum class PieceDeleteResult {
@@ -38,15 +54,31 @@ class WardrobeRepository(
     // Get all clothing items (archived pieces are filtered out by the dao)
     fun getAllClothing(): Flow<List<ClothingPiece>> = clothingDao.getAll()
 
-    // Built-in types are inserted on the first type-flow collection (idempotent via IGNORE).
+    // The built-in seed is inserted on the first type-flow collection (idempotent via IGNORE,
+    // supertypes first): the six supertype rows are the fixed built-in set, the type rows are
+    // the built-in types (further types may be inserted into the database later). Rows that
+    // already exist (MIGRATION_2_3 on upgraded installs, or an earlier launch of this seed) are
+    // skipped, so their ids — and the clothing rows referencing them — stay valid, while
+    // built-in types added to the seed later are inserted on existing installs too.
     private var typesSeeded = false
 
-    fun getClothingTypes(): Flow<List<ClothingType>> =
-        clothingDao.getTypes().onStart {
+    private val typeEntries: Flow<List<ClothingTypeWithSupertype>> =
+        clothingDao.getTypesWithSupertypes().onStart {
             if (!typesSeeded) {
                 typesSeeded = true
-                clothingDao.insertTypes(BuiltInClothingTypes.all)
+                clothingDao.insertSupertypes(BuiltInClothingTypes.supertypes)
+                clothingDao.insertTypes(BuiltInClothingTypes.types)
             }
+        }
+
+    fun getClothingTypes(): Flow<List<ClothingType>> = typeEntries.map { entries -> entries.map { it.toEntity() } }
+
+    fun getClothingTypeCatalog(): Flow<ClothingTypeCatalog> =
+        typeEntries.map { entries ->
+            ClothingTypeCatalog(
+                types = entries,
+                byId = entries.associateBy { it.id },
+            )
         }
 
     // Add new clothing item

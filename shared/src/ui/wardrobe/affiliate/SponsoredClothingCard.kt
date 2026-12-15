@@ -18,9 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.affiliate.AffiliateItem
+import nl.petrichor.app.ui.icons.ProductPlaceholderIcon
 
 /**
  * Grid card for a sponsored product: square product photo (remote, or a bundled base64 image
@@ -42,18 +41,20 @@ fun SponsoredClothingCard(
                 .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            val imagePainter = painter
-            if (imagePainter != null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (painter != null) {
                 Image(
-                    painter = imagePainter,
+                    painter = painter,
                     contentDescription = "Sponsored: ${item.name}",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                MaterialSymbol(
-                    iconName = MaterialSymbols.SHOPPING_BAG,
+                // No image yet (still loading) or none loadable: centred placeholder.
+                ProductPlaceholderIcon(
                     contentDescription = "Sponsored: ${item.name}",
                     modifier = Modifier.fillMaxSize(0.5f),
                 )

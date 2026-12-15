@@ -1,32 +1,9 @@
 package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
-
-enum class CoverageZone {
-    HEAD,
-    UPPER,
-    LOWER,
-    FEET,
-
-    // Display-only group zones: a full-body piece forms its own group and
-    // accessories are shown separately. Neither carries warmth on its own.
-    FULL_BODY,
-    ACCESSORIES,
-}
-
-/** Display group a piece belongs to, derived from its type's supertype. */
-fun groupZoneFor(supertype: ClothingSupertype): CoverageZone =
-    when (supertype) {
-        ClothingSupertype.HEADWEAR -> CoverageZone.HEAD
-        ClothingSupertype.UPPER_BODY -> CoverageZone.UPPER
-        ClothingSupertype.LOWER_BODY -> CoverageZone.LOWER
-        ClothingSupertype.FULL_BODY -> CoverageZone.FULL_BODY
-        ClothingSupertype.FOOTWEAR -> CoverageZone.FEET
-        ClothingSupertype.ACCESSORIES -> CoverageZone.ACCESSORIES
-    }
 
 /** Fixed display order and labels for outfit groups. */
 val groupDisplayOrder: List<CoverageZone> =
@@ -49,10 +26,35 @@ fun groupLabel(zone: CoverageZone): String =
         CoverageZone.ACCESSORIES -> "Accessories"
     }
 
+internal enum class UpperRole {
+    BASE,
+    MID,
+    OUTER,
+}
+
+private val MID_TYPE_NAMES = setOf("Sweaters", "Hoodies", "Vests", "Blazers")
+private val OUTER_TYPE_NAMES = setOf("Jackets", "Coats")
+private const val OUTER_WARMTH_THRESHOLD = 0.95
+private const val MID_WARMTH_THRESHOLD = 0.60
+
+internal fun upperRole(
+    piece: ClothingPiece,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
+): UpperRole {
+    val type = typeById[piece.typeId] ?: return UpperRole.BASE
+    val typeWarmth = WarmthEncoding.typeWarmth(type)
+    return when {
+        type.name in OUTER_TYPE_NAMES || type.suitableWhenWet || typeWarmth >= OUTER_WARMTH_THRESHOLD -> UpperRole.OUTER
+        type.name in MID_TYPE_NAMES || typeWarmth >= MID_WARMTH_THRESHOLD -> UpperRole.MID
+        else -> UpperRole.BASE
+    }
+}
+
 /**
- * Warmth encoding for pieces, zones and outfit feature vectors.
+ * Warmth encoding for pieces and coverage zones.
  *
- * All warmth weights below are tunable constants; they live in this one file on purpose.
+ * Material warmth weights (`W_M`) are tunable constants kept here, while per-type warmth weights
+ * (`W_T`) live on database `ClothingType` rows (seeded by `BuiltInClothingTypes`).
  */
 object WarmthEncoding {
     // Material warmth W_M.
@@ -68,94 +70,47 @@ object WarmthEncoding {
             Material.LINEN to 0.20,
         )
 
-    // Type warmth W_T for the built-in types, keyed by type name.
-    val typeWarmthByName: Map<String, Double> =
-        mapOf(
-            "Jackets" to 1.00,
-            "Hoodies" to 0.85,
-            "Sweaters" to 0.75,
-            "Jeans" to 0.60,
-            "Pants" to 0.55,
-            "Shirts" to 0.40,
-            "T-Shirts" to 0.30,
-            "Dresses" to 0.90,
-            "Sneakers" to 0.30,
-            "Caps" to 0.30,
-        )
+    fun typeWarmth(type: ClothingTypeWithSupertype?): Double = type?.warmth ?: 0.0
 
-    // Fallback W_T for custom types, per supertype.
-    val supertypeFallbackWarmth: Map<ClothingSupertype, Double> =
-        mapOf(
-            ClothingSupertype.UPPER_BODY to 0.50,
-            ClothingSupertype.LOWER_BODY to 0.50,
-            ClothingSupertype.FULL_BODY to 0.80,
-            ClothingSupertype.FOOTWEAR to 0.30,
-            ClothingSupertype.HEADWEAR to 0.30,
-            ClothingSupertype.ACCESSORIES to 0.0,
-        )
-
-    /** Zones a piece covers, derived from its type's supertype. A FULL_BODY piece covers UPPER and LOWER as one unit. */
-    fun zonesFor(supertype: ClothingSupertype): Set<CoverageZone> =
-        when (supertype) {
-            ClothingSupertype.HEADWEAR -> setOf(CoverageZone.HEAD)
-            ClothingSupertype.UPPER_BODY -> setOf(CoverageZone.UPPER)
-            ClothingSupertype.LOWER_BODY -> setOf(CoverageZone.LOWER)
-            ClothingSupertype.FULL_BODY -> setOf(CoverageZone.UPPER, CoverageZone.LOWER)
-            ClothingSupertype.FOOTWEAR -> setOf(CoverageZone.FEET)
-            ClothingSupertype.ACCESSORIES -> emptySet()
-        }
-
-    fun typeWarmth(type: ClothingType?): Double {
-        if (type == null) return 0.0
-        return typeWarmthByName[type.name] ?: supertypeFallbackWarmth[type.supertype] ?: 0.0
-    }
-
-    /** Per-piece warmth: W_M(material) * W_T(type name). */
+    /** Per-piece warmth: W_M(material) * W_T(type). */
     fun warmth(
         piece: ClothingPiece,
-        type: ClothingType?,
+        type: ClothingTypeWithSupertype?,
     ): Double = (materialWarmth[piece.material] ?: 0.5) * typeWarmth(type)
 
     /** Sum of warmth over the pieces covering [zone]. */
     fun zoneWarmth(
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         zone: CoverageZone,
     ): Double =
         pieces.sumOf { piece ->
             val type = typeById[piece.typeId]
-            if (type != null && zone in zonesFor(type.supertype)) warmth(piece, type) else 0.0
+            if (type != null && zone in type.supertype.coveredZones) warmth(piece, type) else 0.0
+        }
+
+    /** Sum of warmth over thermal accessories (`ACCESSORIES` pieces with positive type warmth, e.g. scarves and gloves). */
+    fun accessoryWarmth(
+        pieces: List<ClothingPiece>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
+    ): Double =
+        pieces.sumOf { piece ->
+            val type = typeById[piece.typeId]
+            if (type != null && type.supertype.groupZone == CoverageZone.ACCESSORIES && typeWarmth(type) > 0.0) {
+                warmth(piece, type)
+            } else {
+                0.0
+            }
         }
 
     /** Number of pieces covering [zone] (captures stacks like two t-shirts and a sweater). */
     fun layerCount(
         pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
+        typeById: Map<Long, ClothingTypeWithSupertype>,
         zone: CoverageZone,
     ): Int =
         pieces.count { piece ->
             val type = typeById[piece.typeId]
-            type != null && zone in zonesFor(type.supertype)
+            type != null && zone in type.supertype.coveredZones
         }
-
-    /**
-     * Outfit feature vector used for training, prediction and the heuristic:
-     * x = [1.0, tempC, warmthUpper, warmthLower, warmthHead, warmthFeet, layerCountUpper, isRainy]
-     */
-    fun featureVector(
-        tempC: Double,
-        isRainy: Boolean,
-        pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingType>,
-    ): DoubleArray =
-        doubleArrayOf(
-            1.0,
-            tempC,
-            zoneWarmth(pieces, typeById, CoverageZone.UPPER),
-            zoneWarmth(pieces, typeById, CoverageZone.LOWER),
-            zoneWarmth(pieces, typeById, CoverageZone.HEAD),
-            zoneWarmth(pieces, typeById, CoverageZone.FEET),
-            layerCount(pieces, typeById, CoverageZone.UPPER).toDouble(),
-            if (isRainy) 1.0 else 0.0,
-        )
 }

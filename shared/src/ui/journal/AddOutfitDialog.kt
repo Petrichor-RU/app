@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaScope
 import nl.petrichor.app.data.media.MediaStorage
+import nl.petrichor.app.ui.failureMessage
 
 /**
  * Dialog for logging an outfit (add) or editing a journal entry (edit, [AddOutfitDialogParams.outfit]
@@ -104,7 +105,7 @@ private fun PiecePickerDialog(
     ) {
         PiecePickerOverlay(
             pieces = params.wardrobePieces,
-            clothingTypes = params.clothingTypes,
+            clothingTypes = params.typeCatalog.types,
             selectedPieceIds = state.selectedPieceIds,
             onToggle = state::togglePiece,
             onDone = { state.showPiecePicker = false },
@@ -197,7 +198,7 @@ private suspend fun saveOutfit(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            state.saveError = "Could not save the outfit image: ${exception.message ?: "Unknown error"}"
+            state.saveError = failureMessage("save the outfit photo", exception)
             false
         }
     if (!saved && state.saveError == null) {

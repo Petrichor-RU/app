@@ -12,8 +12,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.wardrobe.affiliate.SponsoredClothingCard
 import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 
@@ -27,7 +28,7 @@ import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 @Suppress("LongParameterList") // grid inputs are passed individually; grouping them would obscure the call site
 internal fun WardrobeGrid(
     modifier: Modifier = Modifier,
-    clothingTypes: List<ClothingType>,
+    clothingTypes: List<ClothingTypeWithSupertype>,
     gridEntries: List<WardrobeGridEntry>,
     emptyMessage: String?,
     onTypeSelected: (Long?) -> Unit,
@@ -37,7 +38,7 @@ internal fun WardrobeGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(160.dp),
         modifier = modifier,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = PaddingValues(horizontal = ScreenHorizontalMargin, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

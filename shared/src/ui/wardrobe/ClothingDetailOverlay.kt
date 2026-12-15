@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 
 /**
  * Fullscreen clothing detail overlay rendered by [WardrobeScreen] on top of the grid. The
@@ -24,7 +24,7 @@ import nl.petrichor.app.data.wardrobe.ClothingType
 @Suppress("LongParameterList") // overlay inputs are passed individually; grouping them would obscure the call site
 internal fun ClothingDetailOverlay(
     clothing: ClothingPiece?,
-    clothingTypes: List<ClothingType>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
     transition: MutableTransitionState<Boolean>,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
@@ -32,7 +32,7 @@ internal fun ClothingDetailOverlay(
     onMarkLaundry: (ClothingPiece, Int) -> Unit,
     onClearLaundry: (ClothingPiece) -> Unit,
 ) {
-    val clothingType = clothing?.let { piece -> clothingTypes.firstOrNull { it.id == piece.typeId } }
+    val clothingType = clothing?.let { piece -> typeById[piece.typeId] }
     if (clothing != null && clothingType != null) {
         AnimatedVisibility(
             visibleState = transition,

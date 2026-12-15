@@ -3,7 +3,6 @@ package nl.petrichor.app.data.outfit
 import androidx.room3.Dao
 import androidx.room3.Delete
 import androidx.room3.Insert
-import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Update
@@ -39,18 +38,12 @@ interface OutfitDao {
     )
     suspend fun getEntriesForPiece(pieceId: Long): List<OutfitEntry>
 
-    @Query("SELECT COUNT(*) FROM outfit_entries WHERE surveyFeelingScore IS NOT NULL")
-    fun countSurveyed(): Flow<Int>
-
-    @Transaction
+    /** Entries of [date] saved without any weather (logged offline or before the weather loaded). */
     @Query(
-        "SELECT * FROM outfit_entries WHERE surveyFeelingScore IS NOT NULL " +
-            "AND (minTempC IS NOT NULL OR temperatureC IS NOT NULL) ORDER BY surveyedAtEpochMs ASC",
+        "SELECT * FROM outfit_entries WHERE wornOnDate = :date " +
+            "AND temperatureC IS NULL AND feelsLikeC IS NULL AND minTempC IS NULL AND maxTempC IS NULL",
     )
-    suspend fun getTrainingEntries(): List<OutfitEntryWithPieces>
-
-    @Query("SELECT MAX(surveyedAtEpochMs) FROM outfit_entries WHERE surveyedAtEpochMs IS NOT NULL")
-    suspend fun getNewestSurveyEpochMs(): Long?
+    suspend fun getWithoutWeatherForDate(date: LocalDate): List<OutfitEntry>
 
     @Insert
     suspend fun insertEntry(entry: OutfitEntry): Long
@@ -93,13 +86,4 @@ interface OutfitDao {
 
     @Query("DELETE FROM outfit_entry_pieces WHERE entryId = :entryId")
     suspend fun clearEntryPieces(entryId: Long)
-
-    @Query("SELECT * FROM model_state WHERE id = 1 LIMIT 1")
-    suspend fun getModelState(): ModelState?
-
-    @Query("SELECT * FROM model_state WHERE id = 1 LIMIT 1")
-    fun observeModelState(): Flow<ModelState?>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertModelState(state: ModelState)
 }

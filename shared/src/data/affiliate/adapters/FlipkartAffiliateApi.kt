@@ -6,8 +6,7 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -63,8 +62,9 @@ internal class FlipkartAffiliateApi(
                 }
             val body = response.bodyAsText()
             if (response.status.isSuccess()) parseSearchResponse(body) else null
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (_: Exception) {
-            currentCoroutineContext().ensureActive()
             null // any API failure degrades to null; the caller falls back to scraping
         }
 

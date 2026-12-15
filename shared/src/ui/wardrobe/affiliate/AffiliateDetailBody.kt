@@ -43,7 +43,7 @@ internal fun AffiliateDetailBody(
         DetailRow(
             icon = MaterialSymbols.CATEGORY,
             label = "Type",
-            value = item.typeName,
+            value = item.type.name,
         )
 
         item.description?.let { description ->

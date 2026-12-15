@@ -44,13 +44,15 @@ import io.github.ismoy.imagepickerkmp.picker.rememberImagePickerKMP
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
-import nl.petrichor.app.data.media.loadImagePainter
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.platform.isCameraAvailable
+import nl.petrichor.app.ui.ImageSize
+import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.RadioIcon
+import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
  * Dialog for adding/editing clothing items
@@ -60,14 +62,14 @@ import nl.petrichor.app.ui.icons.RadioIcon
 @Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught") // any save failure keeps the dialog open
 fun AddClothingDialog(
     clothing: ClothingPiece? = null,
-    clothingTypes: List<ClothingType>,
+    typeCatalog: ClothingTypeCatalog,
     onDismiss: () -> Unit,
     onSave: suspend (ClothingPiece) -> Unit,
 ) {
     // Use existing clothing data; a type must be selected for new items.
     val isEditing = clothing != null
     var name by remember { mutableStateOf(clothing?.name.orEmpty()) }
-    var selectedTypeId by remember { mutableStateOf(clothing?.typeId) }
+    var selectedType by remember { mutableStateOf(clothing?.typeId?.let { typeCatalog.byId[it] }) }
     var selectedMaterial by remember {
         mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
     }
@@ -144,10 +146,7 @@ fun AddClothingDialog(
                         }
 
                         currentImagePath?.isNotEmpty() == true -> {
-                            val painter =
-                                currentImagePath.let {
-                                    loadImagePainter(it)
-                                }
+                            val painter = rememberStoredImagePainter(currentImagePath, ImageSize.FULL)
                             if (painter != null) {
                                 Image(
                                     painter = painter,
@@ -213,7 +212,7 @@ fun AddClothingDialog(
                 when (val result = imagePicker.result) {
                     is ImagePickerResult.Error -> {
                         Text(
-                            text = "Could not select image: ${result.exception.message ?: "Unknown error"}",
+                            text = failureMessage("use that photo", result.exception),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -248,9 +247,7 @@ fun AddClothingDialog(
                             },
                     ) {
                         Text(
-                            text =
-                                clothingTypes.firstOrNull { it.id == selectedTypeId }?.name
-                                    ?: "Select type (required)",
+                            text = selectedType?.name ?: "Select type (required)",
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = { showTypeMenu = true }) {
@@ -264,11 +261,11 @@ fun AddClothingDialog(
                             expanded = showTypeMenu,
                             onDismissRequest = { showTypeMenu = false },
                         ) {
-                            clothingTypes.forEach { type ->
+                            typeCatalog.types.forEach { type ->
                                 DropdownMenuItem(
                                     text = { Text(type.name) },
                                     onClick = {
-                                        selectedTypeId = type.id
+                                        selectedType = type
                                         showTypeMenu = false
                                     },
                                 )
@@ -334,11 +331,12 @@ fun AddClothingDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val typeId =
-                        selectedTypeId ?: run {
+                    val selected =
+                        selectedType ?: run {
                             saveError = "Please select a clothing type."
                             return@TextButton
                         }
+                    val typeId = selected.id
                     isSaving = true
                     saveError = null
                     coroutineScope.launch {
@@ -384,12 +382,12 @@ fun AddClothingDialog(
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
-                            saveError = "Could not save clothing image: ${exception.message ?: "Unknown error"}"
+                            saveError = failureMessage("save the item photo", exception)
                             isSaving = false
                         }
                     }
                 },
-                enabled = !isSaving && selectedTypeId != null,
+                enabled = !isSaving && selectedType != null,
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(Modifier.size(20.dp))

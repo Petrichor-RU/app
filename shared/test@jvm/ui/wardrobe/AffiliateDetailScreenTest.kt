@@ -15,7 +15,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
-import nl.petrichor.app.data.wardrobe.ClothingSupertype
+import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateDetailScreen
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,11 +28,10 @@ class AffiliateDetailScreenTest {
             name = "Y2K Gap cropped hoodie top",
             store = AffiliateStore.FLIPKART,
             url = "https://www.flipkart.com/p/itm123",
-            imageUrl = null,
+            image = null,
             price = price,
             description = "Barely worn, size S.",
-            typeName = "Hoodies",
-            supertype = ClothingSupertype.UPPER_BODY,
+            type = TestClothingTypes.type("Hoodies"),
         )
 
     @Test
@@ -74,7 +73,7 @@ class AffiliateDetailScreenTest {
     @OptIn(ExperimentalTestApi::class)
     fun `details move beside the photo on wide screens and below it on compact screens`() {
         val sizes = listOf(360 to 800, 599 to 800, 600 to 800, 840 to 800, 1200 to 800, 1200 to 360)
-        for ((width, height) in sizes) {
+        for ([width, height] in sizes) {
             runDesktopComposeUiTest(width = width, height = height) {
                 setContent {
                     MaterialSymbolsRenderingScope {

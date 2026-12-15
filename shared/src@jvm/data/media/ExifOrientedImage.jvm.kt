@@ -27,23 +27,28 @@ internal fun normalizeExifOrientedImageBytes(
 }
 
 /**
- * Decodes [bytes] into a painter with the EXIF orientation applied. Skia ignores the
- * EXIF orientation tag, so portrait photos would otherwise render rotated 90 degrees.
+ * Decodes [bytes] into a painter with the EXIF orientation applied, scaled down so its longest
+ * side is at most [maxDimension]. Skia ignores the EXIF orientation tag, so portrait photos would
+ * otherwise render rotated 90 degrees.
  */
-internal fun decodeExifOrientedImagePainter(bytes: ByteArray): Painter {
+internal fun decodeExifOrientedImagePainter(
+    bytes: ByteArray,
+    maxDimension: Int = MAX_IMAGE_DIMENSION,
+): Painter {
     val image = Image.makeFromEncoded(bytes)
-    val upright = drawUpright(image, exifTransform(exifOrientationOf(bytes)))
+    val upright = drawUpright(image, exifTransform(exifOrientationOf(bytes)), maxDimension)
     return BitmapPainter(upright.toComposeImageBitmap())
 }
 
 internal fun drawUpright(
     image: Image,
     transform: ExifTransform?,
+    maxDimension: Int = MAX_IMAGE_DIMENSION,
 ): Image {
     val swapDimensions = transform != null && (transform.degrees == 90f || transform.degrees == 270f)
     val uprightWidth = if (swapDimensions) image.height else image.width
     val uprightHeight = if (swapDimensions) image.width else image.height
-    val scale = minOf(1f, MAX_IMAGE_DIMENSION.toFloat() / maxOf(uprightWidth, uprightHeight))
+    val scale = minOf(1f, maxDimension.toFloat() / maxOf(uprightWidth, uprightHeight))
     val width = maxOf(1, (uprightWidth * scale).toInt())
     val height = maxOf(1, (uprightHeight * scale).toInt())
     val surface = Surface.makeRasterN32Premul(width, height)
