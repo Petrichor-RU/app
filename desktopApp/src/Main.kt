@@ -11,13 +11,15 @@ fun main() =
     application {
         val icon =
             remember {
+                // app-icon.png is the app icon asset (white logo on the launcher green), also
+                // used as the Linux desktop-entry icon via desktopApp/linux/petrichor.png.
                 val url: URL =
-                    requireNotNull(Thread.currentThread().contextClassLoader.getResource("app-logo.png")) {
-                        "app-logo.png missing from desktopApp resources"
+                    requireNotNull(Thread.currentThread().contextClassLoader.getResource("app-icon.png")) {
+                        "app-icon.png missing from desktopApp resources"
                     }
                 ImageIO.read(url).toPainter()
             }
-        Window(onCloseRequest = ::exitApplication, title = "petrichor", icon = icon) {
+        Window(onCloseRequest = ::exitApplication, title = "Petrichor", icon = icon) {
             App()
         }
     }
