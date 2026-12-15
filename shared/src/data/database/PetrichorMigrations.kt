@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.database
 
+import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 
@@ -146,3 +147,24 @@ val MIGRATION_4_5 =
             )
         }
     }
+
+/** Version 5 → 6 adds the optional per-piece warmth_level (1..5) column to clothing. */
+val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override suspend fun migrate(connection: SQLiteConnection) {
+            connection.execSql("ALTER TABLE `clothing` ADD COLUMN `warmth_level` INTEGER")
+        }
+    }
+
+/** Full ordered migration chain registered on every platform database builder and full-chain test. */
+val PETRICHOR_MIGRATIONS: Array<Migration> =
+    arrayOf(
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+    )
+
+/** Registers [PETRICHOR_MIGRATIONS] on a Room database builder. */
+@Suppress("SpreadOperator") // one-time database builder setup
+fun <T : RoomDatabase> RoomDatabase.Builder<T>.addPetrichorMigrations(): RoomDatabase.Builder<T> = addMigrations(*PETRICHOR_MIGRATIONS)

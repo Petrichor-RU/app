@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
@@ -39,6 +40,7 @@ import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
 import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.icons.LaundryIcon
@@ -282,7 +284,7 @@ private fun ClothingDetailImage(
     }
 }
 
-/** The "Details" rows (type, laundry, material, notes); scrolls independently in the wide layout. */
+/** The "Details" rows (type, laundry, material, warmth, notes); scrolls independently in the wide layout. */
 @Composable
 private fun ClothingDetails(
     clothing: ClothingPiece,
@@ -321,6 +323,15 @@ private fun ClothingDetails(
             )
         }
 
+        clothing.warmthLevel?.let(WarmthLevel::label)?.let { warmthLabel ->
+            DetailRow(
+                icon = MaterialSymbols.THERMOSTAT,
+                label = "Warmth",
+                value = warmthLabel,
+                modifier = Modifier.testTag("warmth_detail_row"),
+            )
+        }
+
         clothing.notes?.let { notes ->
             DetailRow(
                 icon = MaterialSymbols.NOTES,
@@ -341,10 +352,11 @@ internal fun DetailRow(
     icon: String,
     label: String,
     value: String,
+    modifier: Modifier = Modifier,
     isMultiline: Boolean = false,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

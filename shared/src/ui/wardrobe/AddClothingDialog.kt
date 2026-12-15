@@ -44,7 +44,9 @@ import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
 import nl.petrichor.app.platform.isCameraAvailable
 import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.ImageSize
@@ -52,6 +54,9 @@ import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.RadioIcon
 import nl.petrichor.app.ui.rememberStoredImagePainter
+
+private const val MATERIAL_NOT_SELECTED = "Not selected"
+private const val WARMTH_AUTO_LABEL = "Auto (from type & material)"
 
 /**
  * Dialog for adding/editing clothing items. Shared by the add and edit flows: a type is required
@@ -74,6 +79,12 @@ fun AddClothingDialog(
     val imagePicker = rememberImagePicker()
     val selectedPhoto = (imagePicker.result as? ImagePickerResult.Success)?.first
     var selectedPhotoPainter by remember { mutableStateOf<Painter?>(null) }
+
+    LaunchedEffect(selectedPhoto) {
+        if (selectedPhoto != null) {
+            form.useNewImage = true
+        }
+    }
 
     LaunchedEffect(selectedPhoto, form.useNewImage) {
         selectedPhotoPainter =
@@ -150,10 +161,12 @@ private class ClothingFormState(
     var name by mutableStateOf(clothing?.name.orEmpty())
     var selectedType by mutableStateOf(clothing?.typeId?.let { typeCatalog.byId[it] })
     var selectedMaterial by mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
+    var selectedWarmthLevel by mutableStateOf(clothing?.warmthLevel?.takeIf(WarmthLevel::isValid))
     var notes by mutableStateOf(clothing?.notes.orEmpty())
     var isSaving by mutableStateOf(false)
     var showTypeMenu by mutableStateOf(false)
     var showMaterialMenu by mutableStateOf(false)
+    var showWarmthMenu by mutableStateOf(false)
     var saveError by mutableStateOf<String?>(null)
     var useNewImage by mutableStateOf(false)
 }
@@ -218,7 +231,7 @@ private fun ImagePickerSection(
     }
 }
 
-/** The name, type, material and notes fields. */
+/** The name, type, material, warmth and notes fields. */
 @Composable
 private fun ClothingFields(
     form: ClothingFormState,
@@ -238,6 +251,9 @@ private fun ClothingFields(
                 .map { type ->
                     type.name to {
                         form.selectedType = type
+                        if (type.warmth <= 0.0) {
+                            form.selectedWarmthLevel = null
+                        }
                         form.showTypeMenu = false
                     }
                 }.toImmutableList(),
@@ -245,7 +261,7 @@ private fun ClothingFields(
 
     MenuSelector(
         label = "Material (optional):",
-        valueText = form.selectedMaterial?.displayName ?: "Not selected",
+        valueText = form.selectedMaterial?.displayName ?: MATERIAL_NOT_SELECTED,
         expanded = form.showMaterialMenu,
         arrowContentDescription = "Select material",
         onOpen = { form.showMaterialMenu = true },
@@ -253,7 +269,7 @@ private fun ClothingFields(
         items =
             (
                 listOf(
-                    "Not selected" to {
+                    MATERIAL_NOT_SELECTED to {
                         form.selectedMaterial = null
                         form.showMaterialMenu = false
                     },
@@ -268,6 +284,32 @@ private fun ClothingFields(
                         }
             ).toImmutableList(),
     )
+
+    if ((form.selectedType?.warmth ?: 1.0) > 0.0) {
+        MenuSelector(
+            label = "Warmth for this type (optional):",
+            valueText = form.selectedWarmthLevel?.let(WarmthLevel::optionLabel) ?: WARMTH_AUTO_LABEL,
+            expanded = form.showWarmthMenu,
+            arrowContentDescription = "Select warmth",
+            onOpen = { form.showWarmthMenu = true },
+            onDismiss = { form.showWarmthMenu = false },
+            items =
+                (
+                    listOf(
+                        WARMTH_AUTO_LABEL to {
+                            form.selectedWarmthLevel = null
+                            form.showWarmthMenu = false
+                        },
+                    ) +
+                        WarmthLevel.options.map { (level, label) ->
+                            label to {
+                                form.selectedWarmthLevel = level
+                                form.showWarmthMenu = false
+                            }
+                        }
+                ).toImmutableList(),
+        )
+    }
 
     NotesField(notes = form.notes, onNotesChange = { form.notes = it })
 }
@@ -297,7 +339,7 @@ private fun SaveButton(
                         performSave(
                             form = form,
                             clothing = clothing,
-                            selectedTypeId = selected.id,
+                            selectedType = selected,
                             selectedPhoto = selectedPhoto,
                             onSave = onSave,
                         )
@@ -324,7 +366,7 @@ private fun SaveButton(
 private suspend fun performSave(
     form: ClothingFormState,
     clothing: ClothingPiece?,
-    selectedTypeId: Long,
+    selectedType: ClothingTypeWithSupertype,
     selectedPhoto: PhotoResult?,
     onSave: suspend (ClothingPiece) -> Unit,
 ) {
@@ -350,19 +392,20 @@ private suspend fun performSave(
         (
             clothing ?: ClothingPiece(
                 name = null,
-                typeId = selectedTypeId,
+                typeId = selectedType.id,
                 material = Material.UNKNOWN,
                 notes = null,
                 imagePath = "",
                 thumbnailPath = "",
             )
         ).copy(
-            name = form.name.ifEmpty { null },
-            typeId = selectedTypeId,
+            name = form.name.trim().ifEmpty { null },
+            typeId = selectedType.id,
             material = form.selectedMaterial ?: Material.UNKNOWN,
-            notes = form.notes.ifEmpty { null },
+            notes = form.notes.trim().ifEmpty { null },
             imagePath = imagePath,
             thumbnailPath = imagePath,
+            warmthLevel = form.selectedWarmthLevel.takeIf { selectedType.warmth > 0.0 },
         ),
     )
 }

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,6 +16,7 @@ import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 
@@ -129,7 +131,7 @@ class ClothingDetailScreenTest {
                 if (until == 0L) {
                     onNodeWithText("For 1 day").performClick()
                     assertEquals(1, laundryDays)
-                    assertTrue(!cleared)
+                    assertFalse(cleared)
                 } else {
                     assertTrue(cleared)
                     assertEquals(0, laundryDays)
@@ -161,6 +163,33 @@ class ClothingDetailScreenTest {
                     onNodeWithText("In laundry until").performScrollTo().assertIsDisplayed()
                 } else {
                     onNodeWithText("In laundry until").assertDoesNotExist()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `warmth detail row is displayed only when warmthLevel is set`() {
+        for ((level, expectedLabel) in listOf(null to null, 4 to "Warm")) {
+            runDesktopComposeUiTest(width = 360, height = 800) {
+                setContent {
+                    MaterialSymbolsRenderingScope {
+                        MaterialTheme {
+                            ClothingDetailScreen(
+                                clothing = clothing.copy(warmthLevel = level),
+                                clothingType = clothingType,
+                                onDismiss = {},
+                                onEdit = {},
+                                onDelete = {},
+                            )
+                        }
+                    }
+                }
+                if (expectedLabel != null) {
+                    onNodeWithTag("warmth_detail_row").performScrollTo().assertIsDisplayed()
+                    onNodeWithText(expectedLabel).performScrollTo().assertIsDisplayed()
+                } else {
+                    onNodeWithTag("warmth_detail_row").assertDoesNotExist()
                 }
             }
         }
