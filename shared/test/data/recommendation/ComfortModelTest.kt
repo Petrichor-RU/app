@@ -2,6 +2,12 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.model.ActiveFeatureIndex
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.scoring.Scoring
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,12 +58,12 @@ class ComfortModelTest {
         val winterOutfit = listOf(jacket, sweater, jeans)
         val summerOutfit = listOf(tee, shorts)
         assertTrue(
-            ComfortModel.predict(fittedEmpty, 4.0, false, winterOutfit, typeById).combinedScore >
-                ComfortModel.predict(fittedEmpty, 4.0, false, summerOutfit, typeById).combinedScore,
+            fittedEmpty.predictForTest(4.0, false, winterOutfit, typeById).combinedScore >
+                fittedEmpty.predictForTest(4.0, false, summerOutfit, typeById).combinedScore,
         )
         assertTrue(
-            ComfortModel.predict(fittedEmpty, 26.0, false, summerOutfit, typeById).combinedScore >
-                ComfortModel.predict(fittedEmpty, 26.0, false, winterOutfit, typeById).combinedScore,
+            fittedEmpty.predictForTest(26.0, false, summerOutfit, typeById).combinedScore >
+                fittedEmpty.predictForTest(26.0, false, winterOutfit, typeById).combinedScore,
         )
     }
 
@@ -69,15 +75,15 @@ class ComfortModelTest {
         val winterOutfit = listOf(jacket, sweater, jeans)
         val summerOutfit = listOf(tee, shorts)
 
-        val winterAt4 = ComfortModel.predict(model, 4.0, isRainy = false, winterOutfit, typeById)
-        val summerAt4 = ComfortModel.predict(model, 4.0, isRainy = false, summerOutfit, typeById)
+        val winterAt4 = model.predictForTest(4.0, isRainy = false, winterOutfit, typeById)
+        val summerAt4 = model.predictForTest(4.0, isRainy = false, summerOutfit, typeById)
         assertTrue(
             winterAt4.combinedScore > summerAt4.combinedScore,
             "At 4C expected winter=${winterAt4.combinedScore} > summer=${summerAt4.combinedScore}",
         )
 
-        val winterAt26 = ComfortModel.predict(model, 26.0, isRainy = false, winterOutfit, typeById)
-        val summerAt26 = ComfortModel.predict(model, 26.0, isRainy = false, summerOutfit, typeById)
+        val winterAt26 = model.predictForTest(26.0, isRainy = false, winterOutfit, typeById)
+        val summerAt26 = model.predictForTest(26.0, isRainy = false, summerOutfit, typeById)
         assertTrue(
             summerAt26.combinedScore > winterAt26.combinedScore,
             "At 26C expected summer=${summerAt26.combinedScore} > winter=${winterAt26.combinedScore}",
@@ -88,7 +94,7 @@ class ComfortModelTest {
     fun `single survey shifts thermal sensation directionally for TOO_COLD and TOO_WARM`() {
         val outfit = listOf(shirt, jeans)
         val priorModel = FittedComfortModel.fromPrior()
-        val baselineSensation = ComfortModel.predict(priorModel, 15.0, isRainy = false, outfit, typeById).thermalSensation
+        val baselineSensation = priorModel.predictForTest(15.0, isRainy = false, outfit, typeById).thermalSensation
 
         val coldEntry = listOf(SurveyHistoryFixtures.surveyedEntry(1L, 0, 15.0, outfit, score = 2, verdict = WarmthVerdict.TOO_COLD))
         val warmEntry = listOf(SurveyHistoryFixtures.surveyedEntry(2L, 0, 15.0, outfit, score = 2, verdict = WarmthVerdict.TOO_WARM))
@@ -96,8 +102,8 @@ class ComfortModelTest {
         val coldModel = ComfortModel.fit(coldEntry, typeById)
         val warmModel = ComfortModel.fit(warmEntry, typeById)
 
-        val coldSensation = ComfortModel.predict(coldModel, 15.0, isRainy = false, outfit, typeById).thermalSensation
-        val warmSensation = ComfortModel.predict(warmModel, 15.0, isRainy = false, outfit, typeById).thermalSensation
+        val coldSensation = coldModel.predictForTest(15.0, isRainy = false, outfit, typeById).thermalSensation
+        val warmSensation = warmModel.predictForTest(15.0, isRainy = false, outfit, typeById).thermalSensation
 
         assertTrue(coldSensation < baselineSensation, "TOO_COLD should shift sensation lower: $coldSensation vs $baselineSensation")
         assertTrue(warmSensation > baselineSensation, "TOO_WARM should shift sensation higher: $warmSensation vs $baselineSensation")
@@ -123,8 +129,8 @@ class ComfortModelTest {
         val rainTypeById = rainDataset.types.associateBy { it.id }
         val jacketOutfit = listOf(rainDataset.wardrobe[4], rainDataset.wardrobe[6]) // woolJacket + jeans
         val teeOutfit = listOf(rainDataset.wardrobe[1], rainDataset.wardrobe[6]) // cottonTee + jeans
-        val jacketInRain = ComfortModel.predict(rainModel, 14.0, isRainy = true, jacketOutfit, rainTypeById)
-        val teeInRain = ComfortModel.predict(rainModel, 14.0, isRainy = true, teeOutfit, rainTypeById)
+        val jacketInRain = rainModel.predictForTest(14.0, isRainy = true, jacketOutfit, rainTypeById)
+        val teeInRain = rainModel.predictForTest(14.0, isRainy = true, teeOutfit, rainTypeById)
         assertTrue(
             jacketInRain.combinedScore > teeInRain.combinedScore,
             "Rain-averse persona should prefer jacket in rain: ${jacketInRain.combinedScore} vs ${teeInRain.combinedScore}",
@@ -138,10 +144,10 @@ class ComfortModelTest {
         val probeOutfit = listOf(dataset.wardrobe[3], dataset.wardrobe[6]) // woolSweater + jeans
         val scores = mutableListOf<Double>()
 
-        scores += ComfortModel.predict(FittedComfortModel.fromPrior(), 12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
+        scores += FittedComfortModel.fromPrior().predictForTest(12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
         for (n in 1..dataset.entries.size) {
             val model = ComfortModel.fit(dataset.entries.take(n), datasetTypeById)
-            scores += ComfortModel.predict(model, 12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
+            scores += model.predictForTest(12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
         }
 
         val maxStepJump = scores.zipWithNext { a, b -> abs(b - a) }.max()
@@ -213,7 +219,7 @@ class ComfortModelTest {
         for (entries in listOf(single, collinear)) {
             val model = ComfortModel.fit(entries, typeById)
             for (extremeTemp in listOf(-30.0, 50.0)) {
-                val pred = ComfortModel.predict(model, extremeTemp, isRainy = true, outfit, typeById)
+                val pred = model.predictForTest(extremeTemp, isRainy = true, outfit, typeById)
                 assertTrue(pred.predictedRating.isFinite() && pred.predictedRating in 1.0..5.0)
                 assertTrue(pred.thermalSensation.isFinite())
                 assertTrue(pred.thermalComfort.isFinite() && pred.thermalComfort in 0.0..1.0)
@@ -223,19 +229,19 @@ class ComfortModelTest {
     }
 
     @Test
-    fun `custom 12-feature ComfortPrior drops in cleanly at zero surveys and with history`() {
+    fun `custom core ComfortPrior drops in cleanly at zero surveys and with history`() {
         val customPrior =
             ComfortPrior(
                 scaler = DefaultComfortPrior.scaler,
-                ratingWeights = doubleArrayOf(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5, -0.2, 0.1, 0.0, 0.0),
-                thermalWeights = doubleArrayOf(0.4, 0.8, -0.2, 0.7, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                ratingWeights = doubleArrayOf(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5, -0.2, 0.1, 0.0, 0.0, 0.0),
+                thermalWeights = doubleArrayOf(0.4, 0.8, -0.2, 0.7, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
             )
 
         // Day 0: exact prior drop-in.
         val zeroDefault = ComfortModel.fit(emptyList(), typeById, DefaultComfortPrior.prior)
         val zeroCustom = ComfortModel.fit(emptyList(), typeById, customPrior)
-        val zeroDefaultPred = ComfortModel.predict(zeroDefault, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
-        val zeroCustomPred = ComfortModel.predict(zeroCustom, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
+        val zeroDefaultPred = zeroDefault.predictForTest(15.0, isRainy = false, listOf(shirt, jeans), typeById)
+        val zeroCustomPred = zeroCustom.predictForTest(15.0, isRainy = false, listOf(shirt, jeans), typeById)
         assertTrue(zeroDefaultPred.predictedRating > zeroCustomPred.predictedRating)
         assertTrue(zeroCustomPred.thermalSensation > zeroDefaultPred.thermalSensation)
 
@@ -246,8 +252,8 @@ class ComfortModelTest {
             )
         val defaultModel = ComfortModel.fit(single, typeById, DefaultComfortPrior.prior)
         val customModel = ComfortModel.fit(single, typeById, customPrior)
-        val defaultPred = ComfortModel.predict(defaultModel, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
-        val customPred = ComfortModel.predict(customModel, 15.0, isRainy = false, listOf(shirt, jeans), typeById)
+        val defaultPred = defaultModel.predictForTest(15.0, isRainy = false, listOf(shirt, jeans), typeById)
+        val customPred = customModel.predictForTest(15.0, isRainy = false, listOf(shirt, jeans), typeById)
         assertTrue(defaultPred.predictedRating > customPred.predictedRating)
         assertTrue(customPred.thermalSensation > defaultPred.thermalSensation)
     }
@@ -273,8 +279,8 @@ class ComfortModelTest {
         assertEquals(editedHistory.size, editedModel.observationCount)
         assertEquals(deletedHistory.size, deletedModel.observationCount)
 
-        val initialPred = ComfortModel.predict(initialModel, 17.0, isRainy = false, listOf(shirt, jeans), typeById)
-        val editedPred = ComfortModel.predict(editedModel, 17.0, isRainy = false, listOf(shirt, jeans), typeById)
+        val initialPred = initialModel.predictForTest(17.0, isRainy = false, listOf(shirt, jeans), typeById)
+        val editedPred = editedModel.predictForTest(17.0, isRainy = false, listOf(shirt, jeans), typeById)
         assertTrue(editedPred.predictedRating < initialPred.predictedRating)
         assertTrue(editedPred.thermalSensation < initialPred.thermalSensation)
     }

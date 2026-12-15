@@ -1,5 +1,8 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.recommendation.candidates.GarmentEligibility
+import nl.petrichor.app.data.recommendation.candidates.UpperRole
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material

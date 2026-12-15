@@ -1,4 +1,4 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.model
 
 import kotlin.math.sqrt
 

@@ -5,9 +5,16 @@ import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.scoring.Scoring
+import nl.petrichor.app.data.recommendation.scoring.entryTemperature
+import nl.petrichor.app.data.recommendation.scoring.temperaturePenalty
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -341,6 +348,151 @@ class RecommendationEngineTest {
 
             assertEquals(RecommendationEngine.recommendOutfits(testInput), RecommendationEngine.recommendOutfitsSuspending(testInput))
         }
+
+    // --- piece-aware warmth learning ---
+
+    @Test
+    fun `identical-spec jackets with opposite warmth verdicts swap recommendations between cold and mild weather`() {
+        val vestType = SurveyHistoryFixtures.vestType
+        val localTypeById = typeById + (vestType.id to vestType)
+        val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON, "Tee")
+        val lightVest = SurveyHistoryFixtures.piece(5, vestType.id, Material.LINEN, "Light Vest")
+        val jacketA = SurveyHistoryFixtures.piece(2, jacketType.id, Material.POLYESTER, "Warm Parka")
+        val jacketB = SurveyHistoryFixtures.piece(3, jacketType.id, Material.POLYESTER, "Light Shell")
+        val jeans = SurveyHistoryFixtures.piece(4, jeansType.id, Material.COTTON, "Jeans")
+        val wardrobe = listOf(tee, lightVest, jacketA, jacketB, jeans)
+
+        // Log Jacket A as TOO_WARM and Jacket B as TOO_COLD at 10C with identical feeling scores so
+        // only learned effective warmth separates them.
+        val history =
+            (0 until 5).flatMap { idx ->
+                listOf(
+                    SurveyHistoryFixtures.surveyedEntry(
+                        id = idx * 2L + 1L,
+                        dayOffset = idx * 2,
+                        tempC = 10.0,
+                        pieces = listOf(tee, jacketA, jeans),
+                        score = 3,
+                        verdict = WarmthVerdict.TOO_WARM,
+                    ),
+                    SurveyHistoryFixtures.surveyedEntry(
+                        id = idx * 2L + 2L,
+                        dayOffset = idx * 2 + 1,
+                        tempC = 10.0,
+                        pieces = listOf(tee, jacketB, jeans),
+                        score = 3,
+                        verdict = WarmthVerdict.TOO_COLD,
+                    ),
+                )
+            }
+
+        val coldSlate =
+            RecommendationEngine.recommendOutfits(
+                SurveyHistoryFixtures.input(pieces = wardrobe, tempC = 2.0, typeById = localTypeById, entries = history, nowEpochMs = now),
+            )
+        val mildSlate =
+            RecommendationEngine.recommendOutfits(
+                SurveyHistoryFixtures.input(pieces = wardrobe, tempC = 14.0, typeById = localTypeById, entries = history, nowEpochMs = now),
+            )
+
+        assertTrue(
+            jacketA in coldSlate.first().pieces && jacketB !in coldSlate.first().pieces,
+            "Expected warmer-learned Jacket A in Slot 1 at 2C, got ${coldSlate.first().pieces.map { it.name }}",
+        )
+        assertTrue(
+            jacketB in mildSlate.first().pieces && jacketA !in mildSlate.first().pieces,
+            "Expected cooler-learned Jacket B in Slot 1 at 14C, got ${mildSlate.first().pieces.map { it.name }}",
+        )
+    }
+
+    @Test
+    fun `anomalous warm jacket does not distort recommendations or target warmth for unrelated outfits`() {
+        val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON, "Tee")
+        val sweater = SurveyHistoryFixtures.piece(2, sweaterType.id, Material.WOOL, "Sweater", warmthLevel = 3)
+        val anomalousParka = SurveyHistoryFixtures.piece(3, jacketType.id, Material.POLYESTER, "Heavy Parka", warmthLevel = 2)
+        val jeans = SurveyHistoryFixtures.piece(4, jeansType.id, Material.COTTON, "Jeans")
+        val shorts = SurveyHistoryFixtures.piece(5, shortsType.id, Material.COTTON, "Shorts")
+        val wardrobe = listOf(tee, sweater, anomalousParka, jeans, shorts)
+
+        val baselineHistory =
+            listOf(
+                SurveyHistoryFixtures.surveyedEntry(1L, 0, 12.0, listOf(tee, sweater, jeans), 5, WarmthVerdict.PERFECT),
+                SurveyHistoryFixtures.surveyedEntry(2L, 1, 12.0, listOf(tee, sweater, jeans), 5, WarmthVerdict.PERFECT),
+                SurveyHistoryFixtures.surveyedEntry(3L, 2, 13.0, listOf(tee, sweater, jeans), 5, WarmthVerdict.PERFECT),
+                SurveyHistoryFixtures.surveyedEntry(4L, 3, 24.0, listOf(tee, shorts), 5, WarmthVerdict.PERFECT),
+                SurveyHistoryFixtures.surveyedEntry(5L, 4, 25.0, listOf(tee, shorts), 5, WarmthVerdict.PERFECT),
+            )
+        val anomalousLogs =
+            (0 until 4).map { idx ->
+                SurveyHistoryFixtures.surveyedEntry(
+                    id = 20L + idx,
+                    dayOffset = 10 + idx,
+                    tempC = 12.0,
+                    pieces = listOf(tee, anomalousParka, jeans),
+                    score = 2,
+                    verdict = WarmthVerdict.TOO_WARM,
+                )
+            }
+
+        val baselineCtx = RecommendationEngine.prepareContext(input(pieces = wardrobe, tempC = 12.0, entries = baselineHistory))
+        val anomalyCtx =
+            RecommendationEngine.prepareContext(input(pieces = wardrobe, tempC = 12.0, entries = baselineHistory + anomalousLogs))
+
+        assertTrue(
+            anomalyCtx.model.effectiveWarmth(anomalousParka, jacketType) >
+                baselineCtx.model.effectiveWarmth(anomalousParka, jacketType),
+            "Anomalous parka should absorb its own TOO_WARM residual into effectiveWarmth",
+        )
+        assertTrue(
+            abs(anomalyCtx.idealWarmth - baselineCtx.idealWarmth) < 0.25,
+            "Unrelated target warmth should stay close to baseline: ${anomalyCtx.idealWarmth} vs ${baselineCtx.idealWarmth}",
+        )
+
+        val slateAt12 =
+            RecommendationEngine.recommendOutfits(
+                input(pieces = wardrobe, tempC = 12.0, entries = baselineHistory + anomalousLogs),
+            )
+        assertTrue(
+            sweater in slateAt12.first().pieces && jeans in slateAt12.first().pieces,
+            "Expected unrelated sweater + jeans outfit to remain Slot 1 at 12C, got ${slateAt12.first().pieces.map { it.name }}",
+        )
+        assertFalse(anomalousParka in slateAt12.first().pieces)
+    }
+
+    @Test
+    fun `very warm learned parka preserves region independence and never causes shorts in winter`() {
+        val tee = SurveyHistoryFixtures.piece(1, teeType.id, Material.COTTON, "Tee")
+        val parka = SurveyHistoryFixtures.piece(2, jacketType.id, Material.WOOL, "Arctic Parka", warmthLevel = 5)
+        val jeans = SurveyHistoryFixtures.piece(3, jeansType.id, Material.COTTON, "Jeans")
+        val shorts = SurveyHistoryFixtures.piece(4, shortsType.id, Material.LINEN, "Shorts")
+        val wardrobe = listOf(tee, parka, jeans, shorts)
+
+        val history =
+            (0 until 6).map { idx ->
+                SurveyHistoryFixtures.surveyedEntry(
+                    id = idx + 1L,
+                    dayOffset = idx,
+                    tempC = 2.0,
+                    pieces = listOf(tee, parka, jeans),
+                    score = 3,
+                    verdict = WarmthVerdict.TOO_WARM,
+                )
+            }
+
+        val winterInput = input(pieces = wardrobe, tempC = 2.0, entries = history)
+        val winterCtx = RecommendationEngine.prepareContext(winterInput)
+        val (_, shortsLower) = Scoring.scoreBodyRegions(listOf(tee, parka, shorts), winterCtx, 2.0)
+        val (_, jeansLower) = Scoring.scoreBodyRegions(listOf(tee, parka, jeans), winterCtx, 2.0)
+        assertTrue(jeansLower > shortsLower, "Jeans lower score ($jeansLower) must beat shorts ($shortsLower) in winter")
+
+        val withJeansScore = Scoring.scoreCandidate(winterCtx, OutfitCandidate(null, listOf(tee, parka, jeans), null))
+        val withShortsScore = Scoring.scoreCandidate(winterCtx, OutfitCandidate(null, listOf(tee, parka, shorts), null))
+        assertTrue(withJeansScore > withShortsScore)
+
+        val slate = RecommendationEngine.recommendOutfits(winterInput)
+        assertTrue(jeans in slate.first().pieces)
+        assertTrue(slate.none { candidate -> shorts in candidate.pieces })
+    }
 
     @Test
     fun `prior-weighted ridge evaluates cleanly across all synthetic personas and beats legacy baseline`() {

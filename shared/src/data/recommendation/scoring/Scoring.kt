@@ -1,5 +1,15 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.scoring
 
+import nl.petrichor.app.data.recommendation.OutfitCandidate
+import nl.petrichor.app.data.recommendation.RecommendationScoringContext
+import nl.petrichor.app.data.recommendation.candidates.GarmentEligibility
+import nl.petrichor.app.data.recommendation.candidates.UpperRole
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.model.LinearAlgebra
+import nl.petrichor.app.data.recommendation.model.RawOutfitSignals
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import kotlin.math.abs
@@ -39,8 +49,9 @@ internal data class RegionTargets(
  * - Full-body garments are evaluated on both their upper half and lower half separately.
  * - Footwear, headwear, and accessories are selected on their own weather and habit rules and
  *   never add to or compensate for torso warmth.
- * - [ComfortModel] provides personalised warmth targets via [idealWarmth] ("I run cold/warm")
- *   and a small, capped within-region [FittedComfortModel.pieceAffinity] tie-breaker.
+ * - [ComfortModel] provides personalised warmth targets via [idealWarmth] ("I run cold/warm"),
+ *   per-piece calibrated warmth via [FittedComfortModel.effectiveWarmth], and a small, capped
+ *   within-region [FittedComfortModel.pieceAffinity] tie-breaker.
  * - Selfie-only logged candidates compete on the same 1–5 scale via past survey score minus
  *   [temperaturePenalty]; missing-weather runs rank logged outfits ahead of non-logged entries.
  */
@@ -158,7 +169,7 @@ internal object Scoring {
     ): Double {
         val typeById = context.typeById
         val isRainy = context.input.isRainy
-        val upperWarmth = WarmthEncoding.zoneWarmth(allWarmthPieces, typeById, CoverageZone.UPPER)
+        val upperWarmth = WarmthEncoding.zoneWarmth(allWarmthPieces, typeById, CoverageZone.UPPER, context.model)
         val warmthPenalty = -abs(upperWarmth - context.targets.upper)
 
         val roles = upperPieces.map { GarmentEligibility.upperRole(it, typeById) }
@@ -206,7 +217,7 @@ internal object Scoring {
         isRainy: Boolean = context.input.isRainy,
     ): Double {
         val typeById = context.typeById
-        val lowerWarmth = WarmthEncoding.zoneWarmth(lowerPieces, typeById, CoverageZone.LOWER)
+        val lowerWarmth = WarmthEncoding.zoneWarmth(lowerPieces, typeById, CoverageZone.LOWER, context.model)
         val warmthPenalty = -abs(lowerWarmth - context.targets.lower)
         val exposedInCoolRain =
             isRainy &&
@@ -247,7 +258,7 @@ internal object Scoring {
 
     /**
      * Scans [IDEAL_SCAN_POINTS] warmth points across `[0.20, 2.60]` to find where the model's
-     * baseline `thermalSensation` crosses `0.0`, evaluating only the 12 core feature weights.
+     * baseline `thermalSensation` crosses `0.0`, evaluating only the core feature weights.
      */
     fun modelIdealWarmth(
         model: FittedComfortModel,
@@ -273,7 +284,9 @@ internal object Scoring {
                     isRainy = isRainy,
                     warmthUpper = w - lower,
                     warmthLower = lower,
-                    warmthHeadAndFeet = model.scaler.warmthHeadAndFeetMean,
+                    warmthHead = model.scaler.warmthHeadMean,
+                    warmthFeet = model.scaler.warmthFeetMean,
+                    warmthAccessories = model.scaler.warmthAccessoriesMean,
                     layerCountUpper = model.scaler.layerCountUpperMean,
                 )
             val coreFeatures = FeatureExtractor.buildCoreFeatures(raw, model.scaler)

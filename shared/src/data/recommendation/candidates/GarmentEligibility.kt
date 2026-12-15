@@ -1,5 +1,8 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.candidates
 
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
@@ -138,12 +141,15 @@ internal object GarmentEligibility {
 
     /**
      * Lower-is-better tie-break key for pruning a pool before full [ComfortModel] evaluation:
-     * distance to [targetWarmth] nudged gently by [FittedComfortModel.pieceAffinity].
+     * distance of [FittedComfortModel.effectiveWarmth] to [targetWarmth] nudged gently by
+     * [FittedComfortModel.pieceAffinity].
      */
     fun targetRankKey(
         piece: ClothingPiece,
         typeById: Map<Long, ClothingTypeWithSupertype>,
         model: FittedComfortModel,
         targetWarmth: Double,
-    ): Double = abs(WarmthEncoding.warmth(piece, typeOf(piece, typeById)) - targetWarmth) - AFFINITY_TIE_SCALE * model.pieceAffinity(piece)
+    ): Double =
+        abs(model.effectiveWarmth(piece, typeOf(piece, typeById)) - targetWarmth) -
+            AFFINITY_TIE_SCALE * model.pieceAffinity(piece)
 }

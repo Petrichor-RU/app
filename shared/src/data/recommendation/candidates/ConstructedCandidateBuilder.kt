@@ -1,5 +1,10 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.candidates
 
+import nl.petrichor.app.data.recommendation.OutfitCandidate
+import nl.petrichor.app.data.recommendation.RecommendationEngine
+import nl.petrichor.app.data.recommendation.RecommendationScoringContext
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
+import nl.petrichor.app.data.recommendation.scoring.Scoring
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
@@ -254,7 +259,7 @@ internal object ConstructedCandidateBuilder {
         val preferred = if (preferWarmer) warmTier.ifEmpty { lightTier } else lightTier.ifEmpty { warmTier }
         return preferred
             .sortedBy { piece ->
-                val pieceWarmth = WarmthEncoding.warmth(piece, GarmentEligibility.typeOf(piece, context.typeById))
+                val pieceWarmth = context.model.effectiveWarmth(piece, GarmentEligibility.typeOf(piece, context.typeById))
                 val warmthRank = if (preferWarmer) -pieceWarmth else pieceWarmth
                 warmthRank - GarmentEligibility.AFFINITY_TIE_SCALE * context.model.pieceAffinity(piece)
             }.take(TOP_K_OPTIONAL)

@@ -1,7 +1,10 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.candidates
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
-import nl.petrichor.app.data.recommendation.WarmthEncoding.warmth
+import nl.petrichor.app.data.recommendation.OutfitCandidate
+import nl.petrichor.app.data.recommendation.RecommendationEngine
+import nl.petrichor.app.data.recommendation.RecommendationScoringContext
+import nl.petrichor.app.data.recommendation.scoring.Scoring
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
@@ -99,7 +102,7 @@ internal object LoggedCandidateBuilder {
         if (sameZone.isEmpty()) return null
 
         val filteredPool = filterPreferredReplacements(piece, pieceType?.supertype?.groupZone, sameZone, context)
-        val originalWarmth = warmth(piece, pieceType)
+        val originalWarmth = context.model.effectiveWarmth(piece, pieceType)
         val topK =
             filteredPool
                 .sortedBy { candidate ->

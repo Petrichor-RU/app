@@ -1,5 +1,6 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.model
 
+import nl.petrichor.app.data.recommendation.candidates.GarmentEligibility
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
@@ -65,18 +66,22 @@ internal object WarmthEncoding {
     /**
      * Sum of warmth over the pieces covering [zone]. Multi-zone pieces (e.g. `FULL_BODY` dresses
      * covering `UPPER` and `LOWER`) split their warmth equally across their covered zones so total
-     * warmth is never double-counted.
+     * warmth is never double-counted. When [model] is supplied, each piece uses its regression-
+     * calibrated [FittedComfortModel.effectiveWarmth]; omitting [model] uses static [warmth]
+     * (used during feature extraction to avoid circular feedback into training).
      */
     fun zoneWarmth(
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
         zone: CoverageZone,
+        model: FittedComfortModel? = null,
     ): Double =
         pieces.sumOf { piece ->
             val type = GarmentEligibility.typeOf(piece, typeById)
             val coveredZones = type?.supertype?.coveredZones
             if (type != null && coveredZones != null && zone in coveredZones) {
-                warmth(piece, type) / coveredZones.size
+                val pieceWarmth = model?.effectiveWarmth(piece, type) ?: warmth(piece, type)
+                pieceWarmth / coveredZones.size
             } else {
                 0.0
             }

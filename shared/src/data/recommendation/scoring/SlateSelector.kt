@@ -1,5 +1,9 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.scoring
 
+import nl.petrichor.app.data.recommendation.OutfitCandidate
+import nl.petrichor.app.data.recommendation.RecommendationEngine
+import nl.petrichor.app.data.recommendation.RecommendationScoringContext
+import nl.petrichor.app.data.recommendation.candidates.GarmentEligibility
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.isDefaultPiece

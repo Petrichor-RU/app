@@ -2,6 +2,20 @@ package nl.petrichor.app.data.recommendation
 
 import kotlinx.coroutines.yield
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
+import nl.petrichor.app.data.recommendation.candidates.ConstructedCandidateBuilder
+import nl.petrichor.app.data.recommendation.candidates.DefaultWardrobeCatalogue
+import nl.petrichor.app.data.recommendation.candidates.GarmentEligibility
+import nl.petrichor.app.data.recommendation.candidates.HabitHistory
+import nl.petrichor.app.data.recommendation.candidates.LoggedCandidateBuilder
+import nl.petrichor.app.data.recommendation.candidates.UpperRole
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.model.PopulationPrior
+import nl.petrichor.app.data.recommendation.scoring.EvaluatedCandidate
+import nl.petrichor.app.data.recommendation.scoring.RegionTargets
+import nl.petrichor.app.data.recommendation.scoring.Scoring
+import nl.petrichor.app.data.recommendation.scoring.SlateSelector
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone

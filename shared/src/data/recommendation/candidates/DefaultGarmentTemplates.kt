@@ -1,4 +1,4 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.candidates
 
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece

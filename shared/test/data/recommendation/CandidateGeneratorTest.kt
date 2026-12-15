@@ -3,6 +3,13 @@ package nl.petrichor.app.data.recommendation
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.candidates.ConstructedCandidateBuilder
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.FeatureScaler
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
+import nl.petrichor.app.data.recommendation.scoring.SlateSelector
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.Material
 import kotlin.math.abs
@@ -241,7 +248,7 @@ class CandidateGeneratorTest {
         val linenTee = SurveyHistoryFixtures.piece(3, teeType.id, Material.LINEN)
         val jeans = SurveyHistoryFixtures.piece(4, jeansType.id, Material.COTTON)
         val logged = OutfitEntryWithPieces(entry(1, tempC = 15.0, score = 5), listOf(dirtyCottonTee, jeans))
-        val scaler = FeatureScaler(15.0, 5.0, 0.2, 0.1, 0.36, 0.2, 0.0, 1.0, 1.0, 0.5, 0.56, 0.2)
+        val scaler = FeatureScaler(15.0, 5.0, 0.2, 0.1, 0.36, 0.2, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.5, 0.56, 0.2)
         val customPrior =
             ComfortPrior(
                 scaler = scaler,
@@ -365,14 +372,14 @@ class CandidateGeneratorTest {
         val withWarmAccessories = listOf(sweater, jeans, scarf, gloves)
         val bareRaw = FeatureExtractor.extractRaw(4.0, isRainy = false, bareBody, extendedTypeById)
         val accRaw = FeatureExtractor.extractRaw(4.0, isRainy = false, withWarmAccessories, extendedTypeById)
-        assertTrue(accRaw.warmthHeadAndFeet > bareRaw.warmthHeadAndFeet)
-        val barePred = ComfortModel.predict(coldContext.model, 4.0, isRainy = false, bareBody, extendedTypeById)
-        val accPred = ComfortModel.predict(coldContext.model, 4.0, isRainy = false, withWarmAccessories, extendedTypeById)
+        assertTrue(accRaw.warmthAccessories > bareRaw.warmthAccessories)
+        val barePred = coldContext.model.predictForTest(4.0, isRainy = false, bareBody, extendedTypeById)
+        val accPred = coldContext.model.predictForTest(4.0, isRainy = false, withWarmAccessories, extendedTypeById)
         assertTrue(accPred.combinedScore > barePred.combinedScore)
     }
 
     @Test
-    fun `footwear warmth has only a small effect on extracted warmth and thermal sensation`() {
+    fun `footwear warmth is tracked separately and has only a small effect on thermal sensation`() {
         val extendedTypeById = SurveyHistoryFixtures.allTypeById
         val sweater = SurveyHistoryFixtures.piece(1, sweaterType.id, Material.COTTON)
         val jeans = SurveyHistoryFixtures.piece(2, jeansType.id, Material.COTTON)
@@ -381,13 +388,14 @@ class CandidateGeneratorTest {
 
         val bareRaw = FeatureExtractor.extractRaw(12.0, isRainy = false, listOf(sweater, jeans), extendedTypeById)
         val bootsRaw = FeatureExtractor.extractRaw(12.0, isRainy = false, listOf(sweater, jeans, boots), extendedTypeById)
-        val expectedBootsContribution =
-            FeatureExtractor.FOOTWEAR_WARMTH_WEIGHT * WarmthEncoding.warmth(boots, SurveyHistoryFixtures.bootsType)
-        assertEquals(expectedBootsContribution, bootsRaw.warmthHeadAndFeet - bareRaw.warmthHeadAndFeet, 1e-9)
+        val expectedBootsWarmth = WarmthEncoding.warmth(boots, SurveyHistoryFixtures.bootsType)
+        assertEquals(expectedBootsWarmth, bootsRaw.warmthFeet - bareRaw.warmthFeet, 1e-9)
+        assertEquals(0.0, bootsRaw.warmthHead - bareRaw.warmthHead, 1e-9)
+        assertEquals(0.0, bootsRaw.warmthAccessories - bareRaw.warmthAccessories, 1e-9)
 
         val model = FittedComfortModel.fromPrior(DefaultComfortPrior.prior)
-        val withSneakers = ComfortModel.predict(model, 12.0, isRainy = false, listOf(sweater, jeans, sneakers), extendedTypeById)
-        val withBoots = ComfortModel.predict(model, 12.0, isRainy = false, listOf(sweater, jeans, boots), extendedTypeById)
+        val withSneakers = model.predictForTest(12.0, isRainy = false, listOf(sweater, jeans, sneakers), extendedTypeById)
+        val withBoots = model.predictForTest(12.0, isRainy = false, listOf(sweater, jeans, boots), extendedTypeById)
         val sensationDelta = abs(withBoots.thermalSensation - withSneakers.thermalSensation)
         assertTrue(sensationDelta > 0.0 && sensationDelta < 0.15, "Expected small footwear sensation delta, got $sensationDelta")
     }

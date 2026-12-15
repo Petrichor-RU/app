@@ -2,6 +2,12 @@ package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.scoring.Scoring
+import nl.petrichor.app.data.recommendation.scoring.entryTemperature
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
@@ -125,9 +131,8 @@ internal object EvaluationHarness {
 
     /**
      * Benchmarks end-to-end [ComfortModel.fit] (active feature selection, feature extraction, and
-     * dual Cholesky solves) plus 120-candidate [ComfortModel.predict] (including
-     * [FeatureExtractor.extractForModel]) at maximum feature dimension
-     * (`d = FeatureExtractor.MAX_TOTAL_FEATURES = 63`).
+     * dual Cholesky solves) plus 120-candidate scoring at maximum feature dimension
+     * (`d = FeatureExtractor.MAX_TOTAL_FEATURES`).
      */
     fun benchmarkMaxDimensionLatency(seed: Int = 7): LatencyBenchmarkReport {
         val fixture = buildMaxDimensionFixture(seed)
@@ -138,10 +143,20 @@ internal object EvaluationHarness {
         }
 
         // Warm up JIT before timing steady-state p50/p95 latency.
+        val benchInput = SurveyHistoryFixtures.input(pieces = emptyList(), tempC = 14.0, isRainy = false, typeById = fixture.typeById)
+        val benchCandidates = fixture.candidateOutfits.map { pieces -> OutfitCandidate(null, pieces, null) }
         repeat(5) {
             val m = ComfortModel.fit(fixture.entries, fixture.typeById)
-            for (pieces in fixture.candidateOutfits) {
-                ComfortModel.predict(m, 14.0, isRainy = false, pieces = pieces, typeById = fixture.typeById)
+            val ctx =
+                RecommendationScoringContext(
+                    input = benchInput,
+                    pool = emptyList(),
+                    typeById = fixture.typeById,
+                    model = m,
+                    idealWarmth = Scoring.idealWarmth(m, 14.0, isRainy = false),
+                )
+            for (candidate in benchCandidates) {
+                Scoring.evaluateCandidate(ctx, candidate)
             }
         }
 
@@ -155,8 +170,16 @@ internal object EvaluationHarness {
             trainMs += durationMs(trainMark.elapsedNow())
 
             val rankMark = TimeSource.Monotonic.markNow()
-            for (pieces in fixture.candidateOutfits) {
-                val score = ComfortModel.predict(model, 14.0, isRainy = false, pieces = pieces, typeById = fixture.typeById).combinedScore
+            val ctx =
+                RecommendationScoringContext(
+                    input = benchInput,
+                    pool = emptyList(),
+                    typeById = fixture.typeById,
+                    model = model,
+                    idealWarmth = Scoring.idealWarmth(model, 14.0, isRainy = false),
+                )
+            for (candidate in benchCandidates) {
+                val score = Scoring.evaluateCandidate(ctx, candidate).score
                 check(score.isFinite())
             }
             rankingMs += durationMs(rankMark.elapsedNow())
@@ -191,7 +214,7 @@ internal object EvaluationHarness {
             }
         val verdicts = WarmthVerdict.entries
         val entries =
-            List(60) { idx ->
+            List(FeatureExtractor.MAX_ACTIVE_PIECES * 2 + 12) { idx ->
                 SurveyHistoryFixtures.surveyedEntry(
                     id = idx + 1L,
                     dayOffset = idx,
@@ -237,7 +260,7 @@ internal object EvaluationHarness {
                 val coeffs = modelRef as? DoubleArray
                 val rating =
                     if (coeffs == null) {
-                        ComfortModel.predict(FittedComfortModel.fromPrior(prior), tempC, isRainy, pieces, typeById).predictedRating
+                        FittedComfortModel.fromPrior(prior).predictForTest(tempC, isRainy, pieces, typeById).predictedRating
                     } else {
                         LegacyAdditiveModel.predict(coeffs, tempC, isRainy, pieces, typeById)
                     }
@@ -247,7 +270,7 @@ internal object EvaluationHarness {
 
             EvaluationPolicy.PRIOR_WEIGHTED_RIDGE, EvaluationPolicy.PRIOR_COLD_START -> {
                 val model = (modelRef as? FittedComfortModel) ?: FittedComfortModel.fromPrior(prior)
-                val pred = ComfortModel.predict(model, tempC, isRainy, pieces, typeById)
+                val pred = model.predictForTest(tempC, isRainy, pieces, typeById)
                 StepPrediction(
                     score = pred.combinedScore,
                     ratingEstimate = pred.predictedRating,

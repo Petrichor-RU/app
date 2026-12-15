@@ -1,26 +1,14 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.model
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.scoring.entryTemperature
+import nl.petrichor.app.data.recommendation.scoring.hasKnownPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.isDefaultPiece
-import kotlin.math.exp
-
-/**
- * Combined prediction for one outfit candidate under a [FittedComfortModel]:
- * - [predictedRating]: predicted 1–5 feeling score.
- * - [thermalSensation]: latent thermal sensation (`0.0` = perfect, `< 0` = too cold, `> 0` = too warm).
- * - [thermalComfort]: smooth comfort peak in `(0, 1]` derived from [thermalSensation].
- * - [combinedScore]: weighted combination of rating and thermal comfort on the 1–5 scale.
- */
-internal data class ComfortPrediction(
-    val predictedRating: Double,
-    val thermalSensation: Double,
-    val thermalComfort: Double,
-    val combinedScore: Double,
-)
 
 /**
  * In-memory hierarchical comfort model fitted on the fly (or constructed directly from a
@@ -60,7 +48,67 @@ internal class FittedComfortModel(
         return affinity
     }
 
+    /**
+     * Learned thermal residual (`typeThermalWeight + materialThermalWeight + pieceThermalWeight`)
+     * for [piece] in thermal-sensation units (`-1..+1`). Returns `0.0` for virtual default pieces
+     * and pieces with no active type, material, or piece slots.
+     */
+    fun pieceThermalResidual(piece: ClothingPiece): Double {
+        if (piece.isDefaultPiece) return 0.0
+        var residual = 0.0
+        featureIndex.typeSlotById[piece.typeId]?.let { residual += thermalWeights[it] }
+        if (piece.material != Material.UNKNOWN) {
+            featureIndex.materialSlotByMaterial[piece.material]?.let { residual += thermalWeights[it] }
+        }
+        featureIndex.pieceSlotById[piece.id]?.let { residual += thermalWeights[it] }
+        return residual
+    }
+
+    /**
+     * Regression-calibrated effective warmth for [piece].
+     *
+     * Returns `0.0` for non-thermal items (`type == null || type.warmth <= 0.0`) and equals the
+     * static [WarmthEncoding.warmth] prior whenever [pieceThermalResidual] is `0.0` (including at
+     * zero observations or for virtual default pieces). Otherwise translates the learned thermal
+     * residual into warmth units via the model's zone warmth sensitivity and clamps the result
+     * within `[0.35 * type.warmth, 1.85 * type.warmth]` (floored at `0.05`, without pulling light
+     * fabrics like linen upward on a negative residual).
+     */
+    fun effectiveWarmth(
+        piece: ClothingPiece,
+        type: ClothingTypeWithSupertype?,
+    ): Double =
+        if (type == null || type.warmth <= 0.0) {
+            0.0
+        } else {
+            val base = WarmthEncoding.warmth(piece, type)
+            val residual = pieceThermalResidual(piece)
+            if (residual == 0.0) {
+                base
+            } else {
+                val slope = warmthSlopeFor(type.supertype.groupZone)
+                val floorBound = maxOf(MIN_EFFECTIVE_WARMTH, MIN_WARMTH_SCALE * type.warmth)
+                val minWarmth = minOf(base, floorBound)
+                val maxWarmth = maxOf(base, MAX_WARMTH_SCALE * type.warmth)
+                (base + residual / slope).coerceIn(minWarmth, maxWarmth)
+            }
+        }
+
+    private fun warmthSlopeFor(zone: CoverageZone): Double {
+        val rawSlope =
+            when (zone) {
+                CoverageZone.LOWER -> thermalWeights[FeatureExtractor.LOWER_WARMTH_INDEX] / scaler.warmthLowerStd
+                else -> thermalWeights[FeatureExtractor.UPPER_WARMTH_INDEX] / scaler.warmthUpperStd
+            }
+        return if (rawSlope.isFinite()) maxOf(MIN_WARMTH_SLOPE, rawSlope) else MIN_WARMTH_SLOPE
+    }
+
     companion object {
+        const val MIN_WARMTH_SLOPE = 0.50
+        const val MIN_WARMTH_SCALE = 0.35
+        const val MAX_WARMTH_SCALE = 1.85
+        const val MIN_EFFECTIVE_WARMTH = 0.05
+
         /** Constructs a [FittedComfortModel] directly from a [ComfortPrior] with zero personal observations. */
         fun fromPrior(prior: ComfortPrior = PopulationPrior.prior): FittedComfortModel =
             FittedComfortModel(
@@ -78,20 +126,19 @@ internal class FittedComfortModel(
  *
  * Fits both rating (`1..5`) and thermal sensation (`-1 / 0 / +1`) targets from scratch on every
  * run via equal-weighted `(X^T X + Lambda) delta_w = X^T (y - X w_prior)` with
- * `w = w_prior + delta_w`, and scores candidates using [predict].
+ * `w = w_prior + delta_w`. Production scoring reads the model's core thermal weights (for
+ * personalised warmth targets), per-piece effective warmth via [FittedComfortModel.effectiveWarmth],
+ * and per-piece rating affinity via [FittedComfortModel.pieceAffinity].
  */
 internal object ComfortModel {
-    const val ALPHA_THERMAL_WEIGHT = 0.45
-    const val THERMAL_SIGMA = 0.75
     const val RATING_MIN = 1.0
     const val RATING_MAX = 5.0
-    const val RATING_SPAN = RATING_MAX - RATING_MIN
 
     const val LAMBDA_INTERCEPT = 1.0
     const val LAMBDA_LINEAR = 6.0
     const val LAMBDA_INTERACTION = 10.0
-    const val LAMBDA_CONTENT = 10.0
-    const val LAMBDA_GARMENT = 12.0
+    const val LAMBDA_CONTENT = 6.0
+    const val LAMBDA_GARMENT = 8.0
 
     fun isUsableTrainingEntry(item: OutfitEntryWithPieces): Boolean =
         item.hasKnownPieces &&
@@ -158,38 +205,6 @@ internal object ComfortModel {
             observationCount = usable.size,
         )
     }
-
-    fun predict(
-        model: FittedComfortModel,
-        features: DoubleArray,
-    ): ComfortPrediction {
-        val predictedRating = LinearAlgebra.dot(features, model.ratingWeights).coerceIn(RATING_MIN, RATING_MAX)
-        val normalisedRating = (predictedRating - RATING_MIN) / RATING_SPAN
-        val thermalSensation = LinearAlgebra.dot(features, model.thermalWeights)
-        val thermalComfort = thermalComfortFromSensation(thermalSensation)
-        val blendedUnit = (1.0 - ALPHA_THERMAL_WEIGHT) * normalisedRating + ALPHA_THERMAL_WEIGHT * thermalComfort
-        val combinedScore = (RATING_MIN + RATING_SPAN * blendedUnit).coerceIn(RATING_MIN, RATING_MAX)
-        return ComfortPrediction(
-            predictedRating = predictedRating,
-            thermalSensation = thermalSensation,
-            thermalComfort = thermalComfort,
-            combinedScore = combinedScore,
-        )
-    }
-
-    fun predict(
-        model: FittedComfortModel,
-        tempC: Double,
-        isRainy: Boolean,
-        pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingTypeWithSupertype>,
-    ): ComfortPrediction {
-        val features = FeatureExtractor.extractForModel(model, tempC, isRainy, pieces, typeById)
-        return predict(model, features)
-    }
-
-    fun thermalComfortFromSensation(thermalSensation: Double): Double =
-        exp(-(thermalSensation * thermalSensation) / (2.0 * THERMAL_SIGMA * THERMAL_SIGMA))
 
     internal fun regularisationVector(featureIndex: ActiveFeatureIndex): DoubleArray =
         DoubleArray(featureIndex.dimension) { index ->

@@ -15,6 +15,11 @@ import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.shirtType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.shortsType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.sweaterType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.teeType
+import nl.petrichor.app.data.recommendation.candidates.DefaultGarmentTemplates
+import nl.petrichor.app.data.recommendation.model.ComfortModel
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.model.PopulationPrior
+import nl.petrichor.app.data.recommendation.scoring.Scoring
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
@@ -229,8 +234,8 @@ class PopulationPriorColdStartTest {
         val model = FittedComfortModel.fromPrior(PopulationPrior.prior)
 
         for (tempC in listOf(-6.0, -4.0)) {
-            val bare = ComfortModel.predict(model, tempC, isRainy = false, baseTorso, fullTypeById)
-            val withExtremities = ComfortModel.predict(model, tempC, isRainy = false, baseTorso + extremities, fullTypeById)
+            val bare = model.predictForTest(tempC, isRainy = false, baseTorso, fullTypeById)
+            val withExtremities = model.predictForTest(tempC, isRainy = false, baseTorso + extremities, fullTypeById)
             assertTrue(
                 withExtremities.combinedScore > bare.combinedScore,
                 "Expected higher combinedScore with extremities at $tempC C: ${withExtremities.combinedScore} vs ${bare.combinedScore}",
@@ -243,8 +248,8 @@ class PopulationPriorColdStartTest {
         }
 
         for (tempC in listOf(16.0, 22.0)) {
-            val bare = ComfortModel.predict(model, tempC, isRainy = false, baseTorso, fullTypeById)
-            val withExtremities = ComfortModel.predict(model, tempC, isRainy = false, baseTorso + extremities, fullTypeById)
+            val bare = model.predictForTest(tempC, isRainy = false, baseTorso, fullTypeById)
+            val withExtremities = model.predictForTest(tempC, isRainy = false, baseTorso + extremities, fullTypeById)
             assertTrue(
                 withExtremities.combinedScore < bare.combinedScore,
                 "Expected lower combinedScore with extremities at $tempC C: ${withExtremities.combinedScore} vs ${bare.combinedScore}",

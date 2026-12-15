@@ -1,8 +1,9 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.candidates
 
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.scoring.entryTemperature
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.isDefaultPiece
 

@@ -2,6 +2,13 @@ package nl.petrichor.app.data.recommendation
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.FeatureScaler
+import nl.petrichor.app.data.recommendation.model.LinearAlgebra
+import nl.petrichor.app.data.recommendation.model.PopulationPrior
+import nl.petrichor.app.data.recommendation.model.RawOutfitSignals
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
@@ -161,8 +168,12 @@ internal object PopulationPriorFitter {
             "        warmthUpperStd = ${formatFloat(s.warmthUpperStd)},",
             "        warmthLowerMean = ${formatFloat(s.warmthLowerMean)},",
             "        warmthLowerStd = ${formatFloat(s.warmthLowerStd)},",
-            "        warmthHeadAndFeetMean = ${formatFloat(s.warmthHeadAndFeetMean)},",
-            "        warmthHeadAndFeetStd = ${formatFloat(s.warmthHeadAndFeetStd)},",
+            "        warmthHeadMean = ${formatFloat(s.warmthHeadMean)},",
+            "        warmthHeadStd = ${formatFloat(s.warmthHeadStd)},",
+            "        warmthFeetMean = ${formatFloat(s.warmthFeetMean)},",
+            "        warmthFeetStd = ${formatFloat(s.warmthFeetStd)},",
+            "        warmthAccessoriesMean = ${formatFloat(s.warmthAccessoriesMean)},",
+            "        warmthAccessoriesStd = ${formatFloat(s.warmthAccessoriesStd)},",
             "        layerCountUpperMean = ${formatFloat(s.layerCountUpperMean)},",
             "        layerCountUpperStd = ${formatFloat(s.layerCountUpperStd)},",
             "        totalWarmthMean = ${formatFloat(s.totalWarmthMean)},",
@@ -415,7 +426,9 @@ internal object PopulationPriorFitter {
         val (tM, tS) = meanAndStd(samples.map { it.raw.tempC })
         val (uM, uS) = meanAndStd(samples.map { it.raw.warmthUpper })
         val (lM, lS) = meanAndStd(samples.map { it.raw.warmthLower })
-        val (hfM, hfS) = meanAndStd(samples.map { it.raw.warmthHeadAndFeet })
+        val (hM, hS) = meanAndStd(samples.map { it.raw.warmthHead })
+        val (fM, fS) = meanAndStd(samples.map { it.raw.warmthFeet })
+        val (aM, aS) = meanAndStd(samples.map { it.raw.warmthAccessories })
         val (lyM, lyS) = meanAndStd(samples.map { it.raw.layerCountUpper })
         val (totM, totS) = meanAndStd(samples.map { it.raw.totalWarmth })
         return FeatureScaler(
@@ -425,8 +438,12 @@ internal object PopulationPriorFitter {
             warmthUpperStd = uS,
             warmthLowerMean = lM,
             warmthLowerStd = lS,
-            warmthHeadAndFeetMean = hfM,
-            warmthHeadAndFeetStd = hfS,
+            warmthHeadMean = hM,
+            warmthHeadStd = hS,
+            warmthFeetMean = fM,
+            warmthFeetStd = fS,
+            warmthAccessoriesMean = aM,
+            warmthAccessoriesStd = aS,
             layerCountUpperMean = lyM,
             layerCountUpperStd = lyS,
             totalWarmthMean = totM,

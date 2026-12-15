@@ -1,7 +1,8 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.scoring
 
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
+import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.wardrobe.isDefaultPiece
 import kotlin.math.abs
 

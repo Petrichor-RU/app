@@ -1,4 +1,4 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.model
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
@@ -15,7 +15,9 @@ internal data class RawOutfitSignals(
     val isRainy: Boolean,
     val warmthUpper: Double,
     val warmthLower: Double,
-    val warmthHeadAndFeet: Double,
+    val warmthHead: Double,
+    val warmthFeet: Double,
+    val warmthAccessories: Double,
     val layerCountUpper: Double,
 ) {
     val totalWarmth: Double
@@ -23,10 +25,10 @@ internal data class RawOutfitSignals(
 }
 
 /**
- * Active hierarchical feature layout appended after the 12 core features:
- *  - `typeOffset..materialOffset-1`: CBF clothing type indicators (`MAX_ACTIVE_TYPES = 20`).
- *  - `materialOffset..pieceOffset-1`: CBF concrete material indicators (`MAX_ACTIVE_MATERIALS = 7`).
- *  - `pieceOffset..dimension-1`: per-garment residual indicators (`MAX_ACTIVE_PIECES = 24`).
+ * Active hierarchical feature layout appended after the core features:
+ *  - `typeOffset..materialOffset-1`: CBF clothing type counts (`MAX_ACTIVE_TYPES = 20`).
+ *  - `materialOffset..pieceOffset-1`: CBF concrete material counts (`MAX_ACTIVE_MATERIALS = 7`).
+ *  - `pieceOffset..dimension-1`: per-garment residual indicators (`MAX_ACTIVE_PIECES = 64`).
  */
 internal data class ActiveFeatureIndex(
     val activeTypeIds: List<Long> = emptyList(),
@@ -49,9 +51,10 @@ internal data class ActiveFeatureIndex(
 }
 
 /**
- * Fixed means and standard deviations for the 6 continuous core inputs, anchored to a
+ * Fixed means and standard deviations for the 8 continuous core inputs, anchored to a
  * [ComfortPrior] so sparse personal histories never suffer variance collapse.
  */
+@Suppress("LongParameterList") // flat primitive fields mirror the 8 continuous core feature statistics
 internal data class FeatureScaler(
     val tempCMean: Double,
     val tempCStd: Double,
@@ -59,8 +62,12 @@ internal data class FeatureScaler(
     val warmthUpperStd: Double,
     val warmthLowerMean: Double,
     val warmthLowerStd: Double,
-    val warmthHeadAndFeetMean: Double,
-    val warmthHeadAndFeetStd: Double,
+    val warmthHeadMean: Double,
+    val warmthHeadStd: Double,
+    val warmthFeetMean: Double,
+    val warmthFeetStd: Double,
+    val warmthAccessoriesMean: Double,
+    val warmthAccessoriesStd: Double,
     val layerCountUpperMean: Double,
     val layerCountUpperStd: Double,
     val totalWarmthMean: Double,
@@ -71,7 +78,9 @@ internal data class FeatureScaler(
             tempCMean,
             warmthUpperMean,
             warmthLowerMean,
-            warmthHeadAndFeetMean,
+            warmthHeadMean,
+            warmthFeetMean,
+            warmthAccessoriesMean,
             layerCountUpperMean,
             totalWarmthMean,
         ).all { it.isFinite() } &&
@@ -79,42 +88,47 @@ internal data class FeatureScaler(
                 tempCStd,
                 warmthUpperStd,
                 warmthLowerStd,
-                warmthHeadAndFeetStd,
+                warmthHeadStd,
+                warmthFeetStd,
+                warmthAccessoriesStd,
                 layerCountUpperStd,
                 totalWarmthStd,
             ).all { it.isFinite() && it > 0.0 }
 }
 
 /**
- * Hierarchical feature extraction (`CORE_FEATURE_COUNT = 12` core features + up to
- * `MAX_ACTIVE_TYPES = 20` CBF type indicators + up to `MAX_ACTIVE_MATERIALS = 7` CBF concrete
- * material indicators + up to `MAX_ACTIVE_PIECES = 24` per-garment residuals; `d <= 63`):
+ * Hierarchical feature extraction (`CORE_FEATURE_COUNT = 15` core features + up to
+ * `MAX_ACTIVE_TYPES = 20` CBF type counts + up to `MAX_ACTIVE_MATERIALS = 7` CBF concrete
+ * material counts + up to `MAX_ACTIVE_PIECES = 64` per-garment residuals; `d <= 106`):
  *  0. `1.0` (lightly regularised personal intercept)
  *  1. `temp_std`
  *  2. `isRainy` (`1.0` / `0.0`)
  *  3. `upper_std`
  *  4. `lower_std`
- *  5. `headFeet_std` (extremities & warm accessories: `HEAD + 0.20 * FEET + warm ACCESSORIES`,
- *     down-weighting footwear because shoe warmth has a minor effect on overall body comfort)
- *  6. `layers_std`
- *  7. `temp_std * total_std`
- *  8. `total_std^2`
- *  9. `isRainy * upper_std`
- *  10. `temp_std^2`
- *  11. `temp_std * headFeet_std`
- *  12..(12+T-1). Active CBF clothing type indicators (`1.0` if any piece has that type, else `0.0`)
- *  (12+T)..(12+T+M-1). Active CBF concrete material indicators (excluding [Material.UNKNOWN])
- *  (12+T+M)..(12+T+M+P-1). Active per-garment residual indicators (`1.0` if present, else `0.0`)
+ *  5. `head_std`
+ *  6. `feet_std`
+ *  7. `accessories_std`
+ *  8. `layers_std`
+ *  9. `temp_std * total_std`
+ *  10. `total_std^2`
+ *  11. `isRainy * upper_std`
+ *  12. `temp_std^2`
+ *  13. `temp_std * head_std`
+ *  14. `temp_std * accessories_std`
+ *  15..(15+T-1). Active CBF clothing type counts
+ *  (15+T)..(15+T+M-1). Active CBF concrete material counts (excluding [Material.UNKNOWN])
+ *  (15+T+M)..(15+T+M+P-1). Active per-garment residual indicators (`1.0` if present, else `0.0`)
  */
 internal object FeatureExtractor {
-    const val CORE_FEATURE_COUNT = 12
-    const val LINEAR_FEATURE_END_INDEX = 6
-    const val FOOTWEAR_WARMTH_WEIGHT = 0.20
+    const val CORE_FEATURE_COUNT = 15
+    const val UPPER_WARMTH_INDEX = 3
+    const val LOWER_WARMTH_INDEX = 4
+    const val LINEAR_FEATURE_END_INDEX = 8
     const val MIN_CONTENT_OBSERVATIONS = 2
     const val MAX_ACTIVE_TYPES = 20
     const val MAX_ACTIVE_MATERIALS = 7
     const val MIN_PIECE_OBSERVATIONS = 2
-    const val MAX_ACTIVE_PIECES = 24
+    const val MAX_ACTIVE_PIECES = 64
     const val MAX_TOTAL_FEATURES = CORE_FEATURE_COUNT + MAX_ACTIVE_TYPES + MAX_ACTIVE_MATERIALS + MAX_ACTIVE_PIECES
 
     fun extractRaw(
@@ -128,10 +142,9 @@ internal object FeatureExtractor {
             isRainy = isRainy,
             warmthUpper = WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.UPPER),
             warmthLower = WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.LOWER),
-            warmthHeadAndFeet =
-                WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.HEAD) +
-                    FOOTWEAR_WARMTH_WEIGHT * WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET) +
-                    WarmthEncoding.accessoryWarmth(pieces, typeById),
+            warmthHead = WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.HEAD),
+            warmthFeet = WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.FEET),
+            warmthAccessories = WarmthEncoding.accessoryWarmth(pieces, typeById),
             layerCountUpper = WarmthEncoding.layerCount(pieces, typeById, CoverageZone.UPPER).toDouble(),
         )
 
@@ -143,7 +156,9 @@ internal object FeatureExtractor {
         val rainFlag = if (raw.isRainy) 1.0 else 0.0
         val upperStd = (raw.warmthUpper - scaler.warmthUpperMean) / scaler.warmthUpperStd
         val lowerStd = (raw.warmthLower - scaler.warmthLowerMean) / scaler.warmthLowerStd
-        val headFeetStd = (raw.warmthHeadAndFeet - scaler.warmthHeadAndFeetMean) / scaler.warmthHeadAndFeetStd
+        val headStd = (raw.warmthHead - scaler.warmthHeadMean) / scaler.warmthHeadStd
+        val feetStd = (raw.warmthFeet - scaler.warmthFeetMean) / scaler.warmthFeetStd
+        val accessoriesStd = (raw.warmthAccessories - scaler.warmthAccessoriesMean) / scaler.warmthAccessoriesStd
         val layersStd = (raw.layerCountUpper - scaler.layerCountUpperMean) / scaler.layerCountUpperStd
         val totalStd = (raw.totalWarmth - scaler.totalWarmthMean) / scaler.totalWarmthStd
         check(tempStd.isFinite()) // retains deterministic failure only on corrupt non-finite temperatures
@@ -153,13 +168,16 @@ internal object FeatureExtractor {
             rainFlag,
             upperStd,
             lowerStd,
-            headFeetStd,
+            headStd,
+            feetStd,
+            accessoriesStd,
             layersStd,
             tempStd * totalStd,
             totalStd * totalStd,
             rainFlag * upperStd,
             tempStd * tempStd,
-            tempStd * headFeetStd,
+            tempStd * headStd,
+            tempStd * accessoriesStd,
         )
     }
 
@@ -174,24 +192,13 @@ internal object FeatureExtractor {
         val full = DoubleArray(featureIndex.dimension)
         core.copyInto(full)
         for (piece in pieces) {
-            featureIndex.typeSlotById[piece.typeId]?.let { full[it] = 1.0 }
+            featureIndex.typeSlotById[piece.typeId]?.let { full[it] += 1.0 }
             if (piece.material != Material.UNKNOWN) {
-                featureIndex.materialSlotByMaterial[piece.material]?.let { full[it] = 1.0 }
+                featureIndex.materialSlotByMaterial[piece.material]?.let { full[it] += 1.0 }
             }
             featureIndex.pieceSlotById[piece.id]?.let { full[it] = 1.0 }
         }
         return full
-    }
-
-    fun extractForModel(
-        model: FittedComfortModel,
-        tempC: Double,
-        isRainy: Boolean,
-        pieces: List<ClothingPiece>,
-        typeById: Map<Long, ClothingTypeWithSupertype>,
-    ): DoubleArray {
-        val raw = extractRaw(tempC, isRainy, pieces, typeById)
-        return buildFeatures(raw, model.scaler, pieces, model.featureIndex)
     }
 
     /**
@@ -221,7 +228,7 @@ internal object FeatureExtractor {
     /**
      * Selects up to [MAX_ACTIVE_PIECES] real garment IDs (`!piece.isDefaultPiece`) observed at least
      * [MIN_PIECE_OBSERVATIONS] times across usable training history so dimensionality stays
-     * bounded (`d <= 63`), virtual pieces never leak into training, and rarely worn pieces
+     * bounded (`d <= 106`), virtual pieces never leak into training, and rarely worn pieces
      * retain a `0.0` personal residual.
      */
     fun selectActivePieceIds(usableEntries: List<OutfitEntryWithPieces>): List<Long> =

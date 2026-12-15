@@ -1,5 +1,9 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.FeatureScaler
+import nl.petrichor.app.data.recommendation.model.LinearAlgebra
+import nl.petrichor.app.data.recommendation.model.RawOutfitSignals
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -20,9 +24,11 @@ internal object OrdinalProbitMath {
     const val COMFORT_VERDICT_BOUNDARY = 0.45
     const val COMFORT_THERMAL_SIGMA = 0.75
 
-    private val thermalPriorVariances = doubleArrayOf(0.8, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.06, 0.06, 0.06, 0.06, 0.06)
+    private val thermalPriorVariances =
+        doubleArrayOf(0.8, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06)
     private const val RATING_OBSERVATION_VARIANCE = 0.64
-    private val ratingPriorVariances = doubleArrayOf(2.0, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.4, 0.4, 0.4, 0.4, 0.4)
+    private val ratingPriorVariances =
+        doubleArrayOf(2.0, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4)
 
     private const val TAIL_GUARD_Z = 6.0
     private const val MAX_DELTA2 = 0.999999

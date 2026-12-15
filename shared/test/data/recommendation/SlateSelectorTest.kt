@@ -3,6 +3,9 @@ package nl.petrichor.app.data.recommendation
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.model.FittedComfortModel
+import nl.petrichor.app.data.recommendation.scoring.EvaluatedCandidate
+import nl.petrichor.app.data.recommendation.scoring.SlateSelector
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -16,6 +16,10 @@ import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.shortsType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.sneakerType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.sweaterType
 import nl.petrichor.app.data.recommendation.SurveyHistoryFixtures.teeType
+import nl.petrichor.app.data.recommendation.candidates.DefaultGarmentTemplates
+import nl.petrichor.app.data.recommendation.candidates.DefaultWardrobeCatalogue
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.PopulationPrior
 import nl.petrichor.app.data.wardrobe.BuiltInClothingTypes
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
@@ -481,11 +485,12 @@ class DefaultWardrobeAdaptationTest {
                     pieces = slot1.pieces,
                     typeById = DefaultGarmentTemplates.fallbackTypeById,
                 )
+            val extremityWarmth = raw.warmthHead + raw.warmthAccessories
             assertTrue(
-                raw.warmthHeadAndFeet <= prevExtremityWarmth + 1e-9,
-                "Expected non-increasing Slot 1 extremity warmth at $tempC C: ${raw.warmthHeadAndFeet} > $prevExtremityWarmth",
+                extremityWarmth <= prevExtremityWarmth + 1e-9,
+                "Expected non-increasing Slot 1 extremity warmth at $tempC C: $extremityWarmth > $prevExtremityWarmth",
             )
-            prevExtremityWarmth = raw.warmthHeadAndFeet
+            prevExtremityWarmth = extremityWarmth
 
             val hasGlovesInSlot1 = slot1.pieces.any { it.name == "Gloves" }
             assertFalse(glovesDroppedInSlot1 && hasGlovesInSlot1, "Gloves flickered back on in Slot 1 at $tempC C")

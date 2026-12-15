@@ -1,6 +1,7 @@
 package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.candidates.LoggedCandidateBuilder
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
@@ -252,5 +253,62 @@ class GarmentEligibilityAndBuilderTest {
         val replaced = assertNotNull(LoggedCandidateBuilder.build(context).firstOrNull { it.loggedEntry?.entry?.id == logged.entry.id })
         assertFalse(jacket in replaced.pieces)
         assertEquals(setOf(cleanTee.id, jeans.id), replaced.pieces.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `laundry replacement prefers clean jacket whose learned effectiveWarmth fits forecast`() {
+        val dirtyJacket =
+            jacket.copy(
+                id = 210L,
+                name = "Dirty Jacket",
+                laundryUntilEpochMs = SurveyHistoryFixtures.DEFAULT_NOW_EPOCH_MS + 10_000,
+            )
+        val warmParka = jacket.copy(id = 211L, name = "Warm Parka")
+        val lightShell = jacket.copy(id = 212L, name = "Light Shell")
+
+        val history =
+            (0 until 5).flatMap { idx ->
+                listOf(
+                    SurveyHistoryFixtures.surveyedEntry(
+                        id = idx * 2L + 1L,
+                        dayOffset = idx * 2 - 20,
+                        tempC = 10.0,
+                        pieces = listOf(tee, warmParka, jeans),
+                        score = 3,
+                        verdict = WarmthVerdict.TOO_WARM,
+                    ),
+                    SurveyHistoryFixtures.surveyedEntry(
+                        id = idx * 2L + 2L,
+                        dayOffset = idx * 2 - 19,
+                        tempC = 10.0,
+                        pieces = listOf(tee, lightShell, jeans),
+                        score = 3,
+                        verdict = WarmthVerdict.TOO_COLD,
+                    ),
+                )
+            }
+        val loggedDirty = SurveyHistoryFixtures.surveyedEntry(99L, -1, 4.0, listOf(tee, dirtyJacket, jeans), 5, WarmthVerdict.PERFECT)
+
+        val coldContext =
+            RecommendationEngine.prepareContext(
+                SurveyHistoryFixtures.input(
+                    pieces = listOf(tee, dirtyJacket, warmParka, lightShell, jeans),
+                    tempC = 4.0,
+                    entries = history + loggedDirty,
+                ),
+            )
+        val coldReplaced = assertNotNull(LoggedCandidateBuilder.build(coldContext).firstOrNull { it.loggedEntry?.entry?.id == 99L })
+        assertTrue(warmParka in coldReplaced.pieces, "Expected Warm Parka replacement at 4C, got ${coldReplaced.pieces.map { it.name }}")
+
+        val mildContext =
+            RecommendationEngine.prepareContext(
+                SurveyHistoryFixtures.input(
+                    pieces = listOf(tee, dirtyJacket, warmParka, lightShell, jeans),
+                    tempC = 15.0,
+                    entries = history + loggedDirty,
+                ),
+            )
+        val mildReplaced = assertNotNull(LoggedCandidateBuilder.build(mildContext).firstOrNull { it.loggedEntry?.entry?.id == 99L })
+        assertTrue(lightShell in mildReplaced.pieces, "Expected Light Shell replacement at 15C, got ${mildReplaced.pieces.map { it.name }}")
     }
 }

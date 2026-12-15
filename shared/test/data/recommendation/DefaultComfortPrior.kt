@@ -1,5 +1,10 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureScaler
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
+import nl.petrichor.app.data.recommendation.scoring.Scoring
+
 /**
  * Analytical, scale-calibrated baseline prior retained in test code as a benchmark baseline
  * aligned with [WarmthEncoding]'s warmth range (`0.04..2.60`, e.g. a linen T-shirt and linen
@@ -19,8 +24,12 @@ internal object DefaultComfortPrior {
             warmthUpperStd = 0.50,
             warmthLowerMean = 0.35,
             warmthLowerStd = 0.20,
-            warmthHeadAndFeetMean = 0.15,
-            warmthHeadAndFeetStd = 0.15,
+            warmthHeadMean = 0.08,
+            warmthHeadStd = 0.15,
+            warmthFeetMean = 0.30,
+            warmthFeetStd = 0.25,
+            warmthAccessoriesMean = 0.08,
+            warmthAccessoriesStd = 0.15,
             layerCountUpperMean = 1.5,
             layerCountUpperStd = 0.7,
             totalWarmthMean = 1.05,
@@ -29,11 +38,11 @@ internal object DefaultComfortPrior {
 
     // Quadratic comfort peak matching W_ideal(T, rain) without flat-clipping at 5.0.
     private val defaultRatingWeights: DoubleArray =
-        doubleArrayOf(4.20, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.92, -0.42, 0.30, 0.0, 0.0)
+        doubleArrayOf(4.20, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.92, -0.42, 0.30, 0.0, 0.0, 0.0)
 
-    // Baseline thermal sensation: 1.5 * (totalWarmth - W_ideal(T, rain)) + 0.15 * headFeet_std.
+    // Baseline thermal sensation: 1.5 * (totalWarmth - W_ideal(T, rain)) + extremity adjustments.
     private val defaultThermalWeights: DoubleArray =
-        doubleArrayOf(0.0, 0.90, -0.30, 0.75, 0.30, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        doubleArrayOf(0.0, 0.90, -0.30, 0.75, 0.30, 0.12, 0.04, 0.12, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
     val prior: ComfortPrior
         get() =

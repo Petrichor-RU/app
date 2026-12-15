@@ -1,5 +1,9 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.recommendation.model.ComfortPrior
+import nl.petrichor.app.data.recommendation.model.FeatureExtractor
+import nl.petrichor.app.data.recommendation.model.PopulationPrior
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -16,8 +20,9 @@ class PopulationPriorSyncTest {
     private companion object {
         const val TOLERANCE = 1e-5
         const val LOWER_STD_INDEX = 4
-        const val TEMP_SQUARED_INDEX = 10
-        const val TEMP_HEAD_FEET_INDEX = 11
+        const val TEMP_SQUARED_INDEX = 12
+        const val TEMP_HEAD_INDEX = 13
+        const val TEMP_ACCESSORIES_INDEX = 14
     }
 
     @Test
@@ -35,8 +40,12 @@ class PopulationPriorSyncTest {
             "Expected negative rating weight for temp_std^2, got ${fitted.ratingWeights[TEMP_SQUARED_INDEX]}",
         )
         assertTrue(
-            fitted.ratingWeights[TEMP_HEAD_FEET_INDEX] < 0.0,
-            "Expected negative rating weight for temp_std * headFeet_std, got ${fitted.ratingWeights[TEMP_HEAD_FEET_INDEX]}",
+            fitted.ratingWeights[TEMP_HEAD_INDEX] < 0.0,
+            "Expected negative rating weight for temp_std * head_std, got ${fitted.ratingWeights[TEMP_HEAD_INDEX]}",
+        )
+        assertTrue(
+            fitted.ratingWeights[TEMP_ACCESSORIES_INDEX] < 0.0,
+            "Expected negative rating weight for temp_std * accessories_std, got ${fitted.ratingWeights[TEMP_ACCESSORIES_INDEX]}",
         )
 
         val pop = fit.populationHoldout
@@ -93,8 +102,12 @@ class PopulationPriorSyncTest {
         check("warmthUpperStd", cs.warmthUpperStd, fs.warmthUpperStd)
         check("warmthLowerMean", cs.warmthLowerMean, fs.warmthLowerMean)
         check("warmthLowerStd", cs.warmthLowerStd, fs.warmthLowerStd)
-        check("warmthHeadAndFeetMean", cs.warmthHeadAndFeetMean, fs.warmthHeadAndFeetMean)
-        check("warmthHeadAndFeetStd", cs.warmthHeadAndFeetStd, fs.warmthHeadAndFeetStd)
+        check("warmthHeadMean", cs.warmthHeadMean, fs.warmthHeadMean)
+        check("warmthHeadStd", cs.warmthHeadStd, fs.warmthHeadStd)
+        check("warmthFeetMean", cs.warmthFeetMean, fs.warmthFeetMean)
+        check("warmthFeetStd", cs.warmthFeetStd, fs.warmthFeetStd)
+        check("warmthAccessoriesMean", cs.warmthAccessoriesMean, fs.warmthAccessoriesMean)
+        check("warmthAccessoriesStd", cs.warmthAccessoriesStd, fs.warmthAccessoriesStd)
         check("layerCountUpperMean", cs.layerCountUpperMean, fs.layerCountUpperMean)
         check("layerCountUpperStd", cs.layerCountUpperStd, fs.layerCountUpperStd)
         check("totalWarmthMean", cs.totalWarmthMean, fs.totalWarmthMean)

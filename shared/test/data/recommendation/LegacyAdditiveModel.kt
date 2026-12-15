@@ -1,6 +1,9 @@
 package nl.petrichor.app.data.recommendation
 
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
+import nl.petrichor.app.data.recommendation.model.LinearAlgebra
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
+import nl.petrichor.app.data.recommendation.scoring.entryTemperature
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone

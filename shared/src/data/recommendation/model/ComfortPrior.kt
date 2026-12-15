@@ -1,9 +1,9 @@
-package nl.petrichor.app.data.recommendation
+package nl.petrichor.app.data.recommendation.model
 
 /**
  * Prior distribution centre for [ComfortModel.fit] and [FittedComfortModel.fromPrior].
  *
- * Bundles the reference [scaler] with the 12-element core weight vectors for both the 1–5
+ * Bundles the reference [scaler] with the core weight vectors for both the 1–5
  * feeling rating target and the `-1 / 0 / +1` thermal sensation target so both targets
  * share one consistent coordinate system. Custom priors (e.g. a population prior fitted from
  * an external dataset) can be injected cleanly via this type.
