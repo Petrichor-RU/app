@@ -18,8 +18,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import nl.petrichor.app.data.affiliate.adapters.FlipkartAdapter
 import nl.petrichor.app.data.affiliate.adapters.staticAdapters
-import nl.petrichor.app.data.location.LocationSearchRepository
 import nl.petrichor.app.data.location.currentCoordinates
+import nl.petrichor.app.data.location.sharedLocationSearchRepository
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.Place
@@ -257,7 +257,7 @@ class AffiliateFeed(
 internal suspend fun defaultCountryCode(
     place: Place?,
     deviceCoordinates: suspend () -> Coordinates? = ::currentCoordinates,
-    reverseGeocode: suspend (Coordinates) -> String? = { coords -> sharedSearchRepository.countryCodeFor(coords).getOrNull() },
+    reverseGeocode: suspend (Coordinates) -> String? = { coords -> sharedLocationSearchRepository.countryCodeFor(coords).getOrNull() },
 ): String? {
     // Each step is isolated so a device/geocode failure still falls back to the selected place.
     val device =
@@ -288,9 +288,6 @@ internal suspend fun defaultCountryCode(
                 }.getOrNull()
         }
 }
-
-/** One shared repository for all reverse-geocoding lookups, so each fetch does not spin up a new HTTP client. */
-private val sharedSearchRepository: LocationSearchRepository by lazy { LocationSearchRepository() }
 
 /**
  * The default adapter chain, in precedence order: the hand-picked static recommendations first
