@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 
 /**
@@ -34,7 +35,7 @@ import nl.petrichor.app.data.recommendation.OutfitCandidate
  */
 @Composable
 internal fun OutfitOptionSelector(
-    candidates: List<OutfitCandidate>,
+    candidates: ImmutableList<OutfitCandidate>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,

@@ -342,4 +342,3 @@ private data class MaxDimensionBenchmarkFixture(
     val entries: List<OutfitEntryWithPieces>,
     val candidateOutfits: List<List<ClothingPiece>>,
 )
-

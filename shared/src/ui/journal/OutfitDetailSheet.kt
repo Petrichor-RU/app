@@ -173,7 +173,7 @@ private fun LaundryChooserDialog(
     LaundryDurationDialog(
         title = "Mark outfit in laundry",
         onDismiss = onDismiss,
-        onChosen = onChoose,
+        onChoose = onChoose,
     )
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableMap
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
@@ -46,9 +47,9 @@ private val SELFIE_ONLY_MAX_HEIGHT = 360.dp
 @Composable
 internal fun CandidateCard(
     candidate: OutfitCandidate,
-    typeById: Map<Long, ClothingTypeWithSupertype>,
+    typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
     minHeight: Dp,
-    onContentHeightMeasured: (Int) -> Unit,
+    onContentHeightMeasure: (Int) -> Unit,
     onMarkPieceLaundry: (ClothingPiece) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -62,7 +63,7 @@ internal fun CandidateCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { onContentHeightMeasured(it.height) }
+                    .onSizeChanged { onContentHeightMeasure(it.height) }
                     .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),

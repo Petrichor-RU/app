@@ -40,4 +40,3 @@ internal data class ComfortPrior(
         return result
     }
 }
-

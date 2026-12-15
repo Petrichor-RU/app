@@ -97,7 +97,7 @@ internal fun CandidatePager(
         LaundryDurationDialog(
             message = "$pieceLabel will be left out of suggestions. For how long?",
             onDismiss = { laundryTarget = null },
-            onChosen = { days ->
+            onChoose = { days ->
                 laundryTarget = null
                 onMarkPieceLaundry(piece.id, days)
             },
@@ -158,7 +158,7 @@ private fun CandidateCarousel(
                 candidate = candidates[page],
                 typeById = typeById,
                 minHeight = uniformMinHeight,
-                onContentHeightMeasured = { heightPx ->
+                onContentHeightMeasure = { heightPx ->
                     if (pageHeightsPx[page] != heightPx) {
                         pageHeightsPx[page] = heightPx
                     }
@@ -169,4 +169,3 @@ private fun CandidateCarousel(
         }
     }
 }
-

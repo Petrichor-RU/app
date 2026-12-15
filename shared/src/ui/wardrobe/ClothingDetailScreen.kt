@@ -119,7 +119,7 @@ fun ClothingDetailScreen(
     if (showLaundryChooser) {
         LaundryDurationDialog(
             onDismiss = { showLaundryChooser = false },
-            onChosen = { days ->
+            onChoose = { days ->
                 showLaundryChooser = false
                 onMarkLaundry(days)
             },

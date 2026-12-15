@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +37,6 @@ import io.github.ismoy.imagepickerkmp.picker.ImagePickerKMPState
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
 import io.github.ismoy.imagepickerkmp.picker.PhotoResult
 import io.github.ismoy.imagepickerkmp.picker.rememberImagePickerKMP
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
@@ -54,9 +52,6 @@ import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.RadioIcon
 import nl.petrichor.app.ui.rememberStoredImagePainter
-
-private const val MATERIAL_NOT_SELECTED = "Not selected"
-private const val WARMTH_AUTO_LABEL = "Auto (from type & material)"
 
 /**
  * Dialog for adding/editing clothing items. Shared by the add and edit flows: a type is required
@@ -78,22 +73,12 @@ fun AddClothingDialog(
 
     val imagePicker = rememberImagePicker()
     val selectedPhoto = (imagePicker.result as? ImagePickerResult.Success)?.first
-    var selectedPhotoPainter by remember { mutableStateOf<Painter?>(null) }
-
     LaunchedEffect(selectedPhoto) {
         if (selectedPhoto != null) {
             form.useNewImage = true
         }
     }
-
-    LaunchedEffect(selectedPhoto, form.useNewImage) {
-        selectedPhotoPainter =
-            if (form.useNewImage && selectedPhoto != null) {
-                MediaStorage.loadPhotoPainter(selectedPhoto)
-            } else {
-                null
-            }
-    }
+    val selectedPhotoPainter = rememberSelectedPhotoPainter(selectedPhoto, form.useNewImage)
 
     AlertDialog(
         onDismissRequest = { },
@@ -137,6 +122,24 @@ fun AddClothingDialog(
     )
 }
 
+/** Loads a painter for [selectedPhoto] when [useNewImage] is active. */
+@Composable
+private fun rememberSelectedPhotoPainter(
+    selectedPhoto: PhotoResult?,
+    useNewImage: Boolean,
+): Painter? {
+    var painter by remember { mutableStateOf<Painter?>(null) }
+    LaunchedEffect(selectedPhoto, useNewImage) {
+        painter =
+            if (useNewImage && selectedPhoto != null) {
+                MediaStorage.loadPhotoPainter(selectedPhoto)
+            } else {
+                null
+            }
+    }
+    return painter
+}
+
 /** The image picker with the app-wide config: single gallery photo, rotate/crop disabled. */
 @Composable
 private fun rememberImagePicker(): ImagePickerKMPState =
@@ -154,7 +157,7 @@ private fun rememberImagePicker(): ImagePickerKMPState =
     )
 
 /** The dialog's form state; edit mode starts with the existing values, add mode with empty ones. */
-private class ClothingFormState(
+internal class ClothingFormState(
     clothing: ClothingPiece?,
     typeCatalog: ClothingTypeCatalog,
 ) {
@@ -196,14 +199,8 @@ private fun ImagePickerSection(
     )
 
     ImagePickerButtons(
-        onGallery = {
-            form.useNewImage = true
-            imagePicker.launchGallery()
-        },
-        onCamera = {
-            form.useNewImage = true
-            imagePicker.launchCamera()
-        },
+        onGallery = { imagePicker.launchGallery() },
+        onCamera = { imagePicker.launchCamera() },
         cameraEnabled = isCameraAvailable(),
     )
 
@@ -229,89 +226,6 @@ private fun ImagePickerSection(
     form.saveError?.let { error ->
         Text(error, color = MaterialTheme.colorScheme.error)
     }
-}
-
-/** The name, type, material, warmth and notes fields. */
-@Composable
-private fun ClothingFields(
-    form: ClothingFormState,
-    typeCatalog: ClothingTypeCatalog,
-) {
-    NameField(name = form.name, onNameChange = { form.name = it })
-
-    MenuSelector(
-        label = "Type (required):",
-        valueText = form.selectedType?.name ?: "Select type (required)",
-        expanded = form.showTypeMenu,
-        arrowContentDescription = "Select type",
-        onOpen = { form.showTypeMenu = true },
-        onDismiss = { form.showTypeMenu = false },
-        items =
-            typeCatalog.types
-                .map { type ->
-                    type.name to {
-                        form.selectedType = type
-                        if (type.warmth <= 0.0) {
-                            form.selectedWarmthLevel = null
-                        }
-                        form.showTypeMenu = false
-                    }
-                }.toImmutableList(),
-    )
-
-    MenuSelector(
-        label = "Material (optional):",
-        valueText = form.selectedMaterial?.displayName ?: MATERIAL_NOT_SELECTED,
-        expanded = form.showMaterialMenu,
-        arrowContentDescription = "Select material",
-        onOpen = { form.showMaterialMenu = true },
-        onDismiss = { form.showMaterialMenu = false },
-        items =
-            (
-                listOf(
-                    MATERIAL_NOT_SELECTED to {
-                        form.selectedMaterial = null
-                        form.showMaterialMenu = false
-                    },
-                ) +
-                    Material.entries
-                        .filter { it != Material.UNKNOWN }
-                        .map { material ->
-                            material.displayName to {
-                                form.selectedMaterial = material
-                                form.showMaterialMenu = false
-                            }
-                        }
-            ).toImmutableList(),
-    )
-
-    if ((form.selectedType?.warmth ?: 1.0) > 0.0) {
-        MenuSelector(
-            label = "Warmth for this type (optional):",
-            valueText = form.selectedWarmthLevel?.let(WarmthLevel::optionLabel) ?: WARMTH_AUTO_LABEL,
-            expanded = form.showWarmthMenu,
-            arrowContentDescription = "Select warmth",
-            onOpen = { form.showWarmthMenu = true },
-            onDismiss = { form.showWarmthMenu = false },
-            items =
-                (
-                    listOf(
-                        WARMTH_AUTO_LABEL to {
-                            form.selectedWarmthLevel = null
-                            form.showWarmthMenu = false
-                        },
-                    ) +
-                        WarmthLevel.options.map { (level, label) ->
-                            label to {
-                                form.selectedWarmthLevel = level
-                                form.showWarmthMenu = false
-                            }
-                        }
-                ).toImmutableList(),
-        )
-    }
-
-    NotesField(notes = form.notes, onNotesChange = { form.notes = it })
 }
 
 /** The confirm button; runs the save and keeps the dialog open on failure. */
@@ -372,20 +286,9 @@ private suspend fun performSave(
 ) {
     val imagePath =
         when {
-            form.useNewImage && selectedPhoto != null -> {
-                MediaStorage.copyToPermanentStorage(selectedPhoto)
-            }
-
-            clothing != null && !form.useNewImage -> {
-                clothing.imagePath
-            }
-
-            else -> {
-                selectedPhoto
-                    ?.let {
-                        MediaStorage.copyToPermanentStorage(it)
-                    }.orEmpty()
-            }
+            form.useNewImage && selectedPhoto != null -> MediaStorage.copyToPermanentStorage(selectedPhoto)
+            clothing != null -> clothing.imagePath
+            else -> ""
         }
 
     onSave(
@@ -502,33 +405,4 @@ private fun KeepImageOption(
             RadioIcon(selected = !useNewImage, contentDescription = "Keep current image")
         }
     }
-}
-
-@Composable
-private fun NameField(
-    name: String,
-    onNameChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = name,
-        onValueChange = onNameChange,
-        label = { Text("Name (optional)") },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-    )
-}
-
-@Composable
-private fun NotesField(
-    notes: String,
-    onNotesChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = notes,
-        onValueChange = onNotesChange,
-        label = { Text("Notes (optional)") },
-        modifier = Modifier.fillMaxWidth(),
-        minLines = 3,
-        maxLines = 5,
-    )
 }

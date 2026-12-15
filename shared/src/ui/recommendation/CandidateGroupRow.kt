@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.recommendation.OutfitGroup
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.isDefaultPiece
@@ -93,7 +95,7 @@ internal fun CandidateGroupRow(
             )
         } else {
             MultiPieceSwitcher(
-                pieces = pieces,
+                pieces = pieces.toImmutableList(),
                 activeIndex = currentIndex,
                 lastDirection = lastDirection,
                 groupLabel = group.label,
@@ -146,7 +148,7 @@ private fun ZoneHeader(
 
 @Composable
 private fun MultiPieceSwitcher(
-    pieces: List<ClothingPiece>,
+    pieces: ImmutableList<ClothingPiece>,
     activeIndex: Int,
     lastDirection: StepDirection,
     groupLabel: String,

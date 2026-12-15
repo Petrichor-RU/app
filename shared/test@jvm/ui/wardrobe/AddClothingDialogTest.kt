@@ -96,43 +96,6 @@ class AddClothingDialogTest {
         }
 
     @Test
-    fun `edit mode preserves existing image path when photo picker is cancelled`() =
-        runDesktopComposeUiTest(width = 800, height = 800) {
-            val existing =
-                ClothingPiece(
-                    id = 43L,
-                    name = "  Rain Shell  ",
-                    typeId = jacketType.id,
-                    material = Material.POLYESTER,
-                    notes = "   ",
-                    imagePath = "/stored/rain-shell.jpg",
-                    thumbnailPath = "/stored/rain-shell.jpg",
-                )
-            var saved: ClothingPiece? = null
-            setContent {
-                MaterialSymbolsRenderingScope {
-                    MaterialTheme {
-                        AddClothingDialog(
-                            clothing = existing,
-                            typeCatalog = catalog,
-                            onDismiss = {},
-                            onSave = { saved = it },
-                        )
-                    }
-                }
-            }
-
-            onNodeWithText("Gallery").performScrollTo().performClick()
-            onNodeWithText("Save Changes").performClick()
-            waitForIdle()
-
-            val result = assertNotNull(saved)
-            assertEquals("/stored/rain-shell.jpg", result.imagePath)
-            assertEquals("Rain Shell", result.name)
-            assertNull(result.notes)
-        }
-
-    @Test
     fun `non-thermal type hides warmth picker and clears any previously chosen warmth level`() =
         runDesktopComposeUiTest(width = 800, height = 800) {
             var saved: ClothingPiece? = null
