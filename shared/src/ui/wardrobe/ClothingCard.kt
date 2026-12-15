@@ -1,6 +1,5 @@
 package nl.petrichor.app.ui.wardrobe
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,18 +17,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.ui.ImageSize
+import nl.petrichor.app.data.wardrobe.isDefaultPiece
 import nl.petrichor.app.ui.icons.LaundryIcon
-import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
 import nl.petrichor.app.ui.icons.SelectionIcon
-import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
- * Card component for displaying a clothing item in the wardrobe.
+ * Card component for displaying a clothing item in the wardrobe or suggestions tab.
+ * Virtual default garments render bundled artwork (or a placeholder when pending) with a
+ * "Sample" badge at the top-start; user garments render their stored photo.
  * When [onLaundryClick] is provided (recommendation screen), a laundry badge is shown
  * at the top right of the card.
  * When [isSelected] is non-null (piece picker), a selection badge is shown
@@ -38,34 +37,40 @@ import nl.petrichor.app.ui.rememberStoredImagePainter
 @Composable
 fun ClothingCard(
     clothing: ClothingPiece,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
     isSelected: Boolean? = null,
     onLaundryClick: (() -> Unit)? = null,
 ) {
+    val clickModifier =
+        if (onClick != null) {
+            Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)
+        } else {
+            Modifier.semantics(mergeDescendants = true) {}
+        }
     Card(
         modifier =
             modifier
                 .aspectRatio(1f)
-                .clickable(onClick = onClick),
+                .then(clickModifier),
         shape = MaterialTheme.shapes.medium,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val painter = rememberStoredImagePainter(clothing.imagePath, ImageSize.THUMBNAIL)
-            if (painter != null) {
-                Image(
-                    painter = painter,
-                    contentDescription = clothing.name ?: "Clothing item",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                PhotoPlaceholderIcon(
-                    contentDescription = clothing.name ?: "Clothing item",
-                    modifier = Modifier.fillMaxSize(0.5f),
+            ClothingPieceArtwork(
+                clothing = clothing,
+                contentDescription = clothing.name ?: "Clothing item",
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (clothing.isDefaultPiece) {
+                CardCornerBadge(
+                    text = "Sample",
+                    containerColour = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColour = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.align(Alignment.TopStart),
                 )
             }
 

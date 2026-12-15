@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +40,7 @@ import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.WarmthLevel
 import nl.petrichor.app.ui.ImageSize
+import nl.petrichor.app.ui.LaundryDurationDialog
 import nl.petrichor.app.ui.epochMsToLocalDate
 import nl.petrichor.app.ui.icons.LaundryIcon
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
@@ -120,7 +119,7 @@ fun ClothingDetailScreen(
     if (showLaundryChooser) {
         LaundryDurationDialog(
             onDismiss = { showLaundryChooser = false },
-            onMarkLaundry = { days ->
+            onChosen = { days ->
                 showLaundryChooser = false
                 onMarkLaundry(days)
             },
@@ -140,25 +139,6 @@ private fun DetailEditFab(onEdit: () -> Unit) {
             contentDescription = "Edit clothing item",
         )
     }
-}
-
-/** Laundry duration chooser: 1 or 2 days. */
-@Composable
-private fun LaundryDurationDialog(
-    onDismiss: () -> Unit,
-    onMarkLaundry: (days: Int) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Mark in laundry") },
-        text = { Text("For how long?") },
-        confirmButton = {
-            TextButton(onClick = { onMarkLaundry(1) }) { Text("For 1 day") }
-        },
-        dismissButton = {
-            TextButton(onClick = { onMarkLaundry(2) }) { Text("For 2 days") }
-        },
-    )
 }
 
 /** Title row with the overflow menu (laundry/delete) and the close button. */

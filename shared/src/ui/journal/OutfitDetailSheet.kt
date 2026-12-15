@@ -26,6 +26,7 @@ import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
+import nl.petrichor.app.ui.LaundryDurationDialog
 import nl.petrichor.app.ui.icons.LaundryIcon
 import nl.petrichor.app.ui.isLaundryActive
 import nl.petrichor.app.ui.longLabel
@@ -169,16 +170,10 @@ private fun LaundryChooserDialog(
     onDismiss: () -> Unit,
     onChoose: (days: Int) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Mark outfit in laundry") },
-        text = { Text("For how long?") },
-        confirmButton = {
-            TextButton(onClick = { onChoose(1) }) { Text("For 1 day") }
-        },
-        dismissButton = {
-            TextButton(onClick = { onChoose(2) }) { Text("For 2 days") }
-        },
+    LaundryDurationDialog(
+        title = "Mark outfit in laundry",
+        onDismiss = onDismiss,
+        onChosen = onChoose,
     )
 }
 
