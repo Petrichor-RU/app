@@ -12,7 +12,8 @@ fun main() =
         val icon =
             remember {
                 // app-icon.png is the app icon asset (white logo on the launcher green), also
-                // used as the Linux desktop-entry icon via desktopApp/linux/petrichor.png.
+                // used as the Linux desktop-entry icon via desktopApp/linux/petrichor.png and
+                // as the web app icon via webApp/resources (app-icon.png + favicon.ico).
                 val url: URL =
                     requireNotNull(Thread.currentThread().contextClassLoader.getResource("app-icon.png")) {
                         "app-icon.png missing from desktopApp resources"
