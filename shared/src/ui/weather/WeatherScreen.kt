@@ -53,6 +53,7 @@ import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
 import nl.petrichor.app.ui.centredWithMaxWidth
+import nl.petrichor.app.ui.feedback.FeedbackButton
 import kotlin.time.Clock
 
 private val forecastCardWidth = 108.dp
@@ -93,13 +94,18 @@ fun WeatherScreen(
 
     Column(modifier.fillMaxSize().padding(horizontal = ScreenHorizontalMargin, vertical = 18.dp).centredWithMaxWidth(forecastWidth)) {
         Spacer(Modifier.height(16.dp))
-        LocationHeader(
-            locationName = weatherState.place?.name ?: "Finding your location...",
-            pickerOpen = pickerOpen,
-            onTogglePicker = {
-                if (pickerOpen) closePicker() else pickerOpen = true
-            },
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LocationHeader(
+                locationName = weatherState.place?.name ?: "Finding your location...",
+                pickerOpen = pickerOpen,
+                onTogglePicker = {
+                    if (pickerOpen) closePicker() else pickerOpen = true
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            FeedbackButton()
+        }
         Spacer(Modifier.height(16.dp))
         WeatherScreenBody(
             pickerOpen = pickerOpen,
