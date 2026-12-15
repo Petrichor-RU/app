@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.ui.icons.LocationPickerToggleIcon
 
 /**
@@ -34,7 +33,8 @@ import nl.petrichor.app.ui.icons.LocationPickerToggleIcon
  * @param locationName name of the shown place; for the current location this is its
  *   reverse-geocoded name.
  * @param isCurrentLocation true when [locationName] is the device's current location, which is
- *   then labelled as such so it is clear where "current location" actually is.
+ *   then labelled as such (see [labelsCurrentLocation]) and marked with a crosshair icon so it is
+ *   clear where "current location" actually is.
  */
 @Composable
 fun LocationHeader(
@@ -51,14 +51,14 @@ fun LocationHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = if (isCurrentLocation) "Current location" else "Location",
+                text = if (labelsCurrentLocation(locationName, isCurrentLocation)) "Current location" else "Location",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MaterialSymbol(
-                    iconName = if (isCurrentLocation) MaterialSymbols.MY_LOCATION else MaterialSymbols.LOCATION_ON,
+                    iconName = locationIcon(isCurrentLocation),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                 )

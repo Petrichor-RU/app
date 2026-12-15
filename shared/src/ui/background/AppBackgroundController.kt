@@ -129,10 +129,11 @@ class AppBackgroundController(
     /** One load for [selection], showing a usable cached copy while it runs and after a failure. */
     private suspend fun load(selection: Place?) {
         val cached = readCache()?.takeIf { it.usableFor(selection, now()) }
-        mutableWeather.value = cached?.toState(loading = true) ?: AppWeatherState()
+        // Known before the device fix arrives, so the UI is labelled as the current location while locating.
+        val isCurrentLocation = selection == null
+        mutableWeather.value = cached?.toState(loading = true) ?: AppWeatherState(place = selection, isCurrentLocation = isCurrentLocation)
         resolve()
         val place = selection ?: resolvePlace()
-        val isCurrentLocation = selection == null
         if (cached == null) mutableWeather.value = AppWeatherState(place = place, isCurrentLocation = isCurrentLocation)
         val result = loadWeather(place)
         mutableWeather.value =

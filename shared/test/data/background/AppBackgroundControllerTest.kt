@@ -121,6 +121,28 @@ class AppBackgroundControllerTest {
         }
 
     @Test
+    fun `the state is marked as the current location while the device fix is pending`() =
+        runTest {
+            val fix = CompletableDeferred<Place>()
+            val controller =
+                AppBackgroundController(
+                    selectedPlaces = MutableStateFlow<Place?>(null),
+                    loadWeather = { Result.success(snapshot().copy(place = it)) },
+                    resolvePlace = { fix.await() },
+                    now = { start },
+                    cache = FakeWeatherCache(),
+                )
+            backgroundScope.launch { controller.run() }
+            runCurrent()
+            assertNull(controller.weather.value.place)
+            assertTrue(controller.weather.value.loading)
+            assertTrue(controller.weather.value.isCurrentLocation)
+            fix.complete(first)
+            runCurrent()
+            assertTrue(controller.weather.value.isCurrentLocation)
+        }
+
+    @Test
     fun `errors clear old weather and lifecycle restart does not duplicate a completed load`() =
         runTest {
             val selected = MutableStateFlow<Place?>(first)
