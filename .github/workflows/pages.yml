@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-      # Test deploy: verify this workflow on the ticket branch before it
-      # only runs on main. Remove this entry once the deploy is verified.
-      - PET-68-GitHub-pages
   workflow_dispatch:
 
 permissions:
