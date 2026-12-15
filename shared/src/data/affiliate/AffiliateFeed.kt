@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import nl.petrichor.app.data.affiliate.adapters.FlipkartAdapter
 import nl.petrichor.app.data.affiliate.adapters.staticAdapters
-import nl.petrichor.app.data.location.currentCoordinates
+import nl.petrichor.app.data.location.locationRepository
 import nl.petrichor.app.data.location.sharedLocationSearchRepository
 import nl.petrichor.app.data.wardrobe.ClothingType
 import nl.petrichor.app.data.weather.Coordinates
@@ -256,7 +256,7 @@ class AffiliateFeed(
  */
 internal suspend fun defaultCountryCode(
     place: Place?,
-    deviceCoordinates: suspend () -> Coordinates? = ::currentCoordinates,
+    deviceCoordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesWithFallback() },
     reverseGeocode: suspend (Coordinates) -> String? = { coords -> sharedLocationSearchRepository.countryCodeFor(coords).getOrNull() },
 ): String? {
     // Each step is isolated so a device/geocode failure still falls back to the selected place.
