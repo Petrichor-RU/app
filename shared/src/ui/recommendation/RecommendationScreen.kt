@@ -39,10 +39,15 @@ import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.dayWeatherFor
 import nl.petrichor.app.data.recommendation.forecastDates
+import nl.petrichor.app.data.recommendation.tempC
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
+import nl.petrichor.app.ui.centredWithMaxWidth
+
+/** Widest the Suggestions calendar, option selector, and peeking carousel grow on wide windows. */
+internal val SUGGESTION_MAX_WIDTH = 560.dp
 
 /**
  * Suggestions tab: the calendar stays on top and the screen opens scrolled
@@ -54,9 +59,9 @@ import nl.petrichor.app.ui.background.AppWeatherState
 @Composable
 internal fun RecommendationScreen(
     weatherState: AppWeatherState,
+    modifier: Modifier = Modifier,
     wardrobeRepository: WardrobeRepository? = null,
     outfitLogRepository: OutfitLogRepository? = null,
-    modifier: Modifier = Modifier,
     // Injectable for tests/previews; created via the default factory per project convention.
     controller: RecommendationController =
         viewModel {
@@ -85,7 +90,6 @@ internal fun RecommendationScreen(
         return
     }
     RecommendationContent(
-        modifier = modifier,
         uiState =
             RecommendationUiState(
                 locationName = weatherState.place?.name ?: "Finding your location...",
@@ -94,11 +98,11 @@ internal fun RecommendationScreen(
                 today = current.today,
                 candidates = current.candidates,
                 typeById = current.typeById,
-                laundryVersion = current.laundryVersion,
                 selectedDate = current.selectedDate,
             ),
         onDateSelect = { date -> controller.selectDate(date, current.today) },
         onMarkPieceLaundry = { pieceId, days -> controller.markPieceLaundry(pieceId, days) },
+        modifier = modifier,
     )
 }
 
@@ -160,9 +164,9 @@ private fun rememberCalendarHeaderPull(listState: LazyListState): CalendarHeader
  */
 @Composable
 internal fun RecommendationContent(
-    modifier: Modifier = Modifier,
     uiState: RecommendationUiState,
     onDateSelect: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
     // Not a trailing event lambda: the last slot is reserved for content lambdas.
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit = { _, _ -> },
 ) {
@@ -177,7 +181,6 @@ internal fun RecommendationContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = ScreenHorizontalMargin)
                 .nestedScroll(headerPull.connection)
                 .testTag("recommendation_list"),
         state = listState,
@@ -189,6 +192,10 @@ internal fun RecommendationContent(
                 selectedDate = selectedDate,
                 today = uiState.today,
                 onDateSelect = onDateSelect,
+                modifier =
+                    Modifier
+                        .centredWithMaxWidth(SUGGESTION_MAX_WIDTH)
+                        .padding(horizontal = ScreenHorizontalMargin),
                 forecastDates =
                     uiState.weather
                         ?.forecastDates(uiState.today)
@@ -206,11 +213,17 @@ internal fun RecommendationContent(
                     locationName = uiState.locationName,
                     dayWeather = dayWeather,
                     isCurrentLocation = uiState.isCurrentLocation,
+                    modifier =
+                        Modifier
+                            .centredWithMaxWidth(SUGGESTION_MAX_WIDTH)
+                            .padding(horizontal = ScreenHorizontalMargin),
                 )
                 Spacer(Modifier.height(16.dp))
                 CandidatePager(
                     candidates = uiState.candidates.toImmutableList(),
                     typeById = uiState.typeById.toImmutableMap(),
+                    hasForecast = dayWeather.tempC != null,
+                    selectedDate = selectedDate,
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
             }

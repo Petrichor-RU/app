@@ -10,13 +10,12 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
  * [candidates] are the suggestions for [selectedDate]; [isCurrentLocation] marks [locationName]
  * as the device's current location.
  */
-internal class RecommendationUiState(
+internal data class RecommendationUiState(
     val locationName: String,
     val isCurrentLocation: Boolean = false,
     val weather: WeatherSnapshot?,
     val today: LocalDate,
     val candidates: List<OutfitCandidate>,
     val typeById: Map<Long, ClothingTypeWithSupertype>,
-    val laundryVersion: Int,
     val selectedDate: LocalDate = today,
 )

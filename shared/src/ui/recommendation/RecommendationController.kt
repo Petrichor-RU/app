@@ -96,7 +96,6 @@ internal data class RecommendationState(
     val selectedDate: LocalDate,
     val candidates: List<OutfitCandidate>,
     val typeById: Map<Long, ClothingTypeWithSupertype>,
-    val laundryVersion: Int,
 )
 
 /**
@@ -131,14 +130,13 @@ internal class RecommendationController(
 
     /** The state for the selected day; collect it with the screen's lifecycle. */
     val state: Flow<RecommendationState> =
-        combine(engineData, sources.laundryVersion, weather, explicitDate, sources.today) { data, laundry, snapshot, chosen, today ->
+        combine(engineData, sources.laundryVersion, weather, explicitDate, sources.today) { data, _, snapshot, chosen, today ->
             val date = chosen ?: today
             RecommendationState(
                 today = today,
                 selectedDate = date,
                 candidates = recommend(inputFor(data, snapshot, date, today)),
                 typeById = data.typeById,
-                laundryVersion = laundry,
             )
         }.flowOn(computeDispatcher)
 

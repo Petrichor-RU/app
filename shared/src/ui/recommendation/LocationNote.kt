@@ -1,5 +1,6 @@
 package nl.petrichor.app.ui.recommendation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -8,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import nl.petrichor.app.data.recommendation.DayWeather
@@ -26,6 +28,7 @@ import nl.petrichor.app.ui.weather.labelsCurrentLocation
 internal fun LocationNote(
     locationName: String,
     dayWeather: DayWeather,
+    modifier: Modifier = Modifier,
     isCurrentLocation: Boolean = false,
 ) {
     val prefix = if (labelsCurrentLocation(locationName, isCurrentLocation)) "Current location · " else ""
@@ -35,7 +38,11 @@ internal fun LocationNote(
         } else {
             ""
         }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         MaterialSymbol(
             iconName = locationIcon(isCurrentLocation),
             contentDescription = null,
@@ -46,6 +53,8 @@ internal fun LocationNote(
             text = "$prefix$locationName$tempSuffix",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
