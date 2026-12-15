@@ -132,7 +132,7 @@ class ComfortModelTest {
     }
 
     @Test
-    fun `predictions transition smoothly from n=0 through n=40 with no cliff at n=10`() {
+    fun `predictions transition smoothly from 0 through 40 observations with no cliff at 10`() {
         val dataset = SyntheticPersonas.generate(PersonaKind.COLD_SENSITIVE, seed = 11)
         val datasetTypeById = dataset.types.associateBy { it.id }
         val probeOutfit = listOf(dataset.wardrobe[3], dataset.wardrobe[6]) // woolSweater + jeans
@@ -140,7 +140,7 @@ class ComfortModelTest {
 
         scores += ComfortModel.predict(FittedComfortModel.fromPrior(), 12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
         for (n in 1..dataset.entries.size) {
-            val model = ComfortModel.fit(dataset.entries.take(n), dataset.types.associateBy { it.id })
+            val model = ComfortModel.fit(dataset.entries.take(n), datasetTypeById)
             scores += ComfortModel.predict(model, 12.0, isRainy = false, probeOutfit, datasetTypeById).combinedScore
         }
 
@@ -223,12 +223,12 @@ class ComfortModelTest {
     }
 
     @Test
-    fun `custom 10-feature ComfortPrior drops in cleanly at zero surveys and with history`() {
+    fun `custom 12-feature ComfortPrior drops in cleanly at zero surveys and with history`() {
         val customPrior =
             ComfortPrior(
                 scaler = DefaultComfortPrior.scaler,
-                ratingWeights = doubleArrayOf(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5, -0.2, 0.1),
-                thermalWeights = doubleArrayOf(0.4, 0.8, -0.2, 0.7, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0),
+                ratingWeights = doubleArrayOf(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5, -0.2, 0.1, 0.0, 0.0),
+                thermalWeights = doubleArrayOf(0.4, 0.8, -0.2, 0.7, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
             )
 
         // Day 0: exact prior drop-in.
@@ -281,7 +281,7 @@ class ComfortModelTest {
 
     @Test
     fun `model idealWarmth matches DefaultComfortPrior idealWarmth across temperatures`() {
-        val priorModel = FittedComfortModel.fromPrior()
+        val priorModel = FittedComfortModel.fromPrior(DefaultComfortPrior.prior)
         for (temp in listOf(4.0, 15.0, 26.0)) {
             val scanned = Scoring.idealWarmth(priorModel, tempC = temp, isRainy = false)
             assertEquals(DefaultComfortPrior.idealWarmth(temp, isRainy = false), scanned, 0.02)

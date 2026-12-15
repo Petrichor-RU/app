@@ -5,6 +5,7 @@ import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.isDefaultPiece
 import kotlin.math.exp
 
 /**
@@ -61,7 +62,7 @@ internal class FittedComfortModel(
 
     companion object {
         /** Constructs a [FittedComfortModel] directly from a [ComfortPrior] with zero personal observations. */
-        fun fromPrior(prior: ComfortPrior = DefaultComfortPrior.prior): FittedComfortModel =
+        fun fromPrior(prior: ComfortPrior = PopulationPrior.prior): FittedComfortModel =
             FittedComfortModel(
                 scaler = prior.scaler,
                 ratingWeights = prior.ratingWeights.copyOf(),
@@ -91,7 +92,6 @@ internal object ComfortModel {
     const val LAMBDA_INTERACTION = 10.0
     const val LAMBDA_CONTENT = 10.0
     const val LAMBDA_GARMENT = 12.0
-    private const val LINEAR_FEATURE_END_INDEX = 6
 
     fun isUsableTrainingEntry(item: OutfitEntryWithPieces): Boolean =
         item.hasKnownPieces &&
@@ -105,7 +105,7 @@ internal object ComfortModel {
     fun fit(
         entries: List<OutfitEntryWithPieces>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
-        prior: ComfortPrior = DefaultComfortPrior.prior,
+        prior: ComfortPrior = PopulationPrior.prior,
     ): FittedComfortModel {
         val usable = entries.filter(::isUsableTrainingEntry)
         if (usable.isEmpty()) return FittedComfortModel.fromPrior(prior)
@@ -124,7 +124,7 @@ internal object ComfortModel {
 
         usable.forEachIndexed { index, item ->
             val entry = item.entry
-            val realPieces = item.pieces.filter { it.id >= 0L }
+            val realPieces = item.pieces.filterNot { it.isDefaultPiece }
             val tempC = requireNotNull(entryTemperature(entry))
             val feelingScore = requireNotNull(entry.surveyFeelingScore)
             val raw = FeatureExtractor.extractRaw(tempC, entry.isRainy, realPieces, typeById)
@@ -135,8 +135,8 @@ internal object ComfortModel {
             }
         }
 
-        val ratingPrior = padPriorWeights(prior.ratingWeights, featureIndex.dimension)
-        val thermalPrior = padPriorWeights(prior.thermalWeights, featureIndex.dimension)
+        val ratingPrior = prior.ratingWeights.copyOf(featureIndex.dimension)
+        val thermalPrior = prior.thermalWeights.copyOf(featureIndex.dimension)
         val ratingWeights = solvePriorCentredRidge(featureRows, ratingTargets, ratingPrior, lambda)
         val thermalWeights =
             if (thermalIndices.isEmpty()) {
@@ -195,7 +195,7 @@ internal object ComfortModel {
         DoubleArray(featureIndex.dimension) { index ->
             when {
                 index == 0 -> LAMBDA_INTERCEPT
-                index <= LINEAR_FEATURE_END_INDEX -> LAMBDA_LINEAR
+                index <= FeatureExtractor.LINEAR_FEATURE_END_INDEX -> LAMBDA_LINEAR
                 index < FeatureExtractor.CORE_FEATURE_COUNT -> LAMBDA_INTERACTION
                 index < featureIndex.pieceOffset -> LAMBDA_CONTENT
                 else -> LAMBDA_GARMENT
@@ -256,15 +256,6 @@ private fun accumulateNormalEquationRow(
             }
         }
     }
-}
-
-private fun padPriorWeights(
-    coreWeights: DoubleArray,
-    dimension: Int,
-): DoubleArray {
-    val padded = DoubleArray(dimension)
-    coreWeights.copyInto(padded)
-    return padded
 }
 
 private fun verdictToTarget(verdict: WarmthVerdict): Double =

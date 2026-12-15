@@ -7,6 +7,8 @@ import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
 
@@ -78,6 +80,9 @@ internal object SurveyHistoryFixtures {
             sunglassesType,
         )
 
+    val allTypeById: Map<Long, ClothingTypeWithSupertype> = allTypes.associateBy { it.id }
+
+    @Suppress("LongParameterList") // test fixture builder with named defaults
     fun piece(
         id: Long,
         typeId: Long,
@@ -85,6 +90,7 @@ internal object SurveyHistoryFixtures {
         name: String = "p$id",
         laundryUntil: Long = 0L,
         archived: Boolean = false,
+        warmthLevel: Int? = null,
     ) = ClothingPiece(
         id = id,
         name = name,
@@ -95,6 +101,7 @@ internal object SurveyHistoryFixtures {
         thumbnailPath = "",
         archived = archived,
         laundryUntilEpochMs = laundryUntil,
+        warmthLevel = warmthLevel,
     )
 
     fun entry(
@@ -193,3 +200,11 @@ internal object SurveyHistoryFixtures {
         )
     }
 }
+
+/** Total warmth of a piece set (upper + lower zones) for recommendation test assertions. */
+internal fun outfitWarmth(
+    pieces: List<ClothingPiece>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
+): Double =
+    WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.UPPER) +
+        WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.LOWER)

@@ -58,7 +58,7 @@ object RecommendationEngine {
     private const val MILD_BAND_MAX_C = 18.0
     private const val WARM_BAND_MAX_C = 24.0
 
-    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
+    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, PopulationPrior.prior)
 
     internal fun recommendOutfits(
         input: RecommendationInput,
@@ -77,7 +77,7 @@ object RecommendationEngine {
      * such as `wasmJs` can service UI frames between scoring batches.
      */
     suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
-        recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
+        recommendOutfitsSuspending(input, PopulationPrior.prior)
 
     internal suspend fun recommendOutfitsSuspending(
         input: RecommendationInput,
@@ -95,7 +95,7 @@ object RecommendationEngine {
 
     internal fun prepareContext(
         input: RecommendationInput,
-        prior: ComfortPrior = DefaultComfortPrior.prior,
+        prior: ComfortPrior = PopulationPrior.prior,
     ): RecommendationScoringContext {
         val typeById = input.typeById
         val model = ComfortModel.fit(input.entries, typeById, prior)

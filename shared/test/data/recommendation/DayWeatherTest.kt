@@ -38,20 +38,13 @@ class DayWeatherTest {
         icon = "",
     )
 
-    @Test
-    fun `a likely snowfall does not count as rain a likely shower under clouds does`() {
-        val snow = listOf(slot(tomorrow, 11, -1.0, pop = 0.9, conditionId = 601))
-        val showerUnderClouds = listOf(slot(tomorrow, 11, 8.0, pop = 0.7, conditionId = 804))
-
-        assertFalse(snapshot(snow).dayWeatherFor(tomorrow, today).isRainy)
-        assertTrue(snapshot(showerUnderClouds).dayWeatherFor(tomorrow, today).isRainy)
-    }
-
     private fun snapshot(
         hourly: List<HourlySlot>,
         current: Int = 5,
         currentFeelsLike: Int = current - 2,
         description: String = "Clear sky",
+        icon: String = "01d",
+        conditionId: Int = 800,
         forecast: List<ForecastDay> =
             listOf(
                 ForecastDay(today.toString(), min = 2, max = 8, icon = "01d", conditionId = 800),
@@ -62,8 +55,8 @@ class DayWeatherTest {
         temperature = current,
         feelsLike = currentFeelsLike,
         description = description,
-        icon = "01d",
-        conditionId = 800,
+        icon = icon,
+        conditionId = conditionId,
         humidity = 70,
         windSpeedMs = 3.0,
         forecast = forecast,
@@ -80,6 +73,15 @@ class DayWeatherTest {
             slot(tomorrow, 20, 6.0),
             slot(tomorrow, 23, 4.0),
         )
+
+    @Test
+    fun `a likely snowfall does not count as rain but a likely shower under clouds does`() {
+        val snow = listOf(slot(tomorrow, 11, -1.0, pop = 0.9, conditionId = 601))
+        val showerUnderClouds = listOf(slot(tomorrow, 11, 8.0, pop = 0.7, conditionId = 804))
+
+        assertFalse(snapshot(snow).dayWeatherFor(tomorrow, today).isRainy)
+        assertTrue(snapshot(showerUnderClouds).dayWeatherFor(tomorrow, today).isRainy)
+    }
 
     @Test
     fun `engine temperature prefers wearing-hours feels-like mean over air mean and min-max midpoint`() {
@@ -166,6 +168,20 @@ class DayWeatherTest {
         val day = snapshot(emptyList(), forecast = rainyForecast).dayWeatherFor(tomorrow, today)
 
         assertEquals(7.0, assertNotNull(day.tempC), 1e-9)
+        assertTrue(day.isRainy)
+    }
+
+    @Test
+    fun `current drizzle makes today rainy even without wearing-hour slots or rainy forecast day`() {
+        val day =
+            snapshot(
+                hourly = emptyList(),
+                description = "light drizzle",
+                icon = "09d",
+                conditionId = 300,
+                forecast = listOf(ForecastDay(today.toString(), min = 6, max = 12, icon = "01d", conditionId = 800)),
+            ).dayWeatherFor(today, today)
+
         assertTrue(day.isRainy)
     }
 }
