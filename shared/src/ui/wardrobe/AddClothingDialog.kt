@@ -2,7 +2,6 @@ package nl.petrichor.app.ui.wardrobe
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,20 +31,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
-import dev.catbit.material_symbols.MaterialSymbol
-import dev.catbit.material_symbols.MaterialSymbols
 import io.github.ismoy.imagepickerkmp.config.CropConfig
 import io.github.ismoy.imagepickerkmp.config.GalleryConfig
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerKMPConfig
+import io.github.ismoy.imagepickerkmp.picker.ImagePickerKMPState
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
+import io.github.ismoy.imagepickerkmp.picker.PhotoResult
 import io.github.ismoy.imagepickerkmp.picker.rememberImagePickerKMP
-import kotlinx.coroutines.CancellationException
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.platform.isCameraAvailable
+import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.ImageSize
 import nl.petrichor.app.ui.failureMessage
 import nl.petrichor.app.ui.icons.PhotoPlaceholderIcon
@@ -55,64 +54,35 @@ import nl.petrichor.app.ui.icons.RadioIcon
 import nl.petrichor.app.ui.rememberStoredImagePainter
 
 /**
- * Dialog for adding/editing clothing items
+ * Dialog for adding/editing clothing items. Shared by the add and edit flows: a type is required
+ * for a new item, while edit mode starts with the existing values and may retain or replace its
+ * image. Any save failure keeps the dialog open and shows the error inline.
+ *
  * @param clothing Existing clothing item for edit mode, null for add mode
  */
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod", "TooGenericExceptionCaught") // any save failure keeps the dialog open
 fun AddClothingDialog(
     clothing: ClothingPiece? = null,
     typeCatalog: ClothingTypeCatalog,
     onDismiss: () -> Unit,
     onSave: suspend (ClothingPiece) -> Unit,
 ) {
-    // Use existing clothing data; a type must be selected for new items.
     val isEditing = clothing != null
-    var name by remember { mutableStateOf(clothing?.name.orEmpty()) }
-    var selectedType by remember { mutableStateOf(clothing?.typeId?.let { typeCatalog.byId[it] }) }
-    var selectedMaterial by remember {
-        mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
-    }
-    var notes by remember { mutableStateOf(clothing?.notes.orEmpty()) }
-    var isSaving by remember { mutableStateOf(false) }
-    var showTypeMenu by remember { mutableStateOf(false) }
-    var showMaterialMenu by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    var useNewImage by remember { mutableStateOf(false) }
+    val form = remember(clothing, typeCatalog) { ClothingFormState(clothing, typeCatalog) }
     val coroutineScope = rememberCoroutineScope()
 
-    val imagePicker =
-        rememberImagePickerKMP(
-            ImagePickerKMPConfig(
-                galleryConfig = GalleryConfig(allowMultiple = false),
-                // ImagePickerKMP rotate/crop is disabled everywhere.
-                cropConfig =
-                    CropConfig(
-                        enabled = false,
-                        squareCrop = true,
-                        circularCrop = false,
-                    ),
-            ),
-        )
+    val imagePicker = rememberImagePicker()
     val selectedPhoto = (imagePicker.result as? ImagePickerResult.Success)?.first
     var selectedPhotoPainter by remember { mutableStateOf<Painter?>(null) }
 
-    LaunchedEffect(selectedPhoto, useNewImage) {
+    LaunchedEffect(selectedPhoto, form.useNewImage) {
         selectedPhotoPainter =
-            if (useNewImage && selectedPhoto != null) {
+            if (form.useNewImage && selectedPhoto != null) {
                 MediaStorage.loadPhotoPainter(selectedPhoto)
             } else {
                 null
             }
     }
-
-    // Determine current image
-    val currentImagePath =
-        if (useNewImage && selectedPhoto != null) {
-            null // Will use the new image from picker
-        } else {
-            clothing?.imagePath
-        }
 
     AlertDialog(
         onDismissRequest = { },
@@ -125,284 +95,397 @@ fun AddClothingDialog(
                         .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Image preview
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                            .background(Color.LightGray),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        selectedPhoto != null && useNewImage -> {
-                            selectedPhotoPainter?.let { painter ->
-                                Image(
-                                    painter = painter,
-                                    contentDescription = "New clothing photo",
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-
-                        currentImagePath?.isNotEmpty() == true -> {
-                            val painter = rememberStoredImagePainter(currentImagePath, ImageSize.FULL)
-                            if (painter != null) {
-                                Image(
-                                    painter = painter,
-                                    contentDescription = "Current clothing photo",
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            } else {
-                                PhotoPlaceholderIcon(
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                )
-                            }
-                        }
-
-                        else -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                PhotoPlaceholderIcon(
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                )
-                                Text("Add a clothing photo", color = Color.Gray)
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = {
-                            useNewImage = true
-                            imagePicker.launchGallery()
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Gallery") }
-                    Button(
-                        onClick = {
-                            useNewImage = true
-                            imagePicker.launchCamera()
-                        },
-                        enabled = isCameraAvailable(),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Camera") }
-                }
-
-                // Option to keep current image (only for editing existing items with images)
-                if (isEditing && clothing.imagePath.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Keep current image")
-                        IconButton(
-                            onClick = { useNewImage = false },
-                        ) {
-                            RadioIcon(selected = !useNewImage, contentDescription = "Keep current image")
-                        }
-                    }
-                }
-
-                when (val result = imagePicker.result) {
-                    is ImagePickerResult.Error -> {
-                        Text(
-                            text = failureMessage("use that photo", result.exception),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-
-                    is ImagePickerResult.Loading -> {
-                        CircularProgressIndicator(Modifier.size(20.dp))
-                    }
-
-                    else -> {}
-                }
-                saveError?.let { error ->
-                    Text(error, color = MaterialTheme.colorScheme.error)
-                }
-
-                // Name field
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                ImagePickerSection(
+                    form = form,
+                    clothing = clothing,
+                    imagePicker = imagePicker,
+                    selectedPhoto = selectedPhoto,
+                    selectedPhotoPainter = selectedPhotoPainter,
                 )
-
-                // Type selection with dropdown
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Type (required):", style = MaterialTheme.typography.bodySmall)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth().clickable {
-                                showTypeMenu = true
-                            },
-                    ) {
-                        Text(
-                            text = selectedType?.name ?: "Select type (required)",
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { showTypeMenu = true }) {
-                            MaterialSymbol(
-                                iconName = MaterialSymbols.ARROW_DROP_DOWN,
-                                contentDescription = "Select type",
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showTypeMenu,
-                            onDismissRequest = { showTypeMenu = false },
-                        ) {
-                            typeCatalog.types.forEach { type ->
-                                DropdownMenuItem(
-                                    text = { Text(type.name) },
-                                    onClick = {
-                                        selectedType = type
-                                        showTypeMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Material (optional):", style = MaterialTheme.typography.bodySmall)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth().clickable {
-                                showMaterialMenu = true
-                            },
-                    ) {
-                        Text(
-                            text = selectedMaterial?.displayName ?: "Not selected",
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { showMaterialMenu = true }) {
-                            MaterialSymbol(
-                                iconName = MaterialSymbols.ARROW_DROP_DOWN,
-                                contentDescription = "Select material",
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMaterialMenu,
-                            onDismissRequest = { showMaterialMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Not selected") },
-                                onClick = {
-                                    selectedMaterial = null
-                                    showMaterialMenu = false
-                                },
-                            )
-                            Material.entries.filter { it != Material.UNKNOWN }.forEach { material ->
-                                DropdownMenuItem(
-                                    text = { Text(material.displayName) },
-                                    onClick = {
-                                        selectedMaterial = material
-                                        showMaterialMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Notes field
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                    maxLines = 5,
-                )
+                ClothingFields(form = form, typeCatalog = typeCatalog)
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    val selected =
-                        selectedType ?: run {
-                            saveError = "Please select a clothing type."
-                            return@TextButton
-                        }
-                    val typeId = selected.id
-                    isSaving = true
-                    saveError = null
-                    coroutineScope.launch {
-                        try {
-                            val imagePath =
-                                when {
-                                    useNewImage && selectedPhoto != null -> {
-                                        MediaStorage.copyToPermanentStorage(selectedPhoto)
-                                    }
-
-                                    isEditing && !useNewImage -> {
-                                        clothing.imagePath
-                                    }
-
-                                    else -> {
-                                        selectedPhoto
-                                            ?.let {
-                                                MediaStorage.copyToPermanentStorage(it)
-                                            }.orEmpty()
-                                    }
-                                }
-
-                            onSave(
-                                (
-                                    clothing ?: ClothingPiece(
-                                        name = null,
-                                        typeId = typeId,
-                                        material = Material.UNKNOWN,
-                                        notes = null,
-                                        imagePath = "",
-                                        thumbnailPath = "",
-                                    )
-                                ).copy(
-                                    name = name.ifEmpty { null },
-                                    typeId = typeId,
-                                    material = selectedMaterial ?: Material.UNKNOWN,
-                                    notes = notes.ifEmpty { null },
-                                    imagePath = imagePath,
-                                    thumbnailPath = imagePath,
-                                ),
-                            )
-                            isSaving = false
-                        } catch (exception: CancellationException) {
-                            throw exception
-                        } catch (exception: Exception) {
-                            saveError = failureMessage("save the item photo", exception)
-                            isSaving = false
-                        }
-                    }
-                },
-                enabled = !isSaving && selectedType != null,
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(Modifier.size(20.dp))
-                } else {
-                    Text(if (isEditing) "Save Changes" else "Save")
-                }
-            }
+            SaveButton(
+                form = form,
+                clothing = clothing,
+                isEditing = isEditing,
+                selectedPhoto = selectedPhoto,
+                coroutineScope = coroutineScope,
+                onSave = onSave,
+            )
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                enabled = !isSaving,
+                enabled = !form.isSaving,
             ) {
                 Text("Cancel")
             }
         },
+    )
+}
+
+/** The image picker with the app-wide config: single gallery photo, rotate/crop disabled. */
+@Composable
+private fun rememberImagePicker(): ImagePickerKMPState =
+    rememberImagePickerKMP(
+        ImagePickerKMPConfig(
+            galleryConfig = GalleryConfig(allowMultiple = false),
+            // ImagePickerKMP rotate/crop is disabled everywhere.
+            cropConfig =
+                CropConfig(
+                    enabled = false,
+                    squareCrop = true,
+                    circularCrop = false,
+                ),
+        ),
+    )
+
+/** The dialog's form state; edit mode starts with the existing values, add mode with empty ones. */
+private class ClothingFormState(
+    clothing: ClothingPiece?,
+    typeCatalog: ClothingTypeCatalog,
+) {
+    var name by mutableStateOf(clothing?.name.orEmpty())
+    var selectedType by mutableStateOf(clothing?.typeId?.let { typeCatalog.byId[it] })
+    var selectedMaterial by mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
+    var notes by mutableStateOf(clothing?.notes.orEmpty())
+    var isSaving by mutableStateOf(false)
+    var showTypeMenu by mutableStateOf(false)
+    var showMaterialMenu by mutableStateOf(false)
+    var saveError by mutableStateOf<String?>(null)
+    var useNewImage by mutableStateOf(false)
+}
+
+/** The image preview, picker buttons, keep-current-image option and picker status/error text. */
+@Composable
+private fun ImagePickerSection(
+    form: ClothingFormState,
+    clothing: ClothingPiece?,
+    imagePicker: ImagePickerKMPState,
+    selectedPhoto: PhotoResult?,
+    selectedPhotoPainter: Painter?,
+) {
+    // Determine current image
+    val currentImagePath =
+        if (form.useNewImage && selectedPhoto != null) {
+            null // Will use the new image from picker
+        } else {
+            clothing?.imagePath
+        }
+
+    ImagePreviewBox(
+        selectedPhoto = selectedPhoto,
+        useNewImage = form.useNewImage,
+        selectedPhotoPainter = selectedPhotoPainter,
+        currentImagePath = currentImagePath,
+    )
+
+    ImagePickerButtons(
+        onGallery = {
+            form.useNewImage = true
+            imagePicker.launchGallery()
+        },
+        onCamera = {
+            form.useNewImage = true
+            imagePicker.launchCamera()
+        },
+        cameraEnabled = isCameraAvailable(),
+    )
+
+    // Option to keep current image (only for editing existing items with images)
+    if (clothing != null && clothing.imagePath.isNotEmpty()) {
+        KeepImageOption(useNewImage = form.useNewImage, onKeep = { form.useNewImage = false })
+    }
+
+    when (val result = imagePicker.result) {
+        is ImagePickerResult.Error -> {
+            Text(
+                text = failureMessage("use that photo", result.exception),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        is ImagePickerResult.Loading -> {
+            CircularProgressIndicator(Modifier.size(20.dp))
+        }
+
+        else -> {}
+    }
+    form.saveError?.let { error ->
+        Text(error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** The name, type, material and notes fields. */
+@Composable
+private fun ClothingFields(
+    form: ClothingFormState,
+    typeCatalog: ClothingTypeCatalog,
+) {
+    NameField(name = form.name, onNameChange = { form.name = it })
+
+    MenuSelector(
+        label = "Type (required):",
+        valueText = form.selectedType?.name ?: "Select type (required)",
+        expanded = form.showTypeMenu,
+        arrowContentDescription = "Select type",
+        onOpen = { form.showTypeMenu = true },
+        onDismiss = { form.showTypeMenu = false },
+        items =
+            typeCatalog.types
+                .map { type ->
+                    type.name to {
+                        form.selectedType = type
+                        form.showTypeMenu = false
+                    }
+                }.toImmutableList(),
+    )
+
+    MenuSelector(
+        label = "Material (optional):",
+        valueText = form.selectedMaterial?.displayName ?: "Not selected",
+        expanded = form.showMaterialMenu,
+        arrowContentDescription = "Select material",
+        onOpen = { form.showMaterialMenu = true },
+        onDismiss = { form.showMaterialMenu = false },
+        items =
+            (
+                listOf(
+                    "Not selected" to {
+                        form.selectedMaterial = null
+                        form.showMaterialMenu = false
+                    },
+                ) +
+                    Material.entries
+                        .filter { it != Material.UNKNOWN }
+                        .map { material ->
+                            material.displayName to {
+                                form.selectedMaterial = material
+                                form.showMaterialMenu = false
+                            }
+                        }
+            ).toImmutableList(),
+    )
+
+    NotesField(notes = form.notes, onNotesChange = { form.notes = it })
+}
+
+/** The confirm button; runs the save and keeps the dialog open on failure. */
+@Composable
+private fun SaveButton(
+    form: ClothingFormState,
+    clothing: ClothingPiece?,
+    isEditing: Boolean,
+    selectedPhoto: PhotoResult?,
+    coroutineScope: CoroutineScope,
+    onSave: suspend (ClothingPiece) -> Unit,
+) {
+    TextButton(
+        onClick = {
+            val selected =
+                form.selectedType ?: run {
+                    form.saveError = "Please select a clothing type."
+                    return@TextButton
+                }
+            form.isSaving = true
+            form.saveError = null
+            coroutineScope.launch {
+                suspendRunCatching(
+                    block = {
+                        performSave(
+                            form = form,
+                            clothing = clothing,
+                            selectedTypeId = selected.id,
+                            selectedPhoto = selectedPhoto,
+                            onSave = onSave,
+                        )
+                        form.isSaving = false
+                    },
+                    onFailure = { exception ->
+                        form.saveError = failureMessage("save the item photo", exception)
+                        form.isSaving = false
+                    },
+                )
+            }
+        },
+        enabled = !form.isSaving && form.selectedType != null,
+    ) {
+        if (form.isSaving) {
+            CircularProgressIndicator(Modifier.size(20.dp))
+        } else {
+            Text(if (isEditing) "Save Changes" else "Save")
+        }
+    }
+}
+
+/** Copies the picked photo to permanent storage when needed and calls [onSave] with the item. */
+private suspend fun performSave(
+    form: ClothingFormState,
+    clothing: ClothingPiece?,
+    selectedTypeId: Long,
+    selectedPhoto: PhotoResult?,
+    onSave: suspend (ClothingPiece) -> Unit,
+) {
+    val imagePath =
+        when {
+            form.useNewImage && selectedPhoto != null -> {
+                MediaStorage.copyToPermanentStorage(selectedPhoto)
+            }
+
+            clothing != null && !form.useNewImage -> {
+                clothing.imagePath
+            }
+
+            else -> {
+                selectedPhoto
+                    ?.let {
+                        MediaStorage.copyToPermanentStorage(it)
+                    }.orEmpty()
+            }
+        }
+
+    onSave(
+        (
+            clothing ?: ClothingPiece(
+                name = null,
+                typeId = selectedTypeId,
+                material = Material.UNKNOWN,
+                notes = null,
+                imagePath = "",
+                thumbnailPath = "",
+            )
+        ).copy(
+            name = form.name.ifEmpty { null },
+            typeId = selectedTypeId,
+            material = form.selectedMaterial ?: Material.UNKNOWN,
+            notes = form.notes.ifEmpty { null },
+            imagePath = imagePath,
+            thumbnailPath = imagePath,
+        ),
+    )
+}
+
+/** Photo preview: the freshly picked photo, the current stored one, or a placeholder. */
+@Composable
+private fun ImagePreviewBox(
+    selectedPhoto: PhotoResult?,
+    useNewImage: Boolean,
+    selectedPhotoPainter: Painter?,
+    currentImagePath: String?,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .background(Color.LightGray),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            selectedPhoto != null && useNewImage -> {
+                selectedPhotoPainter?.let { painter ->
+                    Image(
+                        painter = painter,
+                        contentDescription = "New clothing photo",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            currentImagePath?.isNotEmpty() == true -> {
+                val painter = rememberStoredImagePainter(currentImagePath, ImageSize.FULL)
+                if (painter != null) {
+                    Image(
+                        painter = painter,
+                        contentDescription = "Current clothing photo",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    PhotoPlaceholderIcon(
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+            }
+
+            else -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    PhotoPlaceholderIcon(
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Text("Add a clothing photo", color = Color.Gray)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImagePickerButtons(
+    onGallery: () -> Unit,
+    onCamera: () -> Unit,
+    cameraEnabled: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(
+            onClick = onGallery,
+            modifier = Modifier.weight(1f),
+        ) { Text("Gallery") }
+        Button(
+            onClick = onCamera,
+            enabled = cameraEnabled,
+            modifier = Modifier.weight(1f),
+        ) { Text("Camera") }
+    }
+}
+
+@Composable
+private fun KeepImageOption(
+    useNewImage: Boolean,
+    onKeep: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text("Keep current image")
+        IconButton(onClick = onKeep) {
+            RadioIcon(selected = !useNewImage, contentDescription = "Keep current image")
+        }
+    }
+}
+
+@Composable
+private fun NameField(
+    name: String,
+    onNameChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = onNameChange,
+        label = { Text("Name (optional)") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+    )
+}
+
+@Composable
+private fun NotesField(
+    notes: String,
+    onNotesChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = notes,
+        onValueChange = onNotesChange,
+        label = { Text("Notes (optional)") },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 3,
+        maxLines = 5,
     )
 }

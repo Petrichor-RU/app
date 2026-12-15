@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import kotlinx.collections.immutable.ImmutableMap
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 
@@ -21,10 +22,9 @@ import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
  * selection is cleared.
  */
 @Composable
-@Suppress("LongParameterList") // overlay inputs are passed individually; grouping them would obscure the call site
 internal fun ClothingDetailOverlay(
     clothing: ClothingPiece?,
-    typeById: Map<Long, ClothingTypeWithSupertype>,
+    typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
     transition: MutableTransitionState<Boolean>,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,

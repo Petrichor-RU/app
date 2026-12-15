@@ -11,8 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import nl.petrichor.app.data.recommendation.DayWeather
+import nl.petrichor.app.ui.icons.locationIcon
 import nl.petrichor.app.ui.weather.labelsCurrentLocation
-import nl.petrichor.app.ui.weather.locationIcon
 
 /**
  * One-line note above the suggestions naming the place they are for, with the selected day's

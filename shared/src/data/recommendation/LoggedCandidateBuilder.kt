@@ -59,7 +59,7 @@ internal object LoggedCandidateBuilder {
         val originalPieces = entryWithPieces.pieces
         if (originalPieces.any { it.archived }) return null
 
-        val (dirtyPieces, cleanPieces) = originalPieces.partition { it.laundryUntilEpochMs > context.input.nowEpochMs }
+        val [dirtyPieces, cleanPieces] = originalPieces.partition { it.laundryUntilEpochMs > context.input.nowEpochMs }
         val resolved = cleanPieces.distinctBy { it.id }.toMutableList()
         var skip = false
 

@@ -57,14 +57,12 @@ internal fun WeatherSnapshot.forecastDates(today: LocalDate): Set<LocalDate> =
  * [RAIN_CHANCE_THRESHOLD] (or, today, when it is raining now). Without such slots — late evening
  * today, or a snapshot without hourly data — it falls back to the day's min/max and condition.
  */
-@Suppress("ReturnCount") // early returns keep the date branches readable
 internal fun WeatherSnapshot?.dayWeatherFor(
     date: LocalDate,
     today: LocalDate,
 ): DayWeather {
-    if (this == null) return DayWeather()
-    val forecastDay = forecast.firstOrNull { it.label == date.toString() }
-    if (date != today && forecastDay == null) return DayWeather()
+    val forecastDay = this?.forecast?.firstOrNull { it.label == date.toString() }
+    if (this == null || (date != today && forecastDay == null)) return DayWeather()
     val isToday = date == today
     val wearingSlots = wearingHourSlots(date)
     val rainingNow = isToday && WeatherConditions.isRainy(description, conditionId, icon)

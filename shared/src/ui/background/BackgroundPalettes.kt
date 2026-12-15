@@ -1,5 +1,3 @@
-@file:Suppress("MagicNumber") // Authored art colours and blend weights are the scene's tunable palette.
-
 package nl.petrichor.app.ui.background
 
 import androidx.compose.ui.graphics.Color
@@ -66,27 +64,32 @@ object BackgroundPalettes {
      * Builds a band's base palette from six authored colours (sky top/horizon, hills far/mid/near,
      * path); derived roles (trees, grass, cloud tones) are blends of these.
      */
-    @Suppress("LongParameterList") // Six authored colours define a band without duplicating palette fields.
-    private fun base(top: Long, horizon: Long, far: Long, mid: Long, near: Long, path: Long) =
-        BackgroundPalette(
-            skyTop = Color(top),
-            skyHorizon = Color(horizon),
-            sunDisc = Color(0xFFFFE4B3),
-            sunGlow = Color(0xFFFFD09A),
-            moonDisc = null,
-            starColor = null,
-            hillFar = Color(far),
-            hillMid = Color(mid),
-            hillNear = Color(near),
-            treeCanopy = Color(near),
-            treeCanopyDark = lerp(Color(near), Color(0xFF102F36), 0.3f),
-            treeTrunk = lerp(Color(near), Color(0xFF242C35), 0.65f),
-            grass = lerp(Color(mid), Color(near), 0.45f),
-            pathFill = Color(path),
-            pathEdge = lerp(Color(path), Color(near), 0.25f),
-            cloudLight = lerp(Color(horizon), Color.White, 0.65f),
-            cloudDark = Color(far),
-        )
+    private fun base(
+        top: Long,
+        horizon: Long,
+        far: Long,
+        mid: Long,
+        near: Long,
+        path: Long,
+    ) = BackgroundPalette(
+        skyTop = Color(top),
+        skyHorizon = Color(horizon),
+        sunDisc = Color(0xFFFFE4B3),
+        sunGlow = Color(0xFFFFD09A),
+        moonDisc = null,
+        starColor = null,
+        hillFar = Color(far),
+        hillMid = Color(mid),
+        hillNear = Color(near),
+        treeCanopy = Color(near),
+        treeCanopyDark = lerp(Color(near), Color(0xFF102F36), 0.3f),
+        treeTrunk = lerp(Color(near), Color(0xFF242C35), 0.65f),
+        grass = lerp(Color(mid), Color(near), 0.45f),
+        pathFill = Color(path),
+        pathEdge = lerp(Color(path), Color(near), 0.25f),
+        cloudLight = lerp(Color(horizon), Color.White, 0.65f),
+        cloudDark = Color(far),
+    )
 
     /**
      * Applies the mood treatment to a band base: fair clouds for clear/partly cloudy, progressive

@@ -61,7 +61,7 @@ internal fun staticAdapters(
 ): List<StoreAdapter> =
     entries
         .groupBy { it.store }
-        .map { (store, grouped) -> StoreAdapter(store, StaticAffiliateAdapter(grouped, types), isStatic = true) }
+        .map { [store, grouped] -> StoreAdapter(store, StaticAffiliateAdapter(grouped, types), isStatic = true) }
 
 /**
  * One hand-picked recommendation. [alwaysShow] = true returns the entry for every requested

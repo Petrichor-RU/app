@@ -19,10 +19,12 @@ import io.github.ismoy.imagepickerkmp.config.GalleryConfig
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerKMPConfig
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
 import io.github.ismoy.imagepickerkmp.picker.rememberImagePickerKMP
-import kotlinx.coroutines.CancellationException
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaScope
 import nl.petrichor.app.data.media.MediaStorage
+import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.failureMessage
 
 /**
@@ -104,9 +106,9 @@ private fun PiecePickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         PiecePickerOverlay(
-            pieces = params.wardrobePieces,
-            clothingTypes = params.typeCatalog.types,
-            selectedPieceIds = state.selectedPieceIds,
+            pieces = params.wardrobePieces.toImmutableList(),
+            clothingTypes = params.typeCatalog.types.toImmutableList(),
+            selectedPieceIds = state.selectedPieceIds.toImmutableSet(),
             onToggle = state::togglePiece,
             onDone = { state.showPiecePicker = false },
             modifier = Modifier.fillMaxSize(),
@@ -174,33 +176,34 @@ private fun SaveOutfitButton(
     }
 }
 
-@Suppress("TooGenericExceptionCaught") // platform image storage surfaces platform-specific exceptions as Exception in common code
 private suspend fun saveOutfit(
     state: AddOutfitFormState,
     params: AddOutfitDialogParams,
     imagePickerResult: ImagePickerResult?,
 ): Boolean {
     val selectedPhoto = (imagePickerResult as? ImagePickerResult.Success)?.first
+    // Platform image storage surfaces platform-specific exceptions as Exception in common code.
     val saved =
-        try {
-            val photoPath =
-                when {
-                    state.useNewImage && selectedPhoto != null -> MediaStorage.copyToPermanentStorage(selectedPhoto, MediaScope.OUTFIT)
-                    state.isEditing && !state.removedPhoto -> params.outfit?.entry?.photoPath
-                    else -> null
-                }
-            params.onSave(
-                state.date,
-                photoPath,
-                state.notes.ifEmpty { null },
-                params.wardrobePieces.filter { it.id in state.selectedPieceIds },
-            )
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            state.saveError = failureMessage("save the outfit photo", exception)
-            false
-        }
+        suspendRunCatching(
+            block = {
+                val photoPath =
+                    when {
+                        state.useNewImage && selectedPhoto != null -> MediaStorage.copyToPermanentStorage(selectedPhoto, MediaScope.OUTFIT)
+                        state.isEditing && !state.removedPhoto -> params.outfit?.entry?.photoPath
+                        else -> null
+                    }
+                params.onSave(
+                    state.date,
+                    photoPath,
+                    state.notes.ifEmpty { null },
+                    params.wardrobePieces.filter { it.id in state.selectedPieceIds },
+                )
+            },
+            onFailure = { exception ->
+                state.saveError = failureMessage("save the outfit photo", exception)
+                false
+            },
+        )
     if (!saved && state.saveError == null) {
         state.saveError = "Could not save the outfit. Please try again."
     }

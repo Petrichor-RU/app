@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.guide.AdviceKind
 
 /**
@@ -23,7 +24,7 @@ import nl.petrichor.app.data.guide.AdviceKind
  */
 @Composable
 internal fun GuideGeneralCard(
-    advice: List<AdviceKind>,
+    advice: ImmutableList<AdviceKind>,
     note: String? = null,
     modifier: Modifier = Modifier,
 ) {

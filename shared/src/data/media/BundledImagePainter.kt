@@ -28,7 +28,6 @@ internal suspend fun loadBundledImagePainter(resourcePath: String): Painter? =
     }
 
 /** Reads and decodes [resourcePath]; null when the resource is missing or not a decodable image. */
-@Suppress("TooGenericExceptionCaught") // a missing/undecodable bundled resource just yields no painter
 private suspend fun loadBundledOrNull(resourcePath: String): Painter? =
     try {
         loadImageBytesPainter(Res.readBytes(resourcePath))

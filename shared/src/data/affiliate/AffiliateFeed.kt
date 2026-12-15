@@ -76,7 +76,7 @@ private val CACHE_TTL = 1.hours
  * Results are cached in memory (never persisted) under a key of selected place + resolved
  * country and reused for about an hour, so the same adverts are shown until the user switches
  * location or the cache expires. A cache hit is emitted as a single emission; on a cache miss
- * [fetch] calls [onCacheMiss] first, so callers can clear the stale adverts while the fresh
+ * [fetch] calls `onCacheMiss` first, so callers can clear the stale adverts while the fresh
  * stores stream in, and caches the final merged emission once every store has settled.
  *
  * Fetches are serialized through a mutex: the app shell pre-warms the same feed at startup, and
@@ -174,7 +174,7 @@ class AffiliateFeed(
                 }
             val arrived = mutableMapOf<StoreAdapter, List<AffiliateItem>>()
             repeat(eligible.size) {
-                val (source, items) = results.receive()
+                val [source, items] = results.receive()
                 // Each store's group is permuted once, when it arrives; later arrivals never
                 // reshuffle the items already emitted.
                 arrived[source] = items.shuffled(random)
@@ -194,7 +194,7 @@ class AffiliateFeed(
                 coroutineScope {
                     context
                         .typeAmounts()
-                        .map { (type, amount) -> async { fetchType(source, type, amount) } }
+                        .map { [type, amount] -> async { fetchType(source, type, amount) } }
                         .awaitAll()
                         .flatten()
                 }
@@ -279,8 +279,8 @@ internal suspend fun defaultCountryCode(
             null
         }
     return fromDevice
-        ?: place?.let { selected ->
-            selected.countryCode ?: runCatching { reverseGeocode(selected.coordinates) }
+        ?: place?.let { (val coordinates, val countryCode) ->
+            countryCode ?: runCatching { reverseGeocode(coordinates) }
                 .onFailure {
                     if (it is CancellationException) {
                         currentCoroutineContext().ensureActive()

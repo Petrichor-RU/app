@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import nl.petrichor.app.ui.icons.LocationPickerToggleIcon
+import nl.petrichor.app.ui.icons.locationIcon
 
 /**
  * Header of the Weather tab showing the location the forecast is for, with a button that opens

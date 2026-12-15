@@ -37,7 +37,7 @@ import kotlin.time.Clock
 
 /**
  * Regression tests for the location guide following a newly picked location. The guide is rendered
- * through the same ForecastBody-style [AnimatedContent] (the loading spinner swaps the whole content,
+ * through the same ForecastBody-style `AnimatedContent` (the loading spinner swaps the whole content,
  * keyed on loading/error) and the picker's hiding [AnimatedVisibility] as the real WeatherScreen,
  * driven by a real [AppBackgroundController].
  */
@@ -72,7 +72,7 @@ class GuidePlaceSwitchTest {
     @Composable
     private fun Harness(
         controller: AppBackgroundController,
-        viewModel: GuideViewModel,
+        viewModel: GuideViewModel?,
         pickerOpen: Boolean,
     ) {
         LaunchedEffect(Unit) { controller.run() }

@@ -3,9 +3,6 @@ package nl.petrichor.app.data.affiliate.adapters
 import io.ktor.client.HttpClient
 import io.ktor.http.URLBuilder
 import io.ktor.http.encodeURLParameter
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.affiliate.AffiliateAdapter
@@ -19,6 +16,7 @@ import nl.petrichor.app.data.affiliate.extractJsonObject
 import nl.petrichor.app.data.affiliate.getHtml
 import nl.petrichor.app.data.affiliate.scrapeJson
 import nl.petrichor.app.data.wardrobe.ClothingType
+import nl.petrichor.app.suspendRunCatching
 
 /**
  * Flipkart adapter. Searches Flipkart for the wanted [ClothingType]'s search term and tags every
@@ -45,13 +43,8 @@ internal class FlipkartAdapter(
         // with [type] — we assume the store query for its search term returns only that type.
         // A failing search degrades to empty.
         val term = type.searchTerm
-        val items =
-            runCatching { fetchTerm(term, type, maxItems) }
-                .onFailure {
-                    if (it is CancellationException) {
-                        currentCoroutineContext().ensureActive()
-                    }
-                }.getOrDefault(emptyList())
+        // A failing search degrades to empty; cancellation still propagates via suspendRunCatching.
+        val items = suspendRunCatching({ fetchTerm(term, type, maxItems) }) { emptyList() }
         return items.distinctBy { it.url }.take(maxItems)
     }
 
@@ -80,22 +73,21 @@ internal class FlipkartAdapter(
         return scrapeTerm(term, type)
     }
 
-    @Suppress("TooGenericExceptionCaught") // any scrape failure degrades to no items
     private suspend fun scrapeTerm(
         term: String,
         type: ClothingType,
     ): List<AffiliateItem> {
+        // Blocked or unreachable: stay silent and degrade to no items.
         val html =
-            try {
-                client.getHtml(
-                    "https://www.flipkart.com/search?q=${term.encodeURLParameter()}&marketplace=FLIPKART",
-                    acceptLanguage = "en-IN,en;q=0.9",
-                )
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (_: Exception) {
-                return emptyList() // blocked or unreachable: stay silent
-            }
+            suspendRunCatching(
+                {
+                    client.getHtml(
+                        "https://www.flipkart.com/search?q=${term.encodeURLParameter()}&marketplace=FLIPKART",
+                        acceptLanguage = "en-IN,en;q=0.9",
+                    )
+                },
+                onFailure = { null },
+            ) ?: return emptyList()
         return parseSearchPage(html, type)
     }
 

@@ -1,5 +1,3 @@
-@file:Suppress("MagicNumber") // Cached normalised vector artwork; all coordinates are deliberate design values.
-
 package nl.petrichor.app.ui.background
 
 import androidx.compose.ui.geometry.Offset

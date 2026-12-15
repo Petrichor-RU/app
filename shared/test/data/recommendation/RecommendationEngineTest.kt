@@ -29,7 +29,6 @@ class RecommendationEngineTest {
     private val types = listOf(teeType, sweaterType, jacketType, jeansType, shortsType, dressType)
     private val typeById = types.associateBy { it.id }
 
-    @Suppress("LongParameterList") // concise test fixture with named defaults
     private fun entry(
         id: Long,
         verdict: WarmthVerdict? = null,

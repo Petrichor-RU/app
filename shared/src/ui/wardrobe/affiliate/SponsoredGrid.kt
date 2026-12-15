@@ -1,22 +1,9 @@
-@file:Suppress("MatchingDeclarationName") // hosts the grid entry type and its merge/filter helpers
-
 package nl.petrichor.app.ui.wardrobe.affiliate
 
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.MAX_AFFILIATE_ITEMS
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import kotlin.random.Random
-
-/** One cell of the wardrobe grid: either the user's own item or a sponsored card. */
-sealed interface WardrobeGridEntry {
-    data class UserItem(
-        val piece: ClothingPiece,
-    ) : WardrobeGridEntry
-
-    data class SponsoredItem(
-        val item: AffiliateItem,
-    ) : WardrobeGridEntry
-}
 
 /** Sponsored-card count rule: `(wardrobe count) / 4`, clamped to [MIN_SPONSORED]..[MAX_SPONSORED],
  * never more than [MAX_AFFILIATE_ITEMS] (the feed shows at most that many). See also:

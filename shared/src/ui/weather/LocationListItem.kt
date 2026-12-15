@@ -82,7 +82,6 @@ fun LocationListItem(
 }
 
 @Composable
-@Suppress("LongParameterList") // row visuals are passed individually; grouping them would obscure call sites
 private fun LocationListItemContent(
     title: String,
     subtitle: String?,
