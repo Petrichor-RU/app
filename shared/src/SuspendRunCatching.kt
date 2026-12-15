@@ -17,6 +17,6 @@ internal suspend fun <T> suspendRunCatching(
         block()
     } catch (cancellation: CancellationException) {
         throw cancellation
-    } catch (failure: Exception) {
+    } catch (failure: Throwable) {
         onFailure(failure)
     }
