@@ -59,14 +59,20 @@ fun SponsoredClothingCard(
                     modifier = Modifier.fillMaxSize(0.5f),
                 )
             }
-            SponsoredBadge(modifier = Modifier.align(Alignment.TopStart))
+            GridCardBadge(
+                text = "Sponsored",
+                modifier = Modifier.align(Alignment.TopStart),
+            )
         }
     }
 }
 
-/** Compact corner tag marking the card as sponsored, in the theme's secondary container colour. */
+/** Compact corner tag on a grid card, in the theme's secondary container colour. Internal so the local-shop banner reuses it too. */
 @Composable
-private fun SponsoredBadge(modifier: Modifier = Modifier) {
+internal fun GridCardBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier =
             modifier
@@ -75,7 +81,7 @@ private fun SponsoredBadge(modifier: Modifier = Modifier) {
                 .background(MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Text(
-            text = "Sponsored",
+            text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
