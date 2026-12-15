@@ -144,6 +144,98 @@ complexity:
     ignoreOverridden: false
     ignoreAnnotatedFunctions: []
 
+# Marketplace plugin: Jetpack Compose Rules (io.nlopez.compose.rules:detekt 0.6.10), loaded via
+# --plugins in tools/lint.sh. Ruleset id is 'Compose'; any finding fails the lint gate.
+Compose:
+  ComposableAnnotationNaming:
+    active: true
+  ComposableNestingDepth:
+    active: true
+  CompositionLocalAllowlist:
+    active: true
+  CompositionLocalNaming:
+    active: true
+  ComputedStateNeverEqualPolicy:
+    active: true
+  ComputedStateWrite:
+    active: true
+  ConditionHoist:
+    active: true
+  ContentEmitterReturningValues:
+    active: true
+  ContentSlotReused:
+    active: true
+  ContentTrailingLambda:
+    active: true
+  DefaultsVisibility:
+    active: true
+  InvalidReadOnlyComposable:
+    active: true
+  LambdaParameterEventTrailing:
+    active: true
+  LambdaParameterInRestartableEffect:
+    active: true
+  MissingNonRestartableComposable:
+    active: true
+  MissingReadOnlyComposable:
+    active: true
+  ModifierClickableOrder:
+    active: true
+  ModifierComposed:
+    active: true
+  ModifierMissing:
+    active: true
+  ModifierNaming:
+    active: true
+  ModifierNotUsedAtRoot:
+    active: true
+  ModifierReused:
+    active: true
+  ModifierShouldBeForwardedToEveryBranch:
+    active: true
+  ModifierWithoutDefault:
+    active: true
+  MultipleContentEmitters:
+    active: true
+  MutableParameters:
+    active: true
+  MutableStateAutoboxing:
+    active: true
+  MutableStateParameter:
+    active: true
+  Naming:
+    active: true
+  ParameterNaming:
+    active: true
+  ParameterOrder:
+    active: true
+  PreviewAnnotationNaming:
+    active: true
+  PreviewNaming:
+    active: true
+  PreviewPublic:
+    active: true
+  RememberContentMissing:
+    active: true
+  RememberStateMissing:
+    active: true
+  StaleRememberUpdatedStateInRemember:
+    active: true
+  StateParameter:
+    active: true
+  UnnecessaryComposable:
+    active: true
+  UnnecessaryLaunchedEffect:
+    active: true
+  UnstableCollections:
+    active: true
+  VarsWithoutStateBacking:
+    active: true
+  ViewModelForwarding:
+    active: true
+  ViewModelInjection:
+    active: true
+
 coroutines:
   active: true
   CoroutineLaunchedInTestWithoutRunTest:
@@ -342,6 +434,7 @@ naming:
       - 'js'
       - 'jvm'
       - 'native'
+      - 'wasmJs'
       - 'iosArm64'
       - 'iosX64'
       - 'macosX64'

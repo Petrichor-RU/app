@@ -78,7 +78,6 @@ internal object SurveyHistoryFixtures {
             sunglassesType,
         )
 
-    @Suppress("LongParameterList") // test fixture builder with named defaults
     fun piece(
         id: Long,
         typeId: Long,
@@ -98,7 +97,6 @@ internal object SurveyHistoryFixtures {
         laundryUntilEpochMs = laundryUntil,
     )
 
-    @Suppress("LongParameterList") // test fixture builder with named defaults
     fun entry(
         id: Long,
         wornOnDate: LocalDate = baseDate,
@@ -132,7 +130,6 @@ internal object SurveyHistoryFixtures {
         createdAtEpochMs = createdAtEpochMs,
     )
 
-    @Suppress("LongParameterList") // concise test builder for surveyed journal entries
     fun surveyedEntry(
         id: Long,
         dayOffset: Int,

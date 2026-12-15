@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.guide.AdviceKind
 import nl.petrichor.app.data.guide.ClimateProfile
 import nl.petrichor.app.data.guide.GuideEngine
@@ -48,14 +50,17 @@ internal fun GuideSeasonCards(
     val generalExcluded = if (guide == null) generalAdvice.toSet() else emptySet()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (generalAdvice.isNotEmpty() || !generalNote.isNullOrBlank()) {
-            GuideGeneralCard(advice = generalAdvice, note = generalNote)
+            GuideGeneralCard(advice = generalAdvice.toImmutableList(), note = generalNote)
         }
         Season.all.forEach { season ->
             val section = guide?.sectionFor(season)
+            val advice =
+                section?.adviceKinds
+                    ?: GuideEngine.seasonAdvice(profile, season).filterNot { it in generalExcluded }
             SeasonCard(
                 profile = profile,
                 season = season,
-                advice = section?.adviceKinds ?: GuideEngine.seasonAdvice(profile, season).filterNot { it in generalExcluded },
+                advice = advice.toImmutableList(),
                 note = section?.note,
             )
         }
@@ -66,7 +71,7 @@ internal fun GuideSeasonCards(
 private fun SeasonCard(
     profile: ClimateProfile,
     season: Season,
-    advice: List<AdviceKind>,
+    advice: ImmutableList<AdviceKind>,
     note: String?,
 ) {
     val summary = GuideEngine.seasonSummary(profile, season)

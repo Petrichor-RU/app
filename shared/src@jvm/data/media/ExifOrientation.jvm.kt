@@ -9,7 +9,6 @@ import com.ashampoo.kim.format.tiff.constant.TiffTag
  * parsed. Skia ignores this tag, which is why portrait photos otherwise render
  * rotated 90 degrees.
  */
-@Suppress("TooGenericExceptionCaught") // any parse failure means "no orientation tag"
 internal fun exifOrientationOf(bytes: ByteArray): Int =
     try {
         Kim.readMetadata(bytes)?.findShortValue(TiffTag.TIFF_TAG_ORIENTATION)?.toInt()

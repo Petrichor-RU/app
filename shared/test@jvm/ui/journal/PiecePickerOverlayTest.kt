@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.catbit.material_symbols.MaterialSymbolsRenderingScope
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
@@ -48,13 +51,13 @@ class PiecePickerOverlayTest {
             MaterialSymbolsRenderingScope {
                 MaterialTheme {
                     PiecePickerOverlay(
-                        pieces = listOf(piece(1, "White tee", 10), piece(2, "Blue jeans", 12)),
+                        pieces = listOf(piece(1, "White tee", 10), piece(2, "Blue jeans", 12)).toImmutableList(),
                         clothingTypes =
-                            listOf(
+                            persistentListOf(
                                 TestClothingTypes.entry("T-Shirts").copy(id = 10L),
                                 TestClothingTypes.entry("Jeans").copy(id = 12L),
                             ),
-                        selectedPieceIds = selectedPieceIds,
+                        selectedPieceIds = selectedPieceIds.toImmutableSet(),
                         onToggle = onToggle,
                         onDone = onDone,
                     )

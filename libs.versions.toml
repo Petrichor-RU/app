@@ -18,6 +18,7 @@ kim = "0.26.2"
 androidx-exifinterface = "1.4.2"
 skiko = "0.150.1"
 kotlinx-datetime = "0.8.0"
+kotlinx-collections-immutable = "0.4.0"
 kizitonwose-calendar = "2.10.1"
 spatial-k = "0.8.0"
 
@@ -32,6 +33,7 @@ androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-p
 calvin-reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
+kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlinx-collections-immutable" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }

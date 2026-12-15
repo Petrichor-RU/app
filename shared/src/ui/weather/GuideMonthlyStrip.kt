@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.guide.MonthClimate
 import kotlin.math.roundToInt
 
@@ -55,7 +56,7 @@ private fun temperatureColor(temperatureC: Double): Color {
  */
 @Composable
 internal fun GuideMonthlyStrip(
-    months: List<MonthClimate>,
+    months: ImmutableList<MonthClimate>,
     modifier: Modifier = Modifier,
 ) {
     val scaleMin = months.minOfOrNull { it.avgLow } ?: COLOUR_MIN_C
@@ -69,20 +70,47 @@ internal fun GuideMonthlyStrip(
             .background(panelColor, RoundedCornerShape(16.dp))
             .padding(12.dp),
     ) {
-        Row(Modifier.fillMaxWidth()) {
-            ScaleLegend(scaleMin = scaleMin, scaleMax = scaleMax, labelColor = labelColor)
-            Column(Modifier.weight(1f)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    months.forEach { month ->
-                        MonthBar(month, scaleMin = scaleMin, scaleSpan = scaleSpan, modifier = Modifier.weight(1f))
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                MonthLabels(monthCount = months.size, labelColor = labelColor)
-            }
+        MonthChart(
+            months = months,
+            scaleMin = scaleMin,
+            scaleMax = scaleMax,
+            scaleSpan = scaleSpan,
+            labelColor = labelColor,
+        )
+    }
+}
+
+/** The chart itself: scale legend on the left, bars and month labels on the right. */
+@Composable
+private fun MonthChart(
+    months: ImmutableList<MonthClimate>,
+    scaleMin: Double,
+    scaleMax: Double,
+    scaleSpan: Double,
+    labelColor: Color,
+) {
+    Row(Modifier.fillMaxWidth()) {
+        ScaleLegend(scaleMin = scaleMin, scaleMax = scaleMax, labelColor = labelColor)
+        Column(Modifier.weight(1f)) {
+            MonthBars(months = months, scaleMin = scaleMin, scaleSpan = scaleSpan)
+            Spacer(Modifier.height(4.dp))
+            MonthLabels(monthCount = months.size, labelColor = labelColor)
+        }
+    }
+}
+
+@Composable
+private fun MonthBars(
+    months: ImmutableList<MonthClimate>,
+    scaleMin: Double,
+    scaleSpan: Double,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        months.forEach { month ->
+            MonthBar(month, scaleMin = scaleMin, scaleSpan = scaleSpan, modifier = Modifier.weight(1f))
         }
     }
 }

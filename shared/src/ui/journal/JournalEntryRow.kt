@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.ui.ImageSize
@@ -55,7 +56,7 @@ internal fun JournalEntryRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(entry.wornOnDate.longLabel(), style = MaterialTheme.typography.titleMedium)
                 if (entryWithPieces.pieces.isNotEmpty()) {
-                    JournalPieceChips(pieces = entryWithPieces.pieces)
+                    JournalPieceChips(pieces = entryWithPieces.pieces.toImmutableList())
                 }
                 if (isLaundryActive(entry.laundryUntilEpochMs)) {
                     Text(

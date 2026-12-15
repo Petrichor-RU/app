@@ -44,7 +44,6 @@ object BundledGuideAreas {
             cachedGeoJson ?: readOrNull()?.also { cachedGeoJson = it }
         }
 
-    @Suppress("TooGenericExceptionCaught") // an unreadable bundled resource just means no hand-written guide
     private suspend fun readOrNull(): String? =
         try {
             Res.readBytes(GUIDE_AREAS_RESOURCE_PATH).decodeToString()

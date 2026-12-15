@@ -38,7 +38,7 @@ class LocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = null, loading = false, expanded = false, onToggleExpanded = {})
+                        LocationGuide(profile = null, loading = false, expanded = false, onToggleExpand = {})
                     }
                 }
             }
@@ -56,7 +56,7 @@ class LocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = null, loading = false, expanded = true, onToggleExpanded = {})
+                        LocationGuide(profile = null, loading = false, expanded = true, onToggleExpand = {})
                     }
                 }
             }
@@ -73,7 +73,7 @@ class LocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = null, loading = true, expanded = false, onToggleExpanded = {})
+                        LocationGuide(profile = null, loading = true, expanded = false, onToggleExpand = {})
                     }
                 }
             }
@@ -91,7 +91,7 @@ class LocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme {
-                        LocationGuide(profile = coldProfile, loading = true, expanded = true, onToggleExpanded = {})
+                        LocationGuide(profile = coldProfile, loading = true, expanded = true, onToggleExpand = {})
                     }
                 }
             }
@@ -115,7 +115,7 @@ class LocationGuideTest {
                         LocationGuide(
                             profile = coldProfile,
                             expanded = expanded,
-                            onToggleExpanded = { expanded = !expanded },
+                            onToggleExpand = { expanded = !expanded },
                         )
                     }
                 }
@@ -179,7 +179,7 @@ class LocationGuideTest {
             setContent {
                 MaterialSymbolsRenderingScope {
                     MaterialTheme(colorScheme = darkColorScheme()) {
-                        LocationGuide(profile = coldProfile, expanded = true, onToggleExpanded = {})
+                        LocationGuide(profile = coldProfile, expanded = true, onToggleExpand = {})
                     }
                 }
             }

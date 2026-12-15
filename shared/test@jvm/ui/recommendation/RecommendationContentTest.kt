@@ -80,7 +80,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
-                            onDateSelected = {},
+                            onDateSelect = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -119,7 +119,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
-                            onDateSelected = {},
+                            onDateSelect = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -156,7 +156,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
-                            onDateSelected = {},
+                            onDateSelect = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }
@@ -194,7 +194,7 @@ class RecommendationContentTest {
                                     typeById = typeById,
                                     laundryVersion = 0,
                                 ),
-                            onDateSelected = {},
+                            onDateSelect = {},
                             onMarkPieceLaundry = { _, _ -> },
                         )
                     }

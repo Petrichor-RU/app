@@ -38,13 +38,13 @@ internal data class ActiveFeatureIndex(
     val dimension: Int = pieceOffset + activePieceIds.size
 
     val typeSlotById: Map<Long, Int> =
-        activeTypeIds.withIndex().associate { (index, typeId) -> typeId to (typeOffset + index) }
+        activeTypeIds.withIndex().associate { [index, typeId] -> typeId to (typeOffset + index) }
 
     val materialSlotByMaterial: Map<Material, Int> =
-        activeMaterials.withIndex().associate { (index, material) -> material to (materialOffset + index) }
+        activeMaterials.withIndex().associate { [index, material] -> material to (materialOffset + index) }
 
     val pieceSlotById: Map<Long, Int> =
-        activePieceIds.withIndex().associate { (index, pieceId) -> pieceId to (pieceOffset + index) }
+        activePieceIds.withIndex().associate { [index, pieceId] -> pieceId to (pieceOffset + index) }
 }
 
 /**

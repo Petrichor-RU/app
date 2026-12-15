@@ -16,6 +16,7 @@ dependencies:
   - $libs.ktor.client.core
   - $libs.ktor.client.mock
   - $libs.kotlinx.datetime
+  - $libs.kotlinx.collections.immutable
   - $libs.compass.geolocation
   - $libs.material.symbols
   - $libs.androidx.datastore.preferences.core

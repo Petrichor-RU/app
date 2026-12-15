@@ -10,7 +10,6 @@ import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
  * its image.
  */
 @Composable
-@Suppress("LongParameterList") // dialog inputs are passed individually; grouping them would obscure the call site
 internal fun WardrobeDialogs(
     showAddDialog: Boolean,
     showEditDialog: Boolean,

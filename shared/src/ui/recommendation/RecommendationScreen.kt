@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.dayWeatherFor
@@ -49,18 +52,13 @@ import nl.petrichor.app.ui.background.AppWeatherState
  * ranking itself runs off the UI thread in [RecommendationController].
  */
 @Composable
-fun RecommendationScreen(
+internal fun RecommendationScreen(
     weatherState: AppWeatherState,
     wardrobeRepository: WardrobeRepository? = null,
     outfitLogRepository: OutfitLogRepository? = null,
     modifier: Modifier = Modifier,
-) {
-    if (LocalInspectionMode.current) {
-        BoxMessage(message = "Recommendation preview", modifier = modifier.fillMaxSize())
-        return
-    }
-
-    val controller =
+    // Injectable for tests/previews; created via the default factory per project convention.
+    controller: RecommendationController =
         viewModel {
             RecommendationController(
                 sources =
@@ -69,7 +67,13 @@ fun RecommendationScreen(
                         outfits = outfitLogRepository ?: OutfitLogRepository(),
                     ),
             )
-        }
+        },
+) {
+    if (LocalInspectionMode.current) {
+        BoxMessage(message = "Recommendation preview", modifier = modifier.fillMaxSize())
+        return
+    }
+
     val weather = weatherState.weather
     LaunchedEffect(controller, weather) { controller.setWeather(weather) }
     val state by controller.uiState.collectAsStateWithLifecycle()
@@ -93,7 +97,7 @@ fun RecommendationScreen(
                 laundryVersion = current.laundryVersion,
                 selectedDate = current.selectedDate,
             ),
-        onDateSelected = { date -> controller.selectDate(date, current.today) },
+        onDateSelect = { date -> controller.selectDate(date, current.today) },
         onMarkPieceLaundry = { pieceId, days -> controller.markPieceLaundry(pieceId, days) },
     )
 }
@@ -152,14 +156,15 @@ private fun rememberCalendarHeaderPull(listState: LazyListState): CalendarHeader
 /**
  * Testable content of the suggestions tab: calendar on top (item 0), candidates for
  * [RecommendationUiState.selectedDate] below (item 1); opens scrolled below the calendar.
- * Picking a day reports it through [onDateSelected]; the owner recomputes the candidates.
+ * Picking a day reports it through [onDateSelect]; the owner recomputes the candidates.
  */
 @Composable
 internal fun RecommendationContent(
     modifier: Modifier = Modifier,
     uiState: RecommendationUiState,
-    onDateSelected: (LocalDate) -> Unit,
-    onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
+    onDateSelect: (LocalDate) -> Unit,
+    // Not a trailing event lambda: the last slot is reserved for content lambdas.
+    onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit = { _, _ -> },
 ) {
     val selectedDate = uiState.selectedDate
     val dayWeather = uiState.weather.dayWeatherFor(selectedDate, uiState.today)
@@ -183,8 +188,12 @@ internal fun RecommendationContent(
             RecommendationCalendar(
                 selectedDate = selectedDate,
                 today = uiState.today,
-                onDateSelected = onDateSelected,
-                forecastDates = uiState.weather?.forecastDates(uiState.today).orEmpty(),
+                onDateSelect = onDateSelect,
+                forecastDates =
+                    uiState.weather
+                        ?.forecastDates(uiState.today)
+                        .orEmpty()
+                        .toImmutableSet(),
                 headerVisible = headerPull.headerVisible,
             )
         }
@@ -200,8 +209,8 @@ internal fun RecommendationContent(
                 )
                 Spacer(Modifier.height(16.dp))
                 CandidatePager(
-                    candidates = uiState.candidates,
-                    typeById = uiState.typeById,
+                    candidates = uiState.candidates.toImmutableList(),
+                    typeById = uiState.typeById.toImmutableMap(),
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
             }

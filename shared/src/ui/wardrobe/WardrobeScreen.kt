@@ -1,5 +1,3 @@
-@file:Suppress("MatchingDeclarationName") // hosts the screen and its view model per project convention
-
 package nl.petrichor.app.ui.wardrobe
 
 import androidx.compose.animation.core.MutableTransitionState
@@ -8,139 +6,54 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.affiliate.AffiliateItem
-import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
+import nl.petrichor.app.data.weather.Place
+import nl.petrichor.app.data.weather.WeatherSnapshot
 import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.platform.PlatformBrowser
 import nl.petrichor.app.ui.BoxMessage
+import nl.petrichor.app.ui.SnackbarEffect
 import nl.petrichor.app.ui.background.AppWeatherState
-import nl.petrichor.app.ui.failureMessage
+import nl.petrichor.app.ui.rememberSettlingTransition
 import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateDetailOverlay
 import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateViewModel
+import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 import nl.petrichor.app.ui.wardrobe.affiliate.filterSponsoredByType
 import nl.petrichor.app.ui.wardrobe.affiliate.mergeSponsoredIntoGrid
 
 /**
- * The main wardrobe screen showing clothing items in an adaptive grid
- */
-@Suppress("TooGenericExceptionCaught") // repository failures are surfaced as snackbars, so any exception is handled
-class WardrobeViewModel(
-    private val repository: WardrobeRepository,
-) : ViewModel() {
-    val allClothing = repository.getAllClothing()
-    val typeCatalog = repository.getClothingTypeCatalog()
-
-    private val _snackbarMessage = mutableStateOf<String?>(null)
-    val snackbarMessage: String? get() = _snackbarMessage.value
-
-    fun showSnackbar(message: String) {
-        _snackbarMessage.value = message
-    }
-
-    fun clearSnackbar() {
-        _snackbarMessage.value = null
-    }
-
-    suspend fun addClothing(clothing: ClothingPiece): Boolean =
-        try {
-            repository.addClothing(clothing)
-            showSnackbar("Clothing item added!")
-            true
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("add the item", exception))
-            false
-        }
-
-    fun markLaundry(
-        pieceId: Long,
-        days: Int,
-    ) = viewModelScope.launch {
-        try {
-            repository.markLaundry(pieceId, days)
-            showSnackbar("Marked in laundry for $days day${if (days == 1) "" else "s"}.")
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("mark it as in the laundry", exception))
-        }
-    }
-
-    fun clearLaundry(pieceId: Long) =
-        viewModelScope.launch {
-            try {
-                repository.clearLaundry(pieceId)
-                showSnackbar("Taken out of laundry.")
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                showSnackbar(failureMessage("take it out of the laundry", exception))
-            }
-        }
-
-    fun deleteClothing(clothing: ClothingPiece) =
-        viewModelScope.launch {
-            try {
-                // Linked pieces are archived silently (image kept for the journal);
-                // unlinked pieces are hard-deleted with their image inside the repository.
-                repository.deletePieceWithArchive(clothing)
-                showSnackbar("Clothing item deleted!")
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                showSnackbar(failureMessage("delete the item", exception))
-            }
-        }
-
-    suspend fun updateClothing(
-        previous: ClothingPiece,
-        clothing: ClothingPiece,
-    ): Boolean =
-        try {
-            repository.updateClothing(clothing)
-            if (previous.imagePath != clothing.imagePath) {
-                MediaStorage.deleteImage(previous.imagePath)
-            }
-            showSnackbar("Clothing item updated!")
-            true
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("update the item", exception))
-            false
-        }
-}
-
-/**
  * The main wardrobe screen showing clothing items in an adaptive grid. Owns all wardrobe state
- * per project convention and wires the pieces: [WardrobeContent] renders the grid, the detail
- * overlays and [WardrobeDialogs] render on top of it.
+ * per project convention (held in [WardrobeUiState]) and wires the pieces: [WardrobeBody] renders
+ * the grid, the detail overlays and the dialogs.
  */
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod") // screen owns all wardrobe state and orchestrates the pieces per project convention
 fun WardrobeScreen(
     weatherState: AppWeatherState = AppWeatherState(),
     affiliateFeed: AffiliateFeed,
     wardrobeRepository: WardrobeRepository,
     modifier: Modifier = Modifier,
+    // Injectable for tests/previews; created via the default factories per project convention.
+    wardrobeViewModel: WardrobeViewModel = viewModel { WardrobeViewModel(wardrobeRepository) },
+    // The feed is shared with the app shell, which pre-warms its cache on app load.
+    affiliateViewModel: AffiliateViewModel = viewModel { AffiliateViewModel(feed = affiliateFeed) },
 ) {
     if (LocalInspectionMode.current) {
         BoxMessage(
@@ -150,103 +63,166 @@ fun WardrobeScreen(
         return
     }
 
-    val viewModel = viewModel { WardrobeViewModel(wardrobeRepository) }
-    // The feed is shared with the app shell, which pre-warms its cache on app load.
-    val affiliateViewModel = viewModel { AffiliateViewModel(feed = affiliateFeed) }
-    val allClothing by viewModel.allClothing.collectAsStateWithLifecycle(emptyList())
-    val typeCatalog by viewModel.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)
+    val allClothing by wardrobeViewModel.allClothing.collectAsStateWithLifecycle(emptyList())
+    val typeCatalog by wardrobeViewModel.typeCatalog.collectAsStateWithLifecycle(ClothingTypeCatalog.EMPTY)
     val sponsoredItems by affiliateViewModel.items.collectAsStateWithLifecycle(emptyList())
 
-    var selectedType by remember { mutableStateOf<Long?>(null) }
-    var showAddDialog by remember { mutableStateOf(false) }
-    var selectedClothingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val uiState = rememberWardrobeUiState()
+    var selectedClothingId by uiState.selectedClothingId
+    var selectedAffiliateId by uiState.selectedAffiliateId
     val selectedClothing = allClothing.firstOrNull { it.id == selectedClothingId }
-    var closingClothing by remember { mutableStateOf<ClothingPiece?>(null) }
-    var showDetailDialog by rememberSaveable { mutableStateOf(false) }
-    var animateDetail by rememberSaveable { mutableStateOf(false) }
-    var showEditDialog by remember { mutableStateOf(false) }
-    // Sponsored (affiliate) detail state, mirroring the clothing detail below. The selection
-    // is the item's id (its url — saveable); an AffiliateItem itself is not Bundle-storable.
-    var selectedAffiliateId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedAffiliate = sponsoredItems.firstOrNull { it.id == selectedAffiliateId }
-    // Captured when the detail opens, so a feed refresh mid-open/close cannot make the overlay
-    // vanish before its exit animation finishes (mirrors closingClothing for the clothing detail).
-    var closingAffiliate by remember { mutableStateOf<AffiliateItem?>(null) }
-    val displayedAffiliate = selectedAffiliate ?: closingAffiliate
-    var showAffiliateDetail by rememberSaveable { mutableStateOf(false) }
-    var animateAffiliateDetail by rememberSaveable { mutableStateOf(false) }
+    val displayedAffiliate = selectedAffiliate ?: uiState.closingAffiliate
     val snackbarHostState = remember { SnackbarHostState() }
+    val transitions = rememberWardrobeTransitions(uiState, selectedClothing, displayedAffiliate)
 
-    // Detail overlay transitions. A selection is only cleared once its exit transition has
-    // finished, so the closing animation plays in full.
-    val detailTransition =
-        remember(selectedClothingId) {
-            MutableTransitionState(!animateDetail)
-        }
-    detailTransition.targetState = showDetailDialog && selectedClothing != null
-    LaunchedEffect(
-        detailTransition.currentState,
-        detailTransition.isIdle,
+    // Fresh affiliate fetch whenever the selected place or its weather settle.
+    AffiliateRefreshEffect(
+        weatherState = weatherState,
+        onRefresh = { place, weather -> affiliateViewModel.refresh(place, weather) },
+    )
+    SnackbarEffect(
+        hostState = snackbarHostState,
+        message = wardrobeViewModel.snackbarMessage,
+        onClear = wardrobeViewModel::clearSnackbar,
+    )
+
+    val grid = rememberWardrobeGrid(allClothing.toImmutableList(), sponsoredItems.toImmutableList(), uiState.selectedType)
+
+    WardrobeBody(
+        modifier = modifier,
+        uiState = uiState,
+        snackbarHostState = snackbarHostState,
+        typeCatalog = typeCatalog,
+        grid = grid,
+        sponsoredItems = sponsoredItems.toImmutableList(),
+        transitions = transitions,
+        selectedClothing = selectedClothing,
+        displayedAffiliate = displayedAffiliate,
+        onAddClothing = wardrobeViewModel::addClothing,
+        onUpdateClothing = wardrobeViewModel::updateClothing,
+        onDeleteClothing = wardrobeViewModel::deleteClothing,
+        onMarkLaundry = wardrobeViewModel::markLaundry,
+        onClearLaundry = wardrobeViewModel::clearLaundry,
+    )
+}
+
+/**
+ * All wardrobe UI state, owned by [WardrobeScreen] per project convention. The selection and
+ * dialog flags are saveable so they survive process death; the rest is plain remembered state.
+ */
+private class WardrobeUiState(
+    val selectedClothingId: MutableState<Long?>,
+    val showDetailDialog: MutableState<Boolean>,
+    val animateDetail: MutableState<Boolean>,
+    val selectedAffiliateId: MutableState<String?>,
+    val showAffiliateDetail: MutableState<Boolean>,
+    val animateAffiliateDetail: MutableState<Boolean>,
+) {
+    var selectedType by mutableStateOf<Long?>(null)
+    var showAddDialog by mutableStateOf(false)
+    var closingClothing by mutableStateOf<ClothingPiece?>(null)
+    var showEditDialog by mutableStateOf(false)
+
+    // Captured when the affiliate detail opens, so a feed refresh mid-open/close cannot make the
+    // overlay vanish before its exit animation finishes (mirrors closingClothing).
+    var closingAffiliate by mutableStateOf<AffiliateItem?>(null)
+}
+
+@Composable
+private fun rememberWardrobeUiState(): WardrobeUiState {
+    val selectedClothingId = rememberSaveable { mutableStateOf<Long?>(null) }
+    val showDetailDialog = rememberSaveable { mutableStateOf(false) }
+    val animateDetail = rememberSaveable { mutableStateOf(false) }
+    val selectedAffiliateId = rememberSaveable { mutableStateOf<String?>(null) }
+    val showAffiliateDetail = rememberSaveable { mutableStateOf(false) }
+    val animateAffiliateDetail = rememberSaveable { mutableStateOf(false) }
+    return remember(
         selectedClothingId,
         showDetailDialog,
-    ) {
-        settleOverlayTransition(
-            transition = detailTransition,
-            hasSelection = selectedClothingId != null,
-            shown = showDetailDialog,
-            onShown = { animateDetail = false },
-            onDismissed = {
-                selectedClothingId = null
-                closingClothing = null
-            },
-        )
-    }
-    val affiliateTransition =
-        remember(selectedAffiliateId) {
-            MutableTransitionState(!animateAffiliateDetail)
-        }
-    affiliateTransition.targetState = showAffiliateDetail && displayedAffiliate != null
-    LaunchedEffect(
-        affiliateTransition.currentState,
-        affiliateTransition.isIdle,
+        animateDetail,
         selectedAffiliateId,
         showAffiliateDetail,
+        animateAffiliateDetail,
     ) {
-        settleOverlayTransition(
-            transition = affiliateTransition,
-            hasSelection = selectedAffiliateId != null,
-            shown = showAffiliateDetail,
-            onShown = { animateAffiliateDetail = false },
-            onDismissed = {
-                selectedAffiliateId = null
-                closingAffiliate = null
-            },
+        WardrobeUiState(
+            selectedClothingId = selectedClothingId,
+            showDetailDialog = showDetailDialog,
+            animateDetail = animateDetail,
+            selectedAffiliateId = selectedAffiliateId,
+            showAffiliateDetail = showAffiliateDetail,
+            animateAffiliateDetail = animateAffiliateDetail,
         )
     }
-    // Fresh affiliate fetch on first composition and whenever the selected place or its
-    // weather settle; nothing is persisted between launches.
-    LaunchedEffect(weatherState.place, weatherState.weather) {
-        // Only fetch once the weather snapshot exists: the shopping context comes from it, and a
-        // null-weather fetch must not populate the feed cache (mirrors the app-shell pre-warm).
-        val weather = weatherState.weather
-        if (weather != null) {
-            affiliateViewModel.refresh(weatherState.place, weather)
-        }
-    }
-    // Show snackbar messages
-    viewModel.snackbarMessage?.let { message ->
-        LaunchedEffect(message) {
-            snackbarHostState.showSnackbar(message)
-            viewModel.clearSnackbar()
-        }
-    }
+}
 
-    // The grid shows the user's items filtered by the selected type, with sponsored cards
-    // filtered like the user's own items (via their mapped type) and sprinkled throughout.
-    // The merge is remembered so the grid does not reshuffle on unrelated recompositions.
+/** The two detail overlay transitions of the wardrobe screen. */
+private data class WardrobeTransitions(
+    val detail: MutableTransitionState<Boolean>,
+    val affiliate: MutableTransitionState<Boolean>,
+)
+
+/**
+ * Detail overlay transitions. A selection is only cleared once its exit transition has
+ * finished, so the closing animation plays in full.
+ */
+@Composable
+private fun rememberWardrobeTransitions(
+    uiState: WardrobeUiState,
+    selectedClothing: ClothingPiece?,
+    displayedAffiliate: AffiliateItem?,
+): WardrobeTransitions {
+    var selectedClothingId by uiState.selectedClothingId
+    var animateDetail by uiState.animateDetail
+    var showDetailDialog by uiState.showDetailDialog
+    var selectedAffiliateId by uiState.selectedAffiliateId
+    var animateAffiliateDetail by uiState.animateAffiliateDetail
+    var showAffiliateDetail by uiState.showAffiliateDetail
+    val detail =
+        rememberSettlingTransition(
+            selectionKey = selectedClothingId,
+            animate = animateDetail,
+            visible = showDetailDialog && selectedClothing != null,
+            onShow = { animateDetail = false },
+            onDismiss = {
+                selectedClothingId = null
+                uiState.closingClothing = null
+            },
+        )
+    val affiliate =
+        rememberSettlingTransition(
+            selectionKey = selectedAffiliateId,
+            animate = animateAffiliateDetail,
+            visible = showAffiliateDetail && displayedAffiliate != null,
+            onShow = { animateAffiliateDetail = false },
+            onDismiss = {
+                selectedAffiliateId = null
+                uiState.closingAffiliate = null
+            },
+        )
+    return WardrobeTransitions(detail = detail, affiliate = affiliate)
+}
+
+/** The grid model: sponsored cards merged into the filtered items, plus the empty-state message. */
+private data class WardrobeGridModel(
+    val entries: ImmutableList<WardrobeGridEntry>,
+    val emptyMessage: String?,
+)
+
+/**
+ * The grid shows the user's items filtered by the selected type, with sponsored cards
+ * filtered like the user's own items (via their mapped type) and sprinkled throughout.
+ * The merge is remembered so the grid does not reshuffle on unrelated recompositions.
+ */
+@Composable
+private fun rememberWardrobeGrid(
+    allClothing: ImmutableList<ClothingPiece>,
+    sponsoredItems: ImmutableList<AffiliateItem>,
+    selectedType: Long?,
+): WardrobeGridModel {
     val filteredClothing = filterClothingByType(allClothing, selectedType)
     val filteredSponsored = filterSponsoredByType(sponsoredItems, selectedType)
-    val gridEntries =
+    val entries =
         remember(filteredClothing, filteredSponsored) {
             mergeSponsoredIntoGrid(filteredClothing, filteredSponsored)
         }
@@ -260,10 +236,52 @@ fun WardrobeScreen(
         } else {
             null
         }
+    return WardrobeGridModel(entries = entries.toImmutableList(), emptyMessage = emptyMessage)
+}
 
+/**
+ * Fresh affiliate fetch on first composition and whenever the selected place or its
+ * weather settle; nothing is persisted between launches.
+ */
+@Composable
+private fun AffiliateRefreshEffect(
+    weatherState: AppWeatherState,
+    onRefresh: (Place?, WeatherSnapshot?) -> Unit,
+) {
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+    LaunchedEffect(weatherState.place, weatherState.weather) {
+        // Only fetch once the weather snapshot exists: the shopping context comes from it, and a
+        // null-weather fetch must not populate the feed cache (mirrors the app-shell pre-warm).
+        val weather = weatherState.weather
+        if (weather != null) {
+            currentOnRefresh(weatherState.place, weather)
+        }
+    }
+}
+
+/** The screen body: back handler, grid content, and the overlays/dialogs above it. */
+@Composable
+private fun WardrobeBody(
+    uiState: WardrobeUiState,
+    snackbarHostState: SnackbarHostState,
+    typeCatalog: ClothingTypeCatalog,
+    grid: WardrobeGridModel,
+    sponsoredItems: ImmutableList<AffiliateItem>,
+    transitions: WardrobeTransitions,
+    selectedClothing: ClothingPiece?,
+    displayedAffiliate: AffiliateItem?,
+    onAddClothing: suspend (ClothingPiece) -> Boolean,
+    onUpdateClothing: suspend (ClothingPiece, ClothingPiece) -> Boolean,
+    onDeleteClothing: (ClothingPiece) -> Unit,
+    onMarkLaundry: (Long, Int) -> Unit,
+    onClearLaundry: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showDetailDialog by uiState.showDetailDialog
+    var showAffiliateDetail by uiState.showAffiliateDetail
     Box(modifier = modifier.fillMaxSize()) {
         BackHandler(
-            enabled = backHandlerEnabled(showDetailDialog, showEditDialog, showAffiliateDetail),
+            enabled = backHandlerEnabled(showDetailDialog, uiState.showEditDialog, showAffiliateDetail),
             onBack = {
                 if (showAffiliateDetail) {
                     showAffiliateDetail = false
@@ -275,71 +293,101 @@ fun WardrobeScreen(
 
         WardrobeContent(
             snackbarHostState = snackbarHostState,
-            clothingTypes = typeCatalog.types,
-            gridEntries = gridEntries,
-            emptyMessage = emptyMessage,
+            clothingTypes = typeCatalog.types.toImmutableList(),
+            gridEntries = grid.entries,
+            emptyMessage = grid.emptyMessage,
             showFab = !showDetailDialog && !showAffiliateDetail,
-            onAddClick = { showAddDialog = true },
-            onTypeSelected = { type -> selectedType = type },
+            onAddClick = { uiState.showAddDialog = true },
+            onTypeSelect = { type -> uiState.selectedType = type },
             onClothingClick = { clothingId ->
-                selectedClothingId = clothingId
-                animateDetail = true
+                uiState.selectedClothingId.value = clothingId
+                uiState.animateDetail.value = true
                 showDetailDialog = true
             },
             onSponsoredClick = { itemId ->
-                closingAffiliate = sponsoredItems.firstOrNull { it.id == itemId }
-                selectedAffiliateId = itemId
-                animateAffiliateDetail = true
+                uiState.closingAffiliate = sponsoredItems.firstOrNull { it.id == itemId }
+                uiState.selectedAffiliateId.value = itemId
+                uiState.animateAffiliateDetail.value = true
                 showAffiliateDetail = true
             },
         )
 
-        ClothingDetailOverlay(
-            clothing = selectedClothing ?: closingClothing,
-            typeById = typeCatalog.byId,
-            transition = detailTransition,
-            onDismiss = { showDetailDialog = false },
-            onEdit = { showEditDialog = true },
-            onDelete = { deletedClothing ->
-                closingClothing = deletedClothing
-                viewModel.deleteClothing(deletedClothing)
-                showDetailDialog = false
-            },
-            onMarkLaundry = { piece, days -> viewModel.markLaundry(piece.id, days) },
-            onClearLaundry = { piece -> viewModel.clearLaundry(piece.id) },
-        )
-
-        AffiliateDetailOverlay(
-            item = displayedAffiliate,
-            transition = affiliateTransition,
-            onDismiss = { showAffiliateDetail = false },
-            onShop = { affiliate ->
-                // The adapter already injected the affiliate code, so the url is ready to go.
-                PlatformBrowser.open(affiliate.url)
-            },
-        )
-
-        WardrobeDialogs(
-            showAddDialog = showAddDialog,
-            showEditDialog = showEditDialog,
-            editingClothing = selectedClothing,
+        WardrobeOverlays(
+            uiState = uiState,
             typeCatalog = typeCatalog,
-            onDismissAdd = { showAddDialog = false },
-            onDismissEdit = { showEditDialog = false },
-            onSaveAdd = { clothing ->
-                if (viewModel.addClothing(clothing)) {
-                    showAddDialog = false
-                }
-            },
-            onSaveEdit = { updatedClothing ->
-                selectedClothing?.let { current ->
-                    if (viewModel.updateClothing(current, updatedClothing)) {
-                        showEditDialog = false
-                    }
-                }
-            },
+            transitions = transitions,
+            selectedClothing = selectedClothing,
+            displayedAffiliate = displayedAffiliate,
+            onAddClothing = onAddClothing,
+            onUpdateClothing = onUpdateClothing,
+            onDeleteClothing = onDeleteClothing,
+            onMarkLaundry = onMarkLaundry,
+            onClearLaundry = onClearLaundry,
         )
     }
+}
+
+/** The layers above the grid: the clothing detail overlay, the affiliate detail overlay and the add/edit dialogs. */
+@Composable
+private fun WardrobeOverlays(
+    uiState: WardrobeUiState,
+    typeCatalog: ClothingTypeCatalog,
+    transitions: WardrobeTransitions,
+    selectedClothing: ClothingPiece?,
+    displayedAffiliate: AffiliateItem?,
+    onAddClothing: suspend (ClothingPiece) -> Boolean,
+    onUpdateClothing: suspend (ClothingPiece, ClothingPiece) -> Boolean,
+    onDeleteClothing: (ClothingPiece) -> Unit,
+    onMarkLaundry: (Long, Int) -> Unit,
+    onClearLaundry: (Long) -> Unit,
+) {
+    var showDetailDialog by uiState.showDetailDialog
+    var showAffiliateDetail by uiState.showAffiliateDetail
+    ClothingDetailOverlay(
+        clothing = selectedClothing ?: uiState.closingClothing,
+        typeById = typeCatalog.byId.toImmutableMap(),
+        transition = transitions.detail,
+        onDismiss = { showDetailDialog = false },
+        onEdit = { uiState.showEditDialog = true },
+        onDelete = { deletedClothing ->
+            uiState.closingClothing = deletedClothing
+            onDeleteClothing(deletedClothing)
+            showDetailDialog = false
+        },
+        onMarkLaundry = { piece, days -> onMarkLaundry(piece.id, days) },
+        onClearLaundry = { piece -> onClearLaundry(piece.id) },
+    )
+
+    AffiliateDetailOverlay(
+        item = displayedAffiliate,
+        transition = transitions.affiliate,
+        onDismiss = { showAffiliateDetail = false },
+        onShop = { affiliate ->
+            // The adapter already injected the affiliate code, so the url is ready to go.
+            PlatformBrowser.open(affiliate.url)
+        },
+    )
+
+    WardrobeDialogs(
+        showAddDialog = uiState.showAddDialog,
+        showEditDialog = uiState.showEditDialog,
+        editingClothing = selectedClothing,
+        typeCatalog = typeCatalog,
+        onDismissAdd = { uiState.showAddDialog = false },
+        onDismissEdit = { uiState.showEditDialog = false },
+        onSaveAdd = { clothing ->
+            if (onAddClothing(clothing)) {
+                uiState.showAddDialog = false
+            }
+        },
+        onSaveEdit = { updatedClothing ->
+            selectedClothing?.let { current ->
+                if (onUpdateClothing(current, updatedClothing)) {
+                    uiState.showEditDialog = false
+                }
+            }
+        },
+    )
 }
 
 /** Filters the wardrobe by the selected type id; `null` means "All Types". */
@@ -347,26 +395,6 @@ private fun filterClothingByType(
     items: List<ClothingPiece>,
     selectedTypeId: Long?,
 ): List<ClothingPiece> = if (selectedTypeId == null) items else items.filter { it.typeId == selectedTypeId }
-
-/**
- * Settles an overlay transition once it is idle: when the shown state has settled, the one-shot
- * entrance animation flag is cleared; when a hidden dialog's exit has finished, the selection
- * is cleared so the overlay stops rendering.
- */
-private fun settleOverlayTransition(
-    transition: MutableTransitionState<Boolean>,
-    hasSelection: Boolean,
-    shown: Boolean,
-    onShown: () -> Unit,
-    onDismissed: () -> Unit,
-) {
-    if (!transition.isIdle || !hasSelection) return
-    if (transition.currentState) {
-        onShown()
-    } else if (!shown) {
-        onDismissed()
-    }
-}
 
 /** The back handler covers the detail overlays, except while the edit dialog is on top. */
 private fun backHandlerEnabled(

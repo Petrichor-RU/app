@@ -1,5 +1,3 @@
-@file:Suppress("TooManyFunctions") // platform storage actuals are small and belong together
-
 package nl.petrichor.app.data.media
 
 import androidx.compose.ui.graphics.painter.Painter

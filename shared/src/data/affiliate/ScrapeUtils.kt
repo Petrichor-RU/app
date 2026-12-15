@@ -33,61 +33,61 @@ internal fun extractJsonObject(
 ): String? {
     val markerIndex = text.indexOf(marker, fromIndex)
     if (markerIndex < 0) return null
-    return extractBalanced(text, markerIndex + marker.length, open = '{', close = '}')
+    return extractBalancedObject(text, markerIndex + marker.length)
 }
 
-private fun extractBalanced(
+private fun extractBalancedObject(
     text: String,
     fromIndex: Int,
-    open: Char,
-    close: Char,
 ): String? {
     var i = fromIndex
     var result: String? = null
     while (i < text.length && result == null) {
-        val c = text[i]
-        if (c == '"') {
-            // Skip string literals so a brace inside a string cannot mis-start the object.
-            val stringEnd = skipString(text, i)
-            i = if (stringEnd != null) stringEnd else text.length
-        } else if (c == open) {
-            val end = scanBalancedEnd(text, i, open, close)
-            if (end >= 0) {
-                result = text.substring(i, end + 1)
-            } else {
-                i = text.length
+        when (text[i]) {
+            '"' -> {
+                // Skip string literals so a brace inside a string cannot mis-start the object.
+                val stringEnd = skipString(text, i)
+                i = stringEnd ?: text.length
             }
-        } else {
-            i++
+
+            '{' -> {
+                val end = scanBalancedEnd(text, i)
+                if (end >= 0) {
+                    result = text.substring(i, end + 1)
+                } else {
+                    i = text.length
+                }
+            }
+
+            else -> {
+                i++
+            }
         }
     }
     return result
 }
 
-/** Returns the index of the [close] matching the [open] at [start], or -1 when unbalanced. */
+/** Returns the index of the `}` matching the `{` at [start], or -1 when unbalanced. */
 private fun scanBalancedEnd(
     text: String,
     start: Int,
-    open: Char,
-    close: Char,
 ): Int {
     var depth = 0
     var i = start
     var end = -1
     while (i < text.length && end < 0) {
-        val c = text[i]
-        when (c) {
+        when (text[i]) {
             '"' -> {
                 val stringEnd = skipString(text, i) ?: return -1
                 i = stringEnd
                 continue
             }
 
-            open -> {
+            '{' -> {
                 depth++
             }
 
-            close -> {
+            '}' -> {
                 depth--
                 if (depth == 0) end = i
             }

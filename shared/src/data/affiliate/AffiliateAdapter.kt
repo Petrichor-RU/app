@@ -39,7 +39,6 @@ data class StoreAdapter(
  * store-specific affiliate code *before* calling this (see e.g. the Flipkart adapter), so the
  * returned [AffiliateItem.url] is a ready-to-go affiliate link — callers open it as-is.
  */
-@Suppress("LongParameterList") // one field per AffiliateItem property; a builder would obscure the mapping
 internal fun buildAffiliateItem(
     store: AffiliateStore,
     name: String,

@@ -76,7 +76,7 @@ fun OutfitDetailSheet(
     if (showLaundryChooser) {
         LaundryChooserDialog(
             onDismiss = { showLaundryChooser = false },
-            onChosen = { days ->
+            onChoose = { days ->
                 showLaundryChooser = false
                 actions.onMarkLaundry(entryWithPieces, days)
             },
@@ -167,17 +167,17 @@ private fun DetailHeader(
 @Composable
 private fun LaundryChooserDialog(
     onDismiss: () -> Unit,
-    onChosen: (days: Int) -> Unit,
+    onChoose: (days: Int) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Mark outfit in laundry") },
         text = { Text("For how long?") },
         confirmButton = {
-            TextButton(onClick = { onChosen(1) }) { Text("For 1 day") }
+            TextButton(onClick = { onChoose(1) }) { Text("For 1 day") }
         },
         dismissButton = {
-            TextButton(onClick = { onChosen(2) }) { Text("For 2 days") }
+            TextButton(onClick = { onChoose(2) }) { Text("For 2 days") }
         },
     )
 }

@@ -50,9 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.kizitonwose.calendar.compose.CalendarState
 import com.kizitonwose.calendar.compose.HorizontalCalendar
 import com.kizitonwose.calendar.compose.WeekCalendar
 import com.kizitonwose.calendar.compose.rememberCalendarState
+import com.kizitonwose.calendar.compose.weekcalendar.WeekCalendarState
 import com.kizitonwose.calendar.compose.weekcalendar.rememberWeekCalendarState
 import com.kizitonwose.calendar.core.DayPosition
 import com.kizitonwose.calendar.core.daysOfWeek
@@ -61,10 +63,15 @@ import com.kizitonwose.calendar.core.plusDays
 import com.kizitonwose.calendar.core.plusMonths
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
+import kotlinx.datetime.YearMonth
 import kotlinx.datetime.yearMonth
 import nl.petrichor.app.ui.icons.CalendarViewModeIcon
 
@@ -85,13 +92,12 @@ internal val consumeHorizontalScroll =
     }
 
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod") // calendar view is one cohesive component
 fun RecommendationCalendar(
     selectedDate: LocalDate,
     today: LocalDate,
-    onDateSelected: (LocalDate) -> Unit,
+    onDateSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
-    forecastDates: Set<LocalDate> = emptySet(),
+    forecastDates: ImmutableSet<LocalDate> = persistentSetOf(),
     headerVisible: Boolean = true,
 ) {
     val startMonth = remember(today) { today.yearMonth.minusMonths(ADJACENT_MONTHS) }
@@ -116,22 +122,8 @@ fun RecommendationCalendar(
             firstDayOfWeek = daysOfWeek.first(),
         )
 
-    val displayedMonth =
-        if (showFullMonth) {
-            monthState.firstVisibleMonth.yearMonth
-        } else {
-            weekState.firstVisibleWeek.days
-                .last()
-                .date.yearMonth
-        }
-
-    val isTodayVisible =
-        if (showFullMonth) {
-            displayedMonth == today.yearMonth
-        } else {
-            weekState.firstVisibleWeek.days.any { it.date == today }
-        }
-    val showToday = selectedDate != today || !isTodayVisible
+    (val displayedMonth = month, val todayVisible) = calendarVisibility(showFullMonth, monthState, weekState, today)
+    val showToday = selectedDate != today || !todayVisible
 
     fun stepPage(delta: Int) {
         coroutineScope.launch {
@@ -165,8 +157,57 @@ fun RecommendationCalendar(
         }
     }
 
+    CalendarCard(
+        label = "${displayedMonth.month.displayName()} ${displayedMonth.year}",
+        headerVisible = headerVisible,
+        showFullMonth = showFullMonth,
+        showToday = showToday,
+        daysOfWeek = daysOfWeek.toImmutableList(),
+        monthState = monthState,
+        weekState = weekState,
+        selectedDate = selectedDate,
+        today = today,
+        forecastDates = forecastDates,
+        onDateSelect = onDateSelect,
+        onPrevious = { stepPage(-1) },
+        onNext = { stepPage(1) },
+        onToggleViewMode = { toggleViewMode() },
+        onTodayClick = {
+            onDateSelect(today)
+            coroutineScope.launch {
+                if (showFullMonth) {
+                    monthState.animateScrollToMonth(today.yearMonth)
+                } else {
+                    weekState.animateScrollToWeek(today)
+                }
+            }
+        },
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** The calendar card: top bar, weekday row and the month/week pager. */
+@Composable
+private fun CalendarCard(
+    label: String,
+    headerVisible: Boolean,
+    showFullMonth: Boolean,
+    showToday: Boolean,
+    daysOfWeek: ImmutableList<DayOfWeek>,
+    monthState: CalendarState,
+    weekState: WeekCalendarState,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    forecastDates: ImmutableSet<LocalDate>,
+    onDateSelect: (LocalDate) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onTodayClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Card(
-        modifier.fillMaxWidth(),
+        modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
     ) {
         Column(
@@ -176,129 +217,177 @@ fun RecommendationCalendar(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             if (headerVisible) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(40.dp).testTag("calendar_top_bar"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { stepPage(-1) }, modifier = Modifier.size(36.dp)) {
-                        MaterialSymbol(
-                            iconName = MaterialSymbols.CHEVRON_LEFT,
-                            contentDescription = if (showFullMonth) "Previous month" else "Previous week",
-                        )
-                    }
-                    Text(
-                        text = "${displayedMonth.month.displayName()} ${displayedMonth.year}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier.width(64.dp).height(28.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showToday,
-                            enter = slideInVertically { -it / 2 } + fadeIn(),
-                            exit = slideOutVertically { -it / 2 } + fadeOut(),
-                        ) {
-                            Text(
-                                text = "Today",
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier =
-                                    Modifier
-                                        .clip(CircleShape)
-                                        .clickable(role = Role.Button) {
-                                            onDateSelected(today)
-                                            coroutineScope.launch {
-                                                if (showFullMonth) {
-                                                    monthState.animateScrollToMonth(today.yearMonth)
-                                                } else {
-                                                    weekState.animateScrollToWeek(today)
-                                                }
-                                            }
-                                        }.padding(4.dp),
-                            )
-                        }
-                    }
-                    IconButton(onClick = { stepPage(1) }, modifier = Modifier.size(36.dp)) {
-                        MaterialSymbol(
-                            iconName = MaterialSymbols.CHEVRON_RIGHT,
-                            contentDescription = if (showFullMonth) "Next month" else "Next week",
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(
-                        onClick = { toggleViewMode() },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        CalendarViewModeIcon(showFullMonth = showFullMonth)
-                    }
-                }
+                CalendarTopBar(
+                    label = label,
+                    showFullMonth = showFullMonth,
+                    showToday = showToday,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onToggleViewMode = onToggleViewMode,
+                    onTodayClick = onTodayClick,
+                )
 
                 Spacer(Modifier.height(4.dp))
             }
 
-            Row(Modifier.fillMaxWidth()) {
-                daysOfWeek.forEach { dayOfWeek ->
-                    Text(
-                        text = dayOfWeek.displayName().take(3),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            DaysOfWeekRow(daysOfWeek = daysOfWeek)
 
             Spacer(Modifier.height(4.dp))
 
-            val pagerModifier =
-                Modifier
-                    .fillMaxWidth()
-                    .nestedScroll(consumeHorizontalScroll)
-                    .testTag("calendar_pager")
+            CalendarPager(
+                showFullMonth = showFullMonth,
+                monthState = monthState,
+                weekState = weekState,
+                selectedDate = selectedDate,
+                today = today,
+                forecastDates = forecastDates,
+                onDateSelect = onDateSelect,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .nestedScroll(consumeHorizontalScroll)
+                        .testTag("calendar_pager"),
+            )
+        }
+    }
+}
 
-            if (showFullMonth) {
-                HorizontalCalendar(
-                    state = monthState,
-                    modifier = pagerModifier,
-                    dayContent = { day ->
-                        CalendarDay(
-                            date = day.date,
-                            isSelected = day.date == selectedDate,
-                            isToday = day.date == today,
-                            hasForecast = day.date in forecastDates,
-                            isEnabled = day.position == DayPosition.MonthDate,
-                            onClick = { onDateSelected(day.date) },
-                        )
-                    },
-                )
-            } else {
-                WeekCalendar(
-                    state = weekState,
-                    modifier = pagerModifier,
-                    dayContent = { day ->
-                        CalendarDay(
-                            date = day.date,
-                            isSelected = day.date == selectedDate,
-                            isToday = day.date == today,
-                            hasForecast = day.date in forecastDates,
-                            onClick = { onDateSelected(day.date) },
-                        )
-                    },
-                )
-            }
+/** Calendar header: paging buttons, the month/week label, the Today badge and the view toggle. */
+@Composable
+private fun CalendarTopBar(
+    label: String,
+    showFullMonth: Boolean,
+    showToday: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onTodayClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(40.dp).testTag("calendar_top_bar"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onPrevious, modifier = Modifier.size(36.dp)) {
+            MaterialSymbol(
+                iconName = MaterialSymbols.CHEVRON_LEFT,
+                contentDescription = if (showFullMonth) "Previous month" else "Previous week",
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        TodayBadge(visible = showToday, onClick = onTodayClick)
+        IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+            MaterialSymbol(
+                iconName = MaterialSymbols.CHEVRON_RIGHT,
+                contentDescription = if (showFullMonth) "Next month" else "Next week",
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        IconButton(
+            onClick = onToggleViewMode,
+            modifier = Modifier.size(36.dp),
+        ) {
+            CalendarViewModeIcon(showFullMonth = showFullMonth)
         }
     }
 }
 
 @Composable
-@Suppress("LongParameterList") // day cell state is passed individually
+private fun TodayBadge(
+    visible: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.width(64.dp).height(28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically { -it / 2 } + fadeIn(),
+            exit = slideOutVertically { -it / 2 } + fadeOut(),
+        ) {
+            Text(
+                text = "Today",
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onClick)
+                        .padding(4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DaysOfWeekRow(daysOfWeek: ImmutableList<DayOfWeek>) {
+    Row(Modifier.fillMaxWidth()) {
+        daysOfWeek.forEach { dayOfWeek ->
+            Text(
+                text = dayOfWeek.displayName().take(3),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** The month or week pager, depending on the view mode. */
+@Composable
+private fun CalendarPager(
+    showFullMonth: Boolean,
+    monthState: CalendarState,
+    weekState: WeekCalendarState,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    forecastDates: ImmutableSet<LocalDate>,
+    onDateSelect: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (showFullMonth) {
+        HorizontalCalendar(
+            state = monthState,
+            modifier = modifier,
+            dayContent = { day ->
+                CalendarDay(
+                    date = day.date,
+                    isSelected = day.date == selectedDate,
+                    isToday = day.date == today,
+                    hasForecast = day.date in forecastDates,
+                    isEnabled = day.position == DayPosition.MonthDate,
+                    onClick = { onDateSelect(day.date) },
+                )
+            },
+        )
+    } else {
+        WeekCalendar(
+            state = weekState,
+            modifier = modifier,
+            dayContent = { day ->
+                CalendarDay(
+                    date = day.date,
+                    isSelected = day.date == selectedDate,
+                    isToday = day.date == today,
+                    hasForecast = day.date in forecastDates,
+                    onClick = { onDateSelect(day.date) },
+                )
+            },
+        )
+    }
+}
+
+@Composable
 private fun CalendarDay(
     date: LocalDate,
     isSelected: Boolean,
@@ -359,6 +448,35 @@ private fun CalendarDay(
             Box(Modifier.size(4.dp).clip(CircleShape).background(dotColor))
         }
     }
+}
+
+/** What is currently in view: the visible month, and whether `today` falls inside it. */
+private data class CalendarVisibility(
+    val month: YearMonth,
+    val todayVisible: Boolean,
+)
+
+private fun calendarVisibility(
+    showFullMonth: Boolean,
+    monthState: CalendarState,
+    weekState: WeekCalendarState,
+    today: LocalDate,
+): CalendarVisibility {
+    val month =
+        if (showFullMonth) {
+            monthState.firstVisibleMonth.yearMonth
+        } else {
+            weekState.firstVisibleWeek.days
+                .last()
+                .date.yearMonth
+        }
+    val todayVisible =
+        if (showFullMonth) {
+            month == today.yearMonth
+        } else {
+            weekState.firstVisibleWeek.days.any { it.date == today }
+        }
+    return CalendarVisibility(month = month, todayVisible = todayVisible)
 }
 
 private fun DayOfWeek.displayName(): String = name.lowercase().replaceFirstChar { it.uppercase() }
