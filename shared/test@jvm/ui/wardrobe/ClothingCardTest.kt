@@ -95,7 +95,7 @@ class ClothingCardTest {
         }
 
     @Test
-    fun `pending default garment renders card semantics and click action without a bundled png`() =
+    fun `default garment with bundled artwork renders card semantics and click action`() =
         runDesktopComposeUiTest {
             var clicked = false
             setContent {

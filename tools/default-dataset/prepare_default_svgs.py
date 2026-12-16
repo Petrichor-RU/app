@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the 8 default clothing Inkscape SVGs as transparent PNG drawables.
+"""Render the 15 default clothing Inkscape SVGs as transparent PNG drawables.
 
 Requires ImageMagick with librsvg support. Compose cannot load SVG resources on Android.
 """
@@ -15,12 +15,19 @@ from pathlib import Path
 SVG_MAPPING: dict[str, str] = {
     "t-shirt.svg": "default_t_shirt.png",
     "shirt.svg": "default_shirt.png",
+    "longsleeve.svg": "default_longsleeve.png",
     "sweater.svg": "default_sweater.png",
     "hoodie.svg": "default_hoodie.png",
+    "vest.svg": "default_vest.png",
     "jacket.svg": "default_jacket.png",
+    "coat.svg": "default_coat.png",
     "jeans.svg": "default_jeans.png",
+    "trousers.svg": "default_trousers.png",
     "shorts.svg": "default_shorts.png",
     "cap.svg": "default_cap.png",
+    "beanie.svg": "default_beanie.png",
+    "scarf.svg": "default_scarf.png",
+    "gloves.svg": "default_gloves.png",
 }
 
 SVG_NS = "{http://www.w3.org/2000/svg}"
@@ -63,7 +70,7 @@ def main() -> None:
         "--source-dir",
         type=Path,
         required=True,
-        help="Directory containing the 8 source clothing SVG files",
+        help="Directory containing the 15 source clothing SVG files",
     )
     parser.add_argument(
         "--output-dir",

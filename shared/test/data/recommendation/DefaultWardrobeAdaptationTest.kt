@@ -77,23 +77,11 @@ class DefaultWardrobeAdaptationTest {
             "Unexpected default_* drawables not in DefaultClothingIcon: ${bundledDefaultDrawables - expectedDrawableNames}",
         )
 
-        val pendingDefaultIcons =
-            setOf(
-                DefaultClothingIcon.COAT,
-                DefaultClothingIcon.LONGSLEEVE,
-                DefaultClothingIcon.VEST,
-                DefaultClothingIcon.TROUSERS,
-                DefaultClothingIcon.BEANIE,
-                DefaultClothingIcon.SCARF,
-                DefaultClothingIcon.GLOVES,
-            )
         for (spec in specs) {
-            if (spec.icon !in pendingDefaultIcons) {
-                assertTrue(
-                    spec.icon.drawableName() in Res.allDrawableResources,
-                    "Missing bundled drawable ${spec.icon.drawableName()} for template ${spec.name}",
-                )
-            }
+            assertTrue(
+                spec.icon.drawableName() in Res.allDrawableResources,
+                "Missing bundled drawable ${spec.icon.drawableName()} for template ${spec.name}",
+            )
         }
     }
 
