@@ -1,8 +1,10 @@
 package nl.petrichor.app.data.affiliate.adapters
 
 import nl.petrichor.app.data.affiliate.AffiliateAdapter
+import nl.petrichor.app.data.affiliate.AffiliateImage
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
+import nl.petrichor.app.data.affiliate.BundledProductImage
 import nl.petrichor.app.data.affiliate.StoreAdapter
 import nl.petrichor.app.data.affiliate.buildAffiliateItem
 import nl.petrichor.app.data.wardrobe.ClothingType
@@ -13,8 +15,8 @@ import nl.petrichor.app.data.wardrobe.ClothingType
  * [AffiliateStore]; [staticAdapters] groups them per store so the feed country-gates each group
  * by its own store. Links are used exactly as listed — they already carry the affiliate-network
  * redirect (e.g. a sovrn.co link), so they are ready-to-go affiliate URLs and must never be
- * crawled; product images are listed per entry, either as a remote [StaticAffiliateEntry.imageUrl]
- * or bundled as [StaticAffiliateEntry.imageBase64]. [fetch] returns the entries matching the
+ * crawled; product photos are listed per entry as a [StaticAffiliateEntry.image] (remote or
+ * bundled). [fetch] returns the entries matching the
  * requested [ClothingType] (plus always-show picks), tagged with their entry's type row; entries
  * with a non-https [StaticAffiliateEntry.url] are dropped by [buildAffiliateItem], like any other
  * adapter's.
@@ -38,8 +40,7 @@ class StaticAffiliateAdapter(
                     store = entry.store,
                     name = entry.name,
                     url = entry.url,
-                    imageUrl = entry.imageUrl,
-                    imageBase64 = entry.imageBase64,
+                    image = entry.image,
                     price = entry.price,
                     description = entry.description,
                     type = entryType,
@@ -60,7 +61,7 @@ internal fun staticAdapters(
 ): List<StoreAdapter> =
     entries
         .groupBy { it.store }
-        .map { (store, grouped) -> StoreAdapter(store, StaticAffiliateAdapter(grouped, types), isStatic = true) }
+        .map { [store, grouped] -> StoreAdapter(store, StaticAffiliateAdapter(grouped, types), isStatic = true) }
 
 /**
  * One hand-picked recommendation. [alwaysShow] = true returns the entry for every requested
@@ -70,12 +71,11 @@ data class StaticAffiliateEntry(
     val store: AffiliateStore,
     val name: String,
     val url: String,
-    val imageUrl: String?,
     /**
-     * Bundled base64 photo, so the card renders with no network request (offline, WASM/CORS).
-     * Takes precedence over [imageUrl] when both are set.
+     * The product photo: a remote https URL or a bundled app resource (a compose resource, so the
+     * card renders with no network request — offline, WASM/CORS).
      */
-    val imageBase64: String? = null,
+    val image: AffiliateImage? = null,
     /** Display-ready price (e.g. "€22.50"); shown on the detail screen only, never on the card. */
     val price: String?,
     val description: String?,
@@ -83,3 +83,21 @@ data class StaticAffiliateEntry(
     val typeName: String,
     val alwaysShow: Boolean = false,
 )
+
+/**
+ * The hand-picked recommendations, in display order. Add entries here to pin more products;
+ * restrict their visibility per country via the entry's [AffiliateStore.supportedCountries].
+ */
+internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
+    listOf(
+        StaticAffiliateEntry(
+            store = AffiliateStore.HM,
+            name = "H&M Jeans",
+            url = "https://sovrn.co/6d09ikj",
+            image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
+            price = "€22.50",
+            description = null,
+            typeName = "Jeans",
+            alwaysShow = true,
+        ),
+    )

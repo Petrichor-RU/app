@@ -71,7 +71,7 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun `slots are grouped by the location's local date, not the UTC date`() =
+    fun `slots are grouped by the location's local date not the UTC date`() =
         runTest {
             // 23:00 UTC is already 00:00 the next day at UTC+1.
             val slots = listOf(Slot("2026-12-01T21:00:00Z", 6.0), Slot("2026-12-01T23:00:00Z", 4.0))

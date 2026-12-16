@@ -78,11 +78,3 @@ data class OutfitEntryWithPieces(
     )
     val pieces: List<ClothingPiece>,
 )
-
-@Entity(tableName = "model_state")
-data class ModelState(
-    @PrimaryKey val id: Long = 1, // singleton row
-    val coefficientsJson: String, // kotlinx-serialization List<Double>
-    val trainedAtEpochMs: Long,
-    val sampleCount: Int,
-)

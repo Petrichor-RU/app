@@ -9,6 +9,7 @@
 - Commit messages have a header, a line break, and a body. The header should be a single line of at most 56 characters. The body can have multiple lines, each of at most 72 characters.
 - Do not commit anything unless specifically instructed to do so
 - Never test on static text. For example, if a header says "This is a header", do not make a test that tests if the header says "This is a header".
+- No commas in test names
 - Tests should make sense within the context of the project.
 - Reuse code when possible. If a certain routine is used in multiple places, consider extracting it into a reusable function or composable.
 - Consider giving each composable its own file. This is not always the solution, but it can make the code easier to understand and maintain.

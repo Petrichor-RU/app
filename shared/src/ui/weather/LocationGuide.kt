@@ -32,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.guide.ClimateProfile
+import nl.petrichor.app.data.guide.HandWrittenGuide
 import nl.petrichor.app.data.guide.Season
 
 // Seasonal tint constants for the guide's season cards, in one place. Each tint is applied at low
@@ -66,13 +68,18 @@ internal fun seasonCardColor(season: Season): Color =
  * message below shows instead. Only the expandable content is conditional on a profile. The guide card and its
  * header keep a transparent container in both collapsed and expanded states; only the season cards
  * carry a background. Icons come from the app-wide `MaterialSymbolsRenderingScope` in App.kt.
+ *
+ * When a bundled hand-written [guide] applies to the displayed place, its five sections replace
+ * the automatic advice and the header shows the guide's area name as a subtitle; the monthly
+ * strip and the temperature/rain on the season cards still come from the place's own [profile].
  */
 @Composable
 internal fun LocationGuide(
     profile: ClimateProfile?,
+    guide: HandWrittenGuide? = null,
     loading: Boolean = false,
     expanded: Boolean,
-    onToggleExpanded: () -> Unit,
+    onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -89,7 +96,7 @@ internal fun LocationGuide(
             ),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            GuideHeader(loading = loading, expanded = expanded, onToggleExpanded = onToggleExpanded)
+            GuideHeader(guideName = guide?.areaName, loading = loading, expanded = expanded, onToggleExpand = onToggleExpand)
             AnimatedVisibility(
                 visible = expanded,
                 enter = expandVertically() + fadeIn(),
@@ -99,9 +106,9 @@ internal fun LocationGuide(
                 if (p != null) {
                     Column {
                         Spacer(Modifier.height(12.dp))
-                        GuideMonthlyStrip(months = p.months)
+                        GuideMonthlyStrip(months = p.months.toImmutableList())
                         Spacer(Modifier.height(16.dp))
-                        GuideSeasonCards(profile = p)
+                        GuideSeasonCards(profile = p, guide = guide)
                     }
                 } else {
                     // The section is always visible, so say so when there is no data to show
@@ -119,29 +126,39 @@ internal fun LocationGuide(
 
 /**
  * Transparent header row; the whole row is the touch target that toggles expansion. While
- * [loading], the chevron is replaced by a spinner.
+ * [loading], the chevron is replaced by a spinner. When a hand-written guide applies to the
+ * displayed place, its [guideName] shows as a subtitle under the title.
  */
 @Composable
 private fun GuideHeader(
+    guideName: String?,
     loading: Boolean,
     expanded: Boolean,
-    onToggleExpanded: () -> Unit,
+    onToggleExpand: () -> Unit,
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "Location guide expand arrow",
     )
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleExpanded).padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleExpand).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "Location guide",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Location guide",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (guideName != null) {
+                Text(
+                    text = guideName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(28.dp).semantics { contentDescription = "Loading location guide" },

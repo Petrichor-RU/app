@@ -1,27 +1,12 @@
 package nl.petrichor.app.data.recommendation
 
+import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
-import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.CoverageZone
-import kotlin.random.Random
 import kotlin.time.Clock
-
-/** Scoring mode derived from the amount of survey data. */
-enum class RecommendationMode {
-    MODEL,
-    HEURISTIC,
-    FALLBACK,
-}
-
-/** Where a candidate came from; mirrors the active [RecommendationMode]. */
-enum class RecommendationSource {
-    MODEL,
-    HEURISTIC,
-    FALLBACK,
-}
 
 /** One suggested outfit: either a logged journal entry (possibly with replacements) or a constructed combination. */
 data class OutfitCandidate(
@@ -29,10 +14,9 @@ data class OutfitCandidate(
     val pieces: List<ClothingPiece>,
     val selfiePath: String?,
     val generalSuggestion: String?,
-    val source: RecommendationSource,
 )
 
-/** A labeled display group of pieces. */
+/** A labelled display group of pieces. */
 data class OutfitGroup(
     val zone: CoverageZone,
     val label: String,
@@ -47,94 +31,132 @@ data class RecommendationInput(
     val wardrobePieces: List<ClothingPiece>,
     val typeById: Map<Long, ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
-    val surveyedCount: Int,
-    val modelState: ModelState?,
     val nowEpochMs: Long = Clock.System.now().toEpochMilliseconds(),
-    val random: Random = Random.Default,
+)
+
+internal data class RecommendationScoringContext(
+    val input: RecommendationInput,
+    val pool: List<ClothingPiece>,
+    val typeById: Map<Long, ClothingTypeWithSupertype>,
+    val model: FittedComfortModel,
+    val idealWarmth: Double,
 )
 
 /**
- * Zone-based recommendation engine: builds candidates from logged outfits
- * (with laundry replacements) and constructed combinations, scores them with the active mode
- * and returns the top few.
+ * Zone-based recommendation engine: fits a [FittedComfortModel] on the fly (or falls back directly
+ * to the [ComfortPrior] at zero surveys), computes target warmth once per run, builds candidates
+ * via [CandidateGenerator], scores them via [Scoring], and delegates deterministic top-3 selection
+ * to [SlateSelector].
  */
 object RecommendationEngine {
     const val MAX_CANDIDATES = 3
-    const val MAX_CONSTRUCTED_CANDIDATES = 60
-    const val MODEL_MIN_SURVEYED = 10
+    const val MAX_LOGGED_CANDIDATES = 120
+    const val MAX_CONSTRUCTED_CANDIDATES = 120
+    private const val SCORING_YIELD_INTERVAL = 16
+    private const val COLD_BAND_MAX_C = 5.0
+    private const val COOL_BAND_MAX_C = 12.0
+    private const val MILD_BAND_MAX_C = 18.0
+    private const val WARM_BAND_MAX_C = 24.0
 
-    /** Model mode needs >= 10 surveyed entries and a trained model; 1-9 surveyed is heuristic; none is fallback. */
-    fun activeMode(
-        surveyedCount: Int,
-        hasTrainedModel: Boolean,
-    ): RecommendationMode =
-        when {
-            surveyedCount >= MODEL_MIN_SURVEYED && hasTrainedModel -> RecommendationMode.MODEL
-            surveyedCount >= 1 -> RecommendationMode.HEURISTIC
-            else -> RecommendationMode.FALLBACK
+    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> = recommendOutfits(input, DefaultComfortPrior.prior)
+
+    internal fun recommendOutfits(
+        input: RecommendationInput,
+        prior: ComfortPrior,
+    ): List<OutfitCandidate> {
+        val context = prepareContext(input, prior)
+        val candidates = CandidateGenerator.generate(context)
+        val evaluated = candidates.map { candidate -> Scoring.evaluateCandidate(context, candidate) }
+        return SlateSelector.select(context, evaluated)
+    }
+
+    /**
+     * Suspending entry point for background ranking: prepares context and generates candidates
+     * (including laundry-replacement scoring) synchronously, then yields every
+     * [SCORING_YIELD_INTERVAL] candidates during candidate scoring so single-threaded runtimes
+     * such as `wasmJs` can service UI frames between scoring batches.
+     */
+    suspend fun recommendOutfitsSuspending(input: RecommendationInput): List<OutfitCandidate> =
+        recommendOutfitsSuspending(input, DefaultComfortPrior.prior)
+
+    internal suspend fun recommendOutfitsSuspending(
+        input: RecommendationInput,
+        prior: ComfortPrior,
+    ): List<OutfitCandidate> {
+        val context = prepareContext(input, prior)
+        val candidates = CandidateGenerator.generate(context)
+        val evaluated = ArrayList<EvaluatedCandidate>(candidates.size)
+        candidates.forEachIndexed { index, candidate ->
+            if (index > 0 && index % SCORING_YIELD_INTERVAL == 0) yield()
+            evaluated += Scoring.evaluateCandidate(context, candidate)
         }
+        return SlateSelector.select(context, evaluated)
+    }
 
-    fun recommendOutfits(input: RecommendationInput): List<OutfitCandidate> {
+    internal fun prepareContext(
+        input: RecommendationInput,
+        prior: ComfortPrior = DefaultComfortPrior.prior,
+    ): RecommendationScoringContext {
         val typeById = input.typeById
-        val mode =
-            if (input.tempC == null) {
-                RecommendationMode.FALLBACK
-            } else {
-                activeMode(input.surveyedCount, input.modelState != null)
-            }
+        val model = ComfortModel.fit(input.entries, typeById, prior)
         val pool = input.wardrobePieces.filter { !it.archived && it.laundryUntilEpochMs <= input.nowEpochMs }
-        val candidates = CandidateGenerator.generate(input, pool, typeById, mode)
-        val scored =
-            when (mode) {
-                RecommendationMode.MODEL -> {
-                    candidates.map {
-                        it to
-                            Scoring.modelScore(input, it, typeById) - temperaturePenalty(it, input.tempC)
-                    }
-                }
-
-                RecommendationMode.HEURISTIC -> {
-                    candidates.map {
-                        it to
-                            Scoring.heuristicScore(input, it, typeById) - temperaturePenalty(it, input.tempC)
-                    }
-                }
-
-                RecommendationMode.FALLBACK -> {
-                    candidates.map { it to Scoring.fallbackRank(it) - temperaturePenalty(it, input.tempC) }
-                }
-            }
-        return scored
-            .distinctBy { (candidate, _) -> candidate.pieces.map { it.id }.sorted() to candidate.loggedEntry?.entry?.id }
-            .sortedWith(compareByDescending<Pair<OutfitCandidate, Double>> { it.second }.thenBy { it.first.loggedEntry == null })
-            .take(MAX_CANDIDATES)
-            .map { it.first }
+        val idealWarmth = Scoring.idealWarmth(model, input.tempC, input.isRainy)
+        return RecommendationScoringContext(
+            input = input,
+            pool = pool,
+            typeById = typeById,
+            model = model,
+            idealWarmth = idealWarmth,
+        )
     }
 
     /**
      * Display groups for a candidate's pieces in fixed order; a full-body piece suppresses the
-     * Upper/Lower groups; empty groups are omitted.
+     * Lower group and base Upper layers while preserving mid and outer layers; empty groups are
+     * omitted.
      */
     fun groupsFor(
         pieces: List<ClothingPiece>,
         typeById: Map<Long, ClothingTypeWithSupertype>,
     ): List<OutfitGroup> {
-        val byZone = pieces.groupBy { piece -> typeById[piece.typeId]?.supertype?.groupZone ?: return@groupBy CoverageZone.ACCESSORIES }
+        val byZone = pieces.groupBy { piece -> typeById[piece.typeId]?.supertype?.groupZone ?: CoverageZone.ACCESSORIES }
         val hasFullBody = CoverageZone.FULL_BODY in byZone
-        return groupDisplayOrder
-            .filter { zone -> byZone[zone]?.isNotEmpty() == true }
-            .filter { zone -> !(hasFullBody && (zone == CoverageZone.UPPER || zone == CoverageZone.LOWER)) }
-            .map { zone -> OutfitGroup(zone = zone, label = groupLabel(zone), pieces = byZone[zone].orEmpty()) }
+        return groupDisplayOrder.mapNotNull { zone ->
+            val zonePieces =
+                when {
+                    hasFullBody && zone == CoverageZone.LOWER -> {
+                        emptyList()
+                    }
+
+                    hasFullBody && zone == CoverageZone.UPPER -> {
+                        byZone[zone].orEmpty().filter { upperRole(it, typeById) != UpperRole.BASE }
+                    }
+
+                    else -> {
+                        byZone[zone].orEmpty()
+                    }
+                }
+            zonePieces.takeIf { it.isNotEmpty() }?.let { OutfitGroup(zone = zone, label = groupLabel(zone), pieces = it) }
+        }
     }
 
-    /** Textual temperature band for fallback mode. */
-    fun bandSuggestion(tempC: Double?): String =
-        when {
-            tempC == null -> "No forecast available — check the Weather tab"
-            tempC < 5 -> "Winter jacket, sweater and long pants"
-            tempC < 12 -> "Sweater and long pants"
-            tempC < 18 -> "Long-sleeved shirt or light sweater"
-            tempC < 24 -> "T-shirt or shirt"
-            else -> "T-shirt, shorts if you like"
-        }
+    /**
+     * Textual temperature band used when no forecast is available, the clean wardrobe is empty,
+     * or no complete core outfit can be constructed.
+     */
+    fun bandSuggestion(
+        tempC: Double?,
+        isRainy: Boolean = false,
+    ): String {
+        if (tempC == null) return "No forecast available — check the Weather tab"
+        val base =
+            when {
+                tempC < COLD_BAND_MAX_C -> "Winter jacket, sweater and long trousers"
+                tempC < COOL_BAND_MAX_C -> "Sweater and long trousers"
+                tempC < MILD_BAND_MAX_C -> "Long-sleeved shirt or light sweater"
+                tempC < WARM_BAND_MAX_C -> "T-shirt or shirt"
+                else -> "T-shirt, shorts if you like"
+            }
+        return if (isRainy) "$base — bring a waterproof jacket or umbrella" else base
+    }
 }

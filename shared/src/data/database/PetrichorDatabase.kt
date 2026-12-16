@@ -5,7 +5,6 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
-import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitDao
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryPiece
@@ -20,6 +19,7 @@ import nl.petrichor.app.data.wardrobe.ClothingType
  * Version 2 adds the outfit journal entities; version 3 makes clothing types database-first
  * (new clothing_supertypes table, per-type data columns on clothing_types) via MIGRATION_2_3;
  * version 4 adds the per-type store search term (search_term) via MIGRATION_3_4.
+ * Version 5 removes the obsolete model_state table via MIGRATION_4_5.
  * Data preservation is on: the platform builders no longer use
  * fallbackToDestructiveMigration, so every future schema change needs an explicit migration
  * added to the builder's addMigrations call.
@@ -31,9 +31,8 @@ import nl.petrichor.app.data.wardrobe.ClothingType
         ClothingSupertype::class,
         OutfitEntry::class,
         OutfitEntryPiece::class,
-        ModelState::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @ConstructedBy(PetrichorDatabaseConstructor::class)

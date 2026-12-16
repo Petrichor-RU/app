@@ -1,5 +1,3 @@
-@file:Suppress("MatchingDeclarationName") // hosts the overlay only, per project screen conventions
-
 package nl.petrichor.app.ui.journal
 
 import androidx.compose.animation.AnimatedContent
@@ -32,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.toImmutableList
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.platform.BackHandler
@@ -47,11 +48,10 @@ import nl.petrichor.app.ui.wardrobe.WardrobeFilterBar
  * the caller ([selectedPieceIds]/[onToggle]) so it survives opening and closing.
  */
 @Composable
-@Suppress("LongMethod", "LongParameterList") // picker inputs are passed individually; grouping them would obscure the call site
 internal fun PiecePickerOverlay(
-    pieces: List<ClothingPiece>,
-    clothingTypes: List<ClothingTypeWithSupertype>,
-    selectedPieceIds: Set<Long>,
+    pieces: ImmutableList<ClothingPiece>,
+    clothingTypes: ImmutableList<ClothingTypeWithSupertype>,
+    selectedPieceIds: ImmutableSet<Long>,
     onToggle: (Long) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -62,7 +62,7 @@ internal fun PiecePickerOverlay(
         if (selectedType == null) {
             pieces
         } else {
-            pieces.filter { it.typeId == selectedType }
+            pieces.filter { it.typeId == selectedType }.toImmutableList()
         }
 
     Scaffold(
@@ -76,77 +76,114 @@ internal fun PiecePickerOverlay(
                     .fillMaxSize()
                     .padding(paddingValues),
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Select Pieces",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        text = "${selectedPieceIds.size} selected",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // Confirm button: check marks while pieces are selected, close otherwise.
-                IconButton(onClick = onDone) {
-                    val hasSelection = selectedPieceIds.isNotEmpty()
-                    AnimatedContent(
-                        targetState = hasSelection,
-                        transitionSpec = {
-                            scaleIn(transformOrigin = TransformOrigin.Center) togetherWith
-                                scaleOut(transformOrigin = TransformOrigin.Center)
-                        },
-                        label = "DoneIcon",
-                    ) { withSelection ->
-                        SelectionDoneIcon(hasSelection = withSelection)
-                    }
-                }
-            }
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+            PickerHeader(selectedCount = selectedPieceIds.size, onDone = onDone)
+            PickerGrid(
+                pieces = pieces,
+                filteredPieces = filteredPieces,
+                clothingTypes = clothingTypes,
+                selectedPieceIds = selectedPieceIds,
+                onTypeSelect = { type -> selectedType = type },
+                onToggle = onToggle,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    WardrobeFilterBar(
-                        clothingTypes = clothingTypes,
-                        onTypeSelected = { type -> selectedType = type },
-                    )
-                }
-                if (pieces.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        BoxMessage(
-                            message = "Your wardrobe is empty. Add some pieces in the Wardrobe tab.",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                } else if (filteredPieces.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        BoxMessage(
-                            message = "No items found for this type.",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                } else {
-                    items(filteredPieces) { piece ->
-                        ClothingCard(
-                            clothing = piece,
-                            onClick = { onToggle(piece.id) },
-                            isSelected = piece.id in selectedPieceIds,
-                        )
-                    }
-                }
+            )
+        }
+    }
+}
+
+/** Title row with the selection count and the confirm button. */
+@Composable
+private fun PickerHeader(
+    selectedCount: Int,
+    onDone: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Select Pieces",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                text = "$selectedCount selected",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Confirm button: check marks while pieces are selected, close otherwise.
+        DoneButton(hasSelection = selectedCount > 0, onDone = onDone)
+    }
+}
+
+@Composable
+private fun DoneButton(
+    hasSelection: Boolean,
+    onDone: () -> Unit,
+) {
+    IconButton(onClick = onDone) {
+        AnimatedContent(
+            targetState = hasSelection,
+            transitionSpec = {
+                scaleIn(transformOrigin = TransformOrigin.Center) togetherWith
+                    scaleOut(transformOrigin = TransformOrigin.Center)
+            },
+            label = "DoneIcon",
+        ) { withSelection ->
+            SelectionDoneIcon(hasSelection = withSelection)
+        }
+    }
+}
+
+/** The type filter bar plus the piece cards (or an empty-state message). */
+@Composable
+private fun PickerGrid(
+    pieces: ImmutableList<ClothingPiece>,
+    filteredPieces: ImmutableList<ClothingPiece>,
+    clothingTypes: ImmutableList<ClothingTypeWithSupertype>,
+    selectedPieceIds: ImmutableSet<Long>,
+    onTypeSelect: (Long?) -> Unit,
+    onToggle: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier,
+        contentPadding = PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            WardrobeFilterBar(
+                clothingTypes = clothingTypes,
+                onTypeSelect = onTypeSelect,
+            )
+        }
+        if (pieces.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                BoxMessage(
+                    message = "Your wardrobe is empty. Add some pieces in the Wardrobe tab.",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else if (filteredPieces.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                BoxMessage(
+                    message = "No items found for this type.",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            items(filteredPieces) { piece ->
+                ClothingCard(
+                    clothing = piece,
+                    onClick = { onToggle(piece.id) },
+                    isSelected = piece.id in selectedPieceIds,
+                )
             }
         }
     }

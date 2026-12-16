@@ -21,7 +21,6 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.todayIn
-import nl.petrichor.app.data.outfit.ModelState
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.OutfitLogRepository
 import nl.petrichor.app.data.recommendation.OutfitCandidate
@@ -54,28 +53,24 @@ internal data class RecommendationSources(
     val allClothing: Flow<List<ClothingPiece>>,
     val typeCatalog: Flow<ClothingTypeCatalog>,
     val entries: Flow<List<OutfitEntryWithPieces>>,
-    val surveyedCount: Flow<Int>,
-    val modelState: Flow<ModelState?>,
     val laundryVersion: Flow<Int>,
     val today: Flow<LocalDate>,
     val markPieceLaundry: suspend (pieceId: Long, days: Int) -> Unit,
 ) {
     companion object {
-        /** Production sources: the repositories plus a minute-by-minute local date. */
-        fun fromRepositories(): RecommendationSources {
-            val wardrobe = WardrobeRepository()
-            val outfits = OutfitLogRepository()
-            return RecommendationSources(
+        /** Production sources: the shared repositories plus a minute-by-minute local date. */
+        fun fromRepositories(
+            wardrobe: WardrobeRepository = WardrobeRepository(),
+            outfits: OutfitLogRepository = OutfitLogRepository(),
+        ): RecommendationSources =
+            RecommendationSources(
                 allClothing = wardrobe.getAllClothing(),
                 typeCatalog = wardrobe.getClothingTypeCatalog(),
                 entries = outfits.entries,
-                surveyedCount = outfits.surveyedCount,
-                modelState = outfits.modelState,
                 laundryVersion = combine(outfits.laundryVersion, wardrobe.laundryVersion) { outfit, piece -> outfit + piece },
                 today = localDateTicker(),
                 markPieceLaundry = wardrobe::markLaundry,
             )
-        }
 
         /** Emits the local date on collection (so also on returning to the app) and on each change. */
         private fun localDateTicker(): Flow<LocalDate> =
@@ -93,8 +88,6 @@ private class EngineData(
     val pieces: List<ClothingPiece>,
     val typeById: Map<Long, ClothingTypeWithSupertype>,
     val entries: List<OutfitEntryWithPieces>,
-    val surveyedCount: Int,
-    val modelState: ModelState?,
 )
 
 /** What the Suggestions tab shows for the selected day. */
@@ -114,13 +107,15 @@ internal data class RecommendationState(
  * The selection is kept as "an explicit day or null"; null means today, so a screen left open
  * overnight moves on to the new day by itself.
  *
- * @param recommend the engine call, injectable for tests.
- * @param timeZone and [clock] decide when laundry counts as finished for a later day.
+ * @param recommend suspending engine call, defaulting to
+ *   [RecommendationEngine.recommendOutfitsSuspending] and injectable for tests.
+ * @param timeZone local time zone used with [clock] to decide when laundry counts as finished for a later day.
+ * @param clock time source used with [timeZone] to decide when laundry counts as finished.
  */
 internal class RecommendationController(
     private val sources: RecommendationSources = RecommendationSources.fromRepositories(),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val recommend: (RecommendationInput) -> List<OutfitCandidate> = RecommendationEngine::recommendOutfits,
+    private val recommend: suspend (RecommendationInput) -> List<OutfitCandidate> = RecommendationEngine::recommendOutfitsSuspending,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val clock: () -> Instant = { Clock.System.now() },
 ) : ViewModel() {
@@ -132,9 +127,7 @@ internal class RecommendationController(
             sources.allClothing,
             sources.typeCatalog,
             sources.entries,
-            sources.surveyedCount,
-            sources.modelState,
-        ) { pieces, catalog, entries, surveyed, model -> EngineData(pieces, catalog.byId, entries, surveyed, model) }
+        ) { pieces, catalog, entries -> EngineData(pieces, catalog.byId, entries) }
 
     /** The state for the selected day; collect it with the screen's lifecycle. */
     val state: Flow<RecommendationState> =
@@ -192,8 +185,6 @@ internal class RecommendationController(
             wardrobePieces = data.pieces,
             typeById = data.typeById,
             entries = data.entries,
-            surveyedCount = data.surveyedCount,
-            modelState = data.modelState,
             nowEpochMs = laundryCheckTime(date, today),
         )
     }

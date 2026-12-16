@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -29,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import nl.petrichor.app.data.recommendation.OutfitCandidate
 import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
@@ -45,8 +48,8 @@ import nl.petrichor.app.ui.rememberStoredImagePainter
  */
 @Composable
 internal fun CandidatePager(
-    candidates: List<OutfitCandidate>,
-    typeById: Map<Long, ClothingTypeWithSupertype>,
+    candidates: ImmutableList<OutfitCandidate>,
+    typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     if (candidates.isEmpty()) {
@@ -98,7 +101,7 @@ internal fun CandidatePager(
 @Composable
 private fun CandidatePage(
     candidate: OutfitCandidate,
-    typeById: Map<Long, ClothingTypeWithSupertype>,
+    typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
 ) {
     var laundryTarget by remember { mutableStateOf<ClothingPiece?>(null) }
@@ -120,7 +123,7 @@ private fun CandidatePage(
         candidate.generalSuggestion?.let { suggestion ->
             RecommendationSlotCard(
                 suggestion = suggestion,
-                modifier = Modifier.fillMaxWidth().height(72.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
             )
         }
         val groups = RecommendationEngine.groupsFor(candidate.pieces, typeById)
@@ -141,7 +144,7 @@ private fun CandidatePage(
         PieceLaundryDialog(
             piece = piece,
             onDismiss = { laundryTarget = null },
-            onChosen = { days ->
+            onChoose = { days ->
                 laundryTarget = null
                 onMarkPieceLaundry(piece.id, days)
             },
@@ -171,17 +174,17 @@ private fun SelfieCard(photoPath: String) {
 private fun PieceLaundryDialog(
     piece: ClothingPiece,
     onDismiss: () -> Unit,
-    onChosen: (days: Int) -> Unit,
+    onChoose: (days: Int) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Mark in laundry") },
         text = { Text("${piece.name ?: "This piece"} will be left out of suggestions. For how long?") },
         confirmButton = {
-            TextButton(onClick = { onChosen(1) }) { Text("For 1 day") }
+            TextButton(onClick = { onChoose(1) }) { Text("For 1 day") }
         },
         dismissButton = {
-            TextButton(onClick = { onChosen(2) }) { Text("For 2 days") }
+            TextButton(onClick = { onChoose(2) }) { Text("For 2 days") }
         },
     )
 }

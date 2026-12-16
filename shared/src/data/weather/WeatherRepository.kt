@@ -7,9 +7,9 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import nl.petrichor.app.AppConfig
+import nl.petrichor.app.suspendRunCatching
 
 /** Why a weather load failed; [userMessage] is shown as-is in the UI. */
 enum class WeatherFailure(
@@ -42,17 +42,22 @@ class WeatherRepository(
      * rethrown so switching locations cancels the in-flight request instead of swallowing it.
      */
     suspend fun load(place: Place): Result<WeatherSnapshot> =
-        runCatching {
-            if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
-            val query = "lat=${place.coordinates.latitude}&lon=${place.coordinates.longitude}&units=metric&appid=$apiKey"
-            val current = client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/weather?$query")
-            val forecast = client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/forecast?$query")
-            buildWeatherSnapshot(
-                place = place,
-                current = decode<CurrentWeatherDto>(current),
-                forecast = decode<ForecastDto>(forecast),
-            )
-        }.onFailure { if (it is CancellationException) throw it }
+        suspendRunCatching(
+            block = {
+                if (apiKey.isBlank()) throw WeatherLoadException(WeatherFailure.MISSING_API_KEY)
+                val query = "lat=${place.coordinates.latitude}&lon=${place.coordinates.longitude}&units=metric&appid=$apiKey"
+                val current = client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/weather?$query")
+                val forecast = client.getOpenWeather("${AppConfig.OPENWEATHER_API_BASE}/data/2.5/forecast?$query")
+                Result.success(
+                    buildWeatherSnapshot(
+                        place = place,
+                        current = decode<CurrentWeatherDto>(current),
+                        forecast = decode<ForecastDto>(forecast),
+                    ),
+                )
+            },
+            onFailure = { Result.failure(it) },
+        )
 }
 
 /**
@@ -70,18 +75,15 @@ internal suspend fun HttpClient.getOpenWeather(
 }
 
 /** The raw GET; a transport failure becomes NETWORK, cancellation passes through. */
-@Suppress("TooGenericExceptionCaught") // every engine reports offline differently; all of them mean NETWORK
 private suspend fun HttpClient.getOrNetworkFailure(
     url: String,
     block: HttpRequestBuilder.() -> Unit,
 ): HttpResponse =
-    try {
-        get(url, block)
-    } catch (exception: CancellationException) {
-        throw exception
-    } catch (exception: Exception) {
-        throw WeatherLoadException(WeatherFailure.NETWORK, exception)
-    }
+    suspendRunCatching(
+        block = { get(url, block) },
+        // Every engine reports offline differently; all of them mean NETWORK.
+        onFailure = { throw WeatherLoadException(WeatherFailure.NETWORK, it) },
+    )
 
 /** Runs [parse] on an OpenWeather reply; a malformed or incomplete body is UNEXPECTED_RESPONSE. */
 internal inline fun <T> parseOpenWeather(parse: () -> T): T =

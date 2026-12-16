@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -18,6 +17,7 @@ import nl.petrichor.app.data.outfit.WarmthVerdict
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
+import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.failureMessage
 
 /**
@@ -25,7 +25,6 @@ import nl.petrichor.app.ui.failureMessage
  * (same convention as WardrobeViewModel). Exposes repository flows and suspend actions with
  * error surfacing via [snackbarMessage].
  */
-@Suppress("TooGenericExceptionCaught", "TooManyFunctions") // snackbars for failures; one action per intent
 class JournalViewModel(
     private val repository: OutfitLogRepository = OutfitLogRepository(),
     wardrobeRepository: WardrobeRepository = WardrobeRepository(),
@@ -52,88 +51,88 @@ class JournalViewModel(
         entry: OutfitEntry,
         pieces: List<ClothingPiece>,
     ): Long? =
-        try {
-            val id = repository.logOutfit(entry, pieces)
-            showSnackbar("Outfit logged!")
-            id
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("log the outfit", exception))
-            null
-        }
+        suspendRunCatching(
+            block = {
+                val id = repository.logOutfit(entry, pieces)
+                showSnackbar("Outfit logged!")
+                id
+            },
+            onFailure = { exception ->
+                showSnackbar(failureMessage("log the outfit", exception))
+                null
+            },
+        )
 
     suspend fun updateOutfit(
         entry: OutfitEntry,
         pieces: List<ClothingPiece>,
         previousPhotoPath: String?,
     ): Boolean =
-        try {
-            repository.updateOutfit(entry, pieces)
-            if (previousPhotoPath != null && previousPhotoPath != entry.photoPath && previousPhotoPath.isNotEmpty()) {
-                MediaStorage.deleteImage(previousPhotoPath)
-            }
-            showSnackbar("Outfit updated!")
-            true
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("update the outfit", exception))
-            false
-        }
+        suspendRunCatching(
+            block = {
+                repository.updateOutfit(entry, pieces)
+                if (previousPhotoPath != null && previousPhotoPath != entry.photoPath && previousPhotoPath.isNotEmpty()) {
+                    MediaStorage.deleteImage(previousPhotoPath)
+                }
+                showSnackbar("Outfit updated!")
+                true
+            },
+            onFailure = { exception ->
+                showSnackbar(failureMessage("update the outfit", exception))
+                false
+            },
+        )
 
     suspend fun saveSurvey(
         entryId: Long,
         score: Int,
         verdict: WarmthVerdict,
     ): Boolean =
-        try {
-            repository.saveSurvey(entryId, score, verdict)
-            showSnackbar("Survey saved!")
-            true
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("save the survey", exception))
-            false
-        }
+        suspendRunCatching(
+            block = {
+                repository.saveSurvey(entryId, score, verdict)
+                showSnackbar("Survey saved!")
+                true
+            },
+            onFailure = { exception ->
+                showSnackbar(failureMessage("save the survey", exception))
+                false
+            },
+        )
 
     fun deleteEntry(entry: OutfitEntry) =
         viewModelScope.launch {
-            try {
-                repository.deleteEntry(entry)
-                showSnackbar("Entry deleted!")
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                showSnackbar(failureMessage("delete the entry", exception))
-            }
+            suspendRunCatching(
+                block = {
+                    repository.deleteEntry(entry)
+                    showSnackbar("Entry deleted!")
+                },
+                onFailure = { exception -> showSnackbar(failureMessage("delete the entry", exception)) },
+            )
         }
 
     fun markOutfitLaundry(
         entryId: Long,
         days: Int,
     ) = viewModelScope.launch {
-        try {
-            repository.markOutfitLaundry(entryId, days)
-            showSnackbar("Marked in laundry for $days day${if (days == 1) "" else "s"}.")
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            showSnackbar(failureMessage("mark it as in the laundry", exception))
-        }
+        suspendRunCatching(
+            block = {
+                repository.markOutfitLaundry(entryId, days)
+                showSnackbar("Marked in laundry for $days day${if (days == 1) "" else "s"}.")
+            },
+            onFailure = { exception -> showSnackbar(failureMessage("mark it as in the laundry", exception)) },
+        )
     }
 
     fun clearOutfitLaundry(entryId: Long) =
         viewModelScope.launch {
-            try {
-                repository.clearOutfitLaundry(entryId)
-                showSnackbar("Taken out of laundry.")
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                showSnackbar(failureMessage("take it out of the laundry", exception))
-            }
+            suspendRunCatching(
+                block = {
+                    repository.clearOutfitLaundry(entryId)
+                    showSnackbar("Taken out of laundry.")
+                },
+                onFailure = { exception -> showSnackbar(failureMessage("take it out of the laundry", exception)) },
+            )
         }
 
     suspend fun mostRecentUnsurveyedToday(): OutfitEntryWithPieces? =

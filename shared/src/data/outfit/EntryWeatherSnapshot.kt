@@ -20,11 +20,11 @@ data class EntryWeatherSnapshot(
 
 /** True when the snapshot carries any temperature, i.e. the entry can be used for training. */
 val EntryWeatherSnapshot.hasTemperature: Boolean
-    get() = temperatureC != null || minTempC != null
+    get() = temperatureC != null || feelsLikeC != null || minTempC != null || maxTempC != null
 
 /** True when this entry was saved with any temperature (see [EntryWeatherSnapshot.hasTemperature]). */
 val OutfitEntry.hasWeather: Boolean
-    get() = temperatureC != null || minTempC != null
+    get() = temperatureC != null || feelsLikeC != null || minTempC != null || maxTempC != null
 
 /** This entry with every weather field taken from [snapshot]. */
 fun OutfitEntry.withWeather(snapshot: EntryWeatherSnapshot): OutfitEntry =

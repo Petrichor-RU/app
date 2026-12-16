@@ -1,5 +1,3 @@
-@file:Suppress("MagicNumber") // Normalised drawing coordinates, particle counts and motion speeds are art constants.
-
 package nl.petrichor.app.ui.background
 
 import androidx.compose.animation.Crossfade

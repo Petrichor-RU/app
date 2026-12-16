@@ -42,9 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.guide.ClimateProfile
+import nl.petrichor.app.data.guide.HandWrittenGuide
 import nl.petrichor.app.data.location.SelectedLocationStore
+import nl.petrichor.app.data.weather.ForecastDay
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherSnapshot
 import nl.petrichor.app.data.weather.windSpeedKmh
@@ -65,14 +69,14 @@ private val forecastWidth = forecastCardWidth * 5 + forecastSpacing * 4
  * of issuing its own request; only the location picker state is local to this screen.
  */
 @Composable
-@Suppress("LongMethod") // screen-sized composable owned by the weather tab
 fun WeatherScreen(
     weatherState: AppWeatherState,
     guideViewModel: GuideViewModel? = null,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
+    // Injectable for tests/previews; created via the default factory per project convention.
+    locationController: LocationPickerController = viewModel { LocationPickerController() },
 ) {
-    val locationController = viewModel { LocationPickerController() }
     val locationStore = remember { SelectedLocationStore() }
     val coroutineScope = rememberCoroutineScope()
     var pickerOpen by remember { mutableStateOf(false) }
@@ -95,6 +99,7 @@ fun WeatherScreen(
         Spacer(Modifier.height(16.dp))
         LocationHeader(
             locationName = weatherState.place?.name ?: "Finding your location...",
+            isCurrentLocation = weatherState.isCurrentLocation,
             pickerOpen = pickerOpen,
             onTogglePicker = {
                 if (pickerOpen) closePicker() else pickerOpen = true
@@ -106,22 +111,21 @@ fun WeatherScreen(
             state = weatherState,
             guideViewModel = guideViewModel,
             locationController = locationController,
-            onLocationSelected = ::select,
-            onCurrentLocationSelected = { select(null) },
+            onLocationSelect = ::select,
+            onCurrentLocationSelect = { select(null) },
             onRetry = onRetry,
         )
     }
 }
 
 @Composable
-@Suppress("LongParameterList") // body inputs are passed individually; grouping them would obscure the call site
 private fun WeatherScreenBody(
     pickerOpen: Boolean,
     state: AppWeatherState,
     guideViewModel: GuideViewModel?,
     locationController: LocationPickerController,
-    onLocationSelected: (Place) -> Unit,
-    onCurrentLocationSelected: () -> Unit,
+    onLocationSelect: (Place) -> Unit,
+    onCurrentLocationSelect: () -> Unit,
     onRetry: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -138,8 +142,8 @@ private fun WeatherScreenBody(
             exit = fadeOut() + slideOutVertically { it / 12 },
         ) {
             LocationPicker(
-                onLocationSelected = onLocationSelected,
-                onCurrentLocationSelected = onCurrentLocationSelected,
+                onLocationSelect = onLocationSelect,
+                onCurrentLocationSelect = onCurrentLocationSelect,
                 controller = locationController,
             )
         }
@@ -202,9 +206,10 @@ internal fun ForecastBody(
         Spacer(Modifier.height(24.dp))
         LocationGuide(
             profile = guide.profile,
+            guide = guide.handWrittenGuide,
             loading = guide.loading,
             expanded = guide.expanded,
-            onToggleExpanded = guide.onToggleExpanded,
+            onToggleExpand = guide.onToggleExpand,
         )
     }
 }
@@ -257,39 +262,59 @@ internal fun WeatherContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)),
-        ) {
-            Column(Modifier.padding(22.dp)) {
-                Text(weather.description, style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${weather.temperature}°", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Feels like ${weather.feelsLike}°", modifier = Modifier.padding(bottom = 10.dp))
-                }
-                Text(
-                    "Humidity ${weather.humidity}%  |  Wind ${weather.windSpeedKmh} km/h",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        CurrentWeatherCard(weather = weather)
         Spacer(Modifier.height(24.dp))
         Text("5-day forecast", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(forecastSpacing)) {
-            items(weather.forecast) { day ->
-                Card(
-                    Modifier.width(forecastCardWidth),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
-                ) {
-                    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(day.label.substringAfter("-"), fontWeight = FontWeight.SemiBold)
-                        Text("${day.max}°", style = MaterialTheme.typography.titleLarge)
-                        Text("${day.min}°", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+        ForecastRow(forecast = weather.forecast.toImmutableList())
+    }
+}
+
+@Composable
+private fun CurrentWeatherCard(weather: WeatherSnapshot) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)),
+    ) {
+        Column(Modifier.padding(22.dp)) {
+            Text(weather.description, style = MaterialTheme.typography.titleMedium)
+            TemperatureRow(weather = weather)
+            Text(
+                "Humidity ${weather.humidity}%  |  Wind ${weather.windSpeedKmh} km/h",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TemperatureRow(weather: WeatherSnapshot) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text("${weather.temperature}°", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(12.dp))
+        Text("Feels like ${weather.feelsLike}°", modifier = Modifier.padding(bottom = 10.dp))
+    }
+}
+
+@Composable
+private fun ForecastRow(forecast: ImmutableList<ForecastDay>) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(forecastSpacing)) {
+        items(forecast) { day ->
+            ForecastCard(day = day)
+        }
+    }
+}
+
+@Composable
+private fun ForecastCard(day: ForecastDay) {
+    Card(
+        Modifier.width(forecastCardWidth),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
+    ) {
+        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(day.label.substringAfter("-"), fontWeight = FontWeight.SemiBold)
+            Text("${day.max}°", style = MaterialTheme.typography.titleLarge)
+            Text("${day.min}°", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -297,9 +322,10 @@ internal fun WeatherContent(
 /** Guide inputs collected from the app-shell [GuideViewModel]; falls back to local state without one (tests). */
 private data class GuideState(
     val profile: ClimateProfile?,
+    val handWrittenGuide: HandWrittenGuide?,
     val loading: Boolean,
     val expanded: Boolean,
-    val onToggleExpanded: () -> Unit,
+    val onToggleExpand: () -> Unit,
 )
 
 @Composable
@@ -308,11 +334,12 @@ private fun rememberGuideState(guideViewModel: GuideViewModel?): GuideState {
     return if (guideViewModel != null) {
         GuideState(
             profile = guideViewModel.profile.collectAsStateWithLifecycle().value,
+            handWrittenGuide = guideViewModel.handWrittenGuide.collectAsStateWithLifecycle().value,
             loading = guideViewModel.loading.collectAsStateWithLifecycle().value,
             expanded = guideViewModel.expanded.collectAsStateWithLifecycle().value,
-            onToggleExpanded = guideViewModel::toggleExpanded,
+            onToggleExpand = guideViewModel::toggleExpanded,
         )
     } else {
-        GuideState(profile = null, loading = false, expanded = localExpanded) { localExpanded = !localExpanded }
+        GuideState(profile = null, handWrittenGuide = null, loading = false, expanded = localExpanded) { localExpanded = !localExpanded }
     }
 }

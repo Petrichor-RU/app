@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
@@ -25,15 +26,15 @@ import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
  * as wardrobe items (two per row on phones, more when wide).
  */
 @Composable
-@Suppress("LongParameterList") // grid inputs are passed individually; grouping them would obscure the call site
 internal fun WardrobeGrid(
     modifier: Modifier = Modifier,
-    clothingTypes: List<ClothingTypeWithSupertype>,
-    gridEntries: List<WardrobeGridEntry>,
+    clothingTypes: ImmutableList<ClothingTypeWithSupertype>,
+    gridEntries: ImmutableList<WardrobeGridEntry>,
     emptyMessage: String?,
-    onTypeSelected: (Long?) -> Unit,
+    onTypeSelect: (Long?) -> Unit,
     onClothingClick: (Long) -> Unit,
-    onSponsoredClick: (String) -> Unit,
+    // Not a trailing event lambda: the last slot is reserved for content lambdas.
+    onSponsoredClick: (String) -> Unit = {},
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(160.dp),
@@ -45,7 +46,7 @@ internal fun WardrobeGrid(
         item(span = { GridItemSpan(maxLineSpan) }) {
             WardrobeFilterBar(
                 clothingTypes = clothingTypes,
-                onTypeSelected = onTypeSelected,
+                onTypeSelect = onTypeSelect,
                 modifier = Modifier.statusBarsPadding(),
             )
         }

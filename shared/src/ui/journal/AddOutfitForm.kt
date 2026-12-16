@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -63,7 +65,7 @@ internal fun AddOutfitForm(
                 state.params.wardrobePieces.filter { it.id in state.selectedPieceIds }
             }
         PieceSummary(
-            selectedPieces = selectedPieces,
+            selectedPieces = selectedPieces.toImmutableList(),
             wardrobeEmpty = state.params.wardrobePieces.isEmpty(),
             onChoosePieces = { state.showPiecePicker = true },
         )
@@ -112,7 +114,7 @@ private fun DateStepper(
 /** Prompts opening the piece picker gallery and summarises the current selection as chips. */
 @Composable
 private fun PieceSummary(
-    selectedPieces: List<ClothingPiece>,
+    selectedPieces: ImmutableList<ClothingPiece>,
     wardrobeEmpty: Boolean,
     onChoosePieces: () -> Unit,
 ) {
@@ -145,7 +147,7 @@ private fun PieceSummary(
             Text("Choose pieces")
         }
         if (selectedPieces.isNotEmpty()) {
-            JournalPieceChips(pieces = selectedPieces)
+            JournalPieceChips(pieces = selectedPieces.toImmutableList())
         }
     }
 }

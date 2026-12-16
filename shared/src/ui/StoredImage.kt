@@ -69,7 +69,6 @@ internal fun rememberStoredImagePainter(
     return painter
 }
 
-@Suppress("TooGenericExceptionCaught") // an unreadable or corrupt file just shows the placeholder
 private fun decodeOrNull(
     path: String,
     maxDimension: Int,

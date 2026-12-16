@@ -86,18 +86,6 @@ class WarmthEncodingTest {
     }
 
     @Test
-    fun `feature vector has bias first and eight features`() {
-        val pieces = listOf(piece(1, teeTypeId, Material.COTTON), piece(3, jeansTypeId, Material.COTTON))
-        val features = WarmthEncoding.featureVector(15.0, true, pieces, typeById)
-        assertEquals(8, features.size)
-        assertEquals(1.0, features[0], 1e-9)
-        assertEquals(15.0, features[1], 1e-9)
-        assertEquals(0.18, features[2], 1e-9) // upper warmth
-        assertEquals(0.36, features[3], 1e-9) // lower warmth
-        assertEquals(1.0, features[7], 1e-9) // rainy
-    }
-
-    @Test
     fun `group zones and labels follow the fixed display order`() {
         assertEquals(CoverageZone.FULL_BODY, BuiltInClothingTypes.supertypes.single { it.name == "FULL_BODY" }.groupZone)
         assertEquals(CoverageZone.ACCESSORIES, BuiltInClothingTypes.supertypes.single { it.name == "ACCESSORIES" }.groupZone)
@@ -112,6 +100,63 @@ class WarmthEncodingTest {
                 CoverageZone.ACCESSORIES,
             ),
             groupDisplayOrder,
+        )
+    }
+
+    @Test
+    fun `upperRole classifies all nine upper-body types and falls back to base for lighter custom types`() {
+        val customUpper = TestClothingTypes.entry("T-Shirts").copy(id = 99L, name = "Tunics")
+        val extendedTypeById = (SurveyHistoryFixtures.allTypes + customUpper).associateBy { it.id }
+
+        val baseTypes =
+            listOf(
+                SurveyHistoryFixtures.teeType,
+                SurveyHistoryFixtures.shirtType,
+                SurveyHistoryFixtures.longsleeveType,
+                customUpper,
+            )
+        val midTypes =
+            listOf(
+                SurveyHistoryFixtures.sweaterType,
+                SurveyHistoryFixtures.hoodieType,
+                SurveyHistoryFixtures.vestType,
+                SurveyHistoryFixtures.blazerType,
+            )
+        val outerTypes = listOf(SurveyHistoryFixtures.jacketType, SurveyHistoryFixtures.coatType)
+
+        for (type in baseTypes) {
+            assertEquals(UpperRole.BASE, upperRole(piece(1, type.id), extendedTypeById), "Expected BASE for ${type.name}")
+        }
+        for (type in midTypes) {
+            assertEquals(UpperRole.MID, upperRole(piece(1, type.id), extendedTypeById), "Expected MID for ${type.name}")
+        }
+        for (type in outerTypes) {
+            assertEquals(UpperRole.OUTER, upperRole(piece(1, type.id), extendedTypeById), "Expected OUTER for ${type.name}")
+        }
+    }
+
+    @Test
+    fun `accessoryWarmth sums thermal accessories only and excludes non-thermal or non-accessory pieces`() {
+        val extendedTypeById = SurveyHistoryFixtures.allTypes.associateBy { it.id }
+        val woolScarf = piece(1, SurveyHistoryFixtures.scarvesType.id, Material.WOOL) // 1.0 * 0.20 = 0.20
+        val woolGloves = piece(2, SurveyHistoryFixtures.glovesType.id, Material.WOOL) // 1.0 * 0.30 = 0.30
+        val leatherBelt = piece(3, SurveyHistoryFixtures.beltType.id, Material.LEATHER) // 0.0
+        val silkTie = piece(4, SurveyHistoryFixtures.tieType.id, Material.SILK) // 0.0
+        val sunglasses = piece(5, SurveyHistoryFixtures.sunglassesType.id, Material.UNKNOWN) // 0.0
+        val woolJacket = piece(6, SurveyHistoryFixtures.jacketType.id, Material.WOOL) // UPPER, not accessory
+
+        assertEquals(
+            0.50,
+            WarmthEncoding.accessoryWarmth(
+                listOf(woolScarf, woolGloves, leatherBelt, silkTie, sunglasses, woolJacket),
+                extendedTypeById,
+            ),
+            1e-9,
+        )
+        assertEquals(
+            0.0,
+            WarmthEncoding.accessoryWarmth(listOf(leatherBelt, silkTie, sunglasses, woolJacket), extendedTypeById),
+            1e-9,
         )
     }
 }

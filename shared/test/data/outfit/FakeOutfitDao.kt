@@ -7,7 +7,6 @@ import kotlinx.datetime.LocalDate
 /** MutableStateFlow-backed fake so tests need no Room driver (same pattern as FakeClothingDao). */
 class FakeOutfitDao : OutfitDao {
     val entries = MutableStateFlow<List<OutfitEntryWithPieces>>(emptyList())
-    val modelStates = mutableListOf<ModelState>()
     val insertedEntries = mutableListOf<OutfitEntry>()
     val insertedLinks = mutableListOf<List<OutfitEntryPiece>>()
     val updatedEntries = mutableListOf<OutfitEntry>()
@@ -35,19 +34,16 @@ class FakeOutfitDao : OutfitDao {
             .filter { entryWithPieces -> links.any { it.entryId == entryWithPieces.entry.id && it.pieceId == pieceId } }
             .map { it.entry }
 
-    override fun countSurveyed(): Flow<Int> = MutableStateFlow(entries.value.count { it.entry.surveyFeelingScore != null })
-
-    override suspend fun getTrainingEntries(): List<OutfitEntryWithPieces> =
-        entries.value.filter {
-            it.entry.surveyFeelingScore != null && (it.entry.minTempC != null || it.entry.temperatureC != null)
-        }
-
     override suspend fun getWithoutWeatherForDate(date: LocalDate): List<OutfitEntry> =
         entries.value
             .map { it.entry }
-            .filter { it.wornOnDate == date && it.temperatureC == null && it.minTempC == null }
-
-    override suspend fun getNewestSurveyEpochMs(): Long? = entries.value.mapNotNull { it.entry.surveyedAtEpochMs }.maxOrNull()
+            .filter {
+                it.wornOnDate == date &&
+                    it.temperatureC == null &&
+                    it.feelsLikeC == null &&
+                    it.minTempC == null &&
+                    it.maxTempC == null
+            }
 
     override suspend fun insertEntry(entry: OutfitEntry): Long {
         insertedEntries += entry
@@ -105,13 +101,5 @@ class FakeOutfitDao : OutfitDao {
     override suspend fun clearEntryPieces(entryId: Long) {
         clearedPieceLinks += entryId
         links.removeAll { it.entryId == entryId }
-    }
-
-    override suspend fun getModelState(): ModelState? = modelStates.lastOrNull()
-
-    override fun observeModelState(): Flow<ModelState?> = MutableStateFlow(modelStates.lastOrNull())
-
-    override suspend fun insertModelState(state: ModelState) {
-        modelStates += state
     }
 }

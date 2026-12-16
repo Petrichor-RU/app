@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Petrichor
+Comment=Petrichor wardrobe, journal, suggestions and weather
+# Placeholder for an installed package; during development the app runs via
+# `./kotlin run -m desktopApp`. GLib only loads desktop files whose Exec program
+# exists, so this must name a real executable.
+Exec=java -jar petrichor.jar
+Icon=petrichor
+Terminal=false
+Categories=Utility;
+# Must match the WM_CLASS AWT derives from the main class (nl.petrichor.app.MainKt),
+# otherwise GNOME/Wayland shows the generic Java icon in the dock instead.
+StartupWMClass=nl-petrichor-app-MainKt
+# Install petrichor.png (same image as desktopApp/resources/app-icon.png) as
+# ~/.local/share/icons/hicolor/256x256/apps/petrichor.png for Icon=petrichor to resolve.
