@@ -78,6 +78,33 @@ enum class BundledProductImage(
      * original, downloaded once and bundled as `composeResources/files/hm_jeans.jpg`.
      */
     HM_JEANS("files/hm_jeans.jpg"),
+
+    /** UNIQLO E481040 Unisex Oversized Sweatshirt, colour 66 (bitli.in/aoilCa7). */
+    UNIQLO_E481040("files/uniqlo_e481040.jpg"),
+
+    /** UNIQLO E453754 Mens Milano Ribbed Crew Neck Jumper (bitli.in/plNgrgk). */
+    UNIQLO_E453754("files/uniqlo_e453754.jpg"),
+
+    /** UNIQLO E488824 Mens BLOCKTECH Parka (bitli.in/n43eke2). */
+    UNIQLO_E488824("files/uniqlo_e488824.jpg"),
+
+    /** UNIQLO E473791 Womens Linen Blend Easy Trousers (bitli.in/Kmg6Ep6). */
+    UNIQLO_E473791("files/uniqlo_e473791.jpg"),
+
+    /** UNIQLO E449753 Womens Fluffy Yarn Fleece Full-Zip Jacket, colour 36 (bitli.in/S0cyzx4). */
+    UNIQLO_E449753_COL36("files/uniqlo_e449753_col36.jpg"),
+
+    /** UNIQLO E449753 Womens Fluffy Yarn Fleece Full-Zip Jacket, colour 67 (bitli.in/5gki8az). */
+    UNIQLO_E449753_COL67("files/uniqlo_e449753_col67.jpg"),
+
+    /** UNIQLO E487517 Unisex Fleece Lined Stand Blouson (bitli.in/oKKIQBy). */
+    UNIQLO_E487517("files/uniqlo_e487517.jpg"),
+
+    /** UNIQLO E487515 Womens Lambswool V Neck Short Cardigan (bitli.in/ezb52eR). */
+    UNIQLO_E487515("files/uniqlo_e487515.jpg"),
+
+    /** UNIQLO E450540 Mens 100% Merino V Neck Cardigan (bitli.in/LL170O7). */
+    UNIQLO_E450540("files/uniqlo_e450540.jpg"),
 }
 
 enum class TemperatureBand {

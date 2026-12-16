@@ -1,6 +1,8 @@
 package nl.petrichor.app.data.affiliate.adapters
 
+import nl.petrichor.app.data.affiliate.AffiliateImage
 import nl.petrichor.app.data.affiliate.AffiliateStore
+import nl.petrichor.app.data.affiliate.BundledProductImage
 
 /**
  * The hand-picked recommendations, in display order. Add entries here to pin more products;
@@ -11,9 +13,9 @@ import nl.petrichor.app.data.affiliate.AffiliateStore
  * resolves to a product page on uniqlo.com/nl. The stores gate the entries by country:
  * [AffiliateStore.UNIQLO] serves the Netherlands only. Every entry is gated to its
  * best-fitting clothing-type row ([StaticAffiliateEntry.typeName]) rather than always shown,
- * so the feed offers it when the weather suits that type; photos are bundled in the
- * EarnKaro*Images files where the store's image could be fetched, otherwise the card falls
- * back to the placeholder.
+ * so the feed offers it when the weather suits that type; photos are bundled as app resources
+ * ([AffiliateImage.Bundled] over [BundledProductImage]), so the card renders with no network
+ * request at all.
  */
 internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
     listOf(
@@ -21,8 +23,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.HM,
             name = "H&M Jeans",
             url = "https://sovrn.co/6d09ikj",
-            imageUrl = null,
-            imageBase64 = HM_JEANS_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
             price = "€22.50",
             description = null,
             typeName = "Jeans",
@@ -33,8 +34,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Unisex Oversized Sweatshirt",
             url = "https://bitli.in/aoilCa7",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E481040_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E481040),
             price = null,
             description = null,
             typeName = "Sweaters",
@@ -43,8 +43,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Mens Milano Ribbed Crew Neck Jumper",
             url = "https://bitli.in/plNgrgk",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E453754_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E453754),
             price = null,
             description = null,
             typeName = "Sweaters",
@@ -54,8 +53,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Mens BLOCKTECH Parka",
             url = "https://bitli.in/n43eke2",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E488824_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E488824),
             price = null,
             description = null,
             typeName = "Jackets",
@@ -65,8 +63,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Womens Linen Blend Easy Trousers",
             url = "https://bitli.in/Kmg6Ep6",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E473791_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E473791),
             price = null,
             description = null,
             typeName = "Pants",
@@ -76,8 +73,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Womens Fluffy Yarn Fleece Full-Zip Jacket",
             url = "https://bitli.in/S0cyzx4",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E449753_COL36_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E449753_COL36),
             price = null,
             description = null,
             typeName = "Jackets",
@@ -86,8 +82,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Womens Fluffy Yarn Fleece Full-Zip Jacket",
             url = "https://bitli.in/5gki8az",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E449753_COL67_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E449753_COL67),
             price = null,
             description = null,
             typeName = "Jackets",
@@ -96,8 +91,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Unisex Fleece Lined Stand Blouson",
             url = "https://bitli.in/oKKIQBy",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E487517_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E487517),
             price = null,
             description = null,
             typeName = "Jackets",
@@ -107,8 +101,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Womens Lambswool V Neck Short Cardigan",
             url = "https://bitli.in/ezb52eR",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E487515_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E487515),
             price = null,
             description = null,
             typeName = "Sweaters",
@@ -117,8 +110,7 @@ internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
             store = AffiliateStore.UNIQLO,
             name = "UNIQLO Mens 100% Merino V Neck Cardigan",
             url = "https://bitli.in/LL170O7",
-            imageUrl = null,
-            imageBase64 = UNIQLO_E450540_IMAGE_BASE64,
+            image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E450540),
             price = null,
             description = null,
             typeName = "Sweaters",
