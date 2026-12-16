@@ -32,6 +32,25 @@ class BundledLocalShopsTest {
         }
 
     @Test
+    fun `the bundled Eindhoven geofence contains the Vielgut store point and excludes Tilburg`() =
+        runTest {
+            val shop = LocalShopLocator.shopFor(Coordinates(51.439441, 5.476008))
+
+            assertEquals("vielgut", shop?.id)
+            // Tilburg: 51.5656 N, 5.0915 E.
+            assertNull(LocalShopLocator.shopFor(Coordinates(51.5656, 5.0915)))
+        }
+
+    @Test
+    fun `the bundled Eindhoven geofence covers Eindhoven from Meerhoven to Woensel and Tongelre`() =
+        runTest {
+            // Meerhoven (north-west): 51.4523 N, 5.3930 E; Woensel (east): 51.4567 N, 5.4846 E; Tongelre (south-east): 51.4437 N, 5.4876 E.
+            assertEquals("vielgut", LocalShopLocator.shopFor(Coordinates(51.4523, 5.3930))?.id)
+            assertEquals("vielgut", LocalShopLocator.shopFor(Coordinates(51.4567, 5.4846))?.id)
+            assertEquals("vielgut", LocalShopLocator.shopFor(Coordinates(51.4437, 5.4876))?.id)
+        }
+
+    @Test
     fun `the bundled local shops resource parses as polygon features whose point lies inside the geofence`() =
         runTest {
             val shops = LocalShopLocator.bundledShops()

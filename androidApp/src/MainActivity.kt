@@ -67,8 +67,9 @@ class MainActivity : ComponentActivity() {
       activity. Use
       {@link #registerForActivityResult(ActivityResultContract, ActivityResultCallback)} passing
       in a {@link RequestMultiplePermissions} object for the {@link ActivityResultContract} and
-      handling the result in the {@link ActivityResultCallback#onActivityResult(Object) callback}."""
-    )    @Suppress("DEPRECATION")
+      handling the result in the {@link ActivityResultCallback#onActivityResult(Object) callback}.""",
+    )
+    @Suppress("DEPRECATION")
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
