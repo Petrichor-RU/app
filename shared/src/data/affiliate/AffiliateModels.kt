@@ -8,7 +8,7 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
  * The store the affiliate feed uses; revealed on the detail screen, not on the card.
  * [supportedCountries] gates the sponsored items: only users whose resolved country is in the
  * set see this store's recommendations. Null means worldwide — the store serves any resolved
- * country and even an unresolved one; restrict it later by setting a set, e.g. `setOf("NL")`.
+ * country and even an unresolved one.
  */
 enum class AffiliateStore(
     val displayName: String,
@@ -16,6 +16,10 @@ enum class AffiliateStore(
 ) {
     FLIPKART("Flipkart", setOf("IN")),
     HM("H&M", null),
+
+    // The EarnKaro bitli.in links point at uniqlo.com/nl, so UNIQLO is offered in the
+    // Netherlands only.
+    UNIQLO("UNIQLO", setOf("NL")),
     ;
 
     /** True when this store serves [countryCode]; null (unresolved) is served only by worldwide stores. */
@@ -69,11 +73,32 @@ sealed interface AffiliateImage {
 enum class BundledProductImage(
     val resourcePath: String,
 ) {
-    /**
-     * The H&M jeans product photo: a card-sized (683x1024) JPEG derivative of the image.hm.com
-     * original, downloaded once and bundled as `composeResources/files/hm_jeans.jpg`.
-     */
-    HM_JEANS("files/hm_jeans.jpg"),
+    /** UNIQLO E481040 Unisex Oversized Sweatshirt, colour 66 (bitli.in/aoilCa7). */
+    UNIQLO_E481040("files/uniqlo_e481040.jpg"),
+
+    /** UNIQLO E453754 Mens Milano Ribbed Crew Neck Jumper (bitli.in/plNgrgk). */
+    UNIQLO_E453754("files/uniqlo_e453754.jpg"),
+
+    /** UNIQLO E488824 Mens BLOCKTECH Parka (bitli.in/n43eke2). */
+    UNIQLO_E488824("files/uniqlo_e488824.jpg"),
+
+    /** UNIQLO E473791 Womens Linen Blend Easy Trousers (bitli.in/Kmg6Ep6). */
+    UNIQLO_E473791("files/uniqlo_e473791.jpg"),
+
+    /** UNIQLO E449753 Womens Fluffy Yarn Fleece Full-Zip Jacket, colour 36 (bitli.in/S0cyzx4). */
+    UNIQLO_E449753_COL36("files/uniqlo_e449753_col36.jpg"),
+
+    /** UNIQLO E449753 Womens Fluffy Yarn Fleece Full-Zip Jacket, colour 67 (bitli.in/5gki8az). */
+    UNIQLO_E449753_COL67("files/uniqlo_e449753_col67.jpg"),
+
+    /** UNIQLO E487517 Unisex Fleece Lined Stand Blouson (bitli.in/oKKIQBy). */
+    UNIQLO_E487517("files/uniqlo_e487517.jpg"),
+
+    /** UNIQLO E487515 Womens Lambswool V Neck Short Cardigan (bitli.in/ezb52eR). */
+    UNIQLO_E487515("files/uniqlo_e487515.jpg"),
+
+    /** UNIQLO E450540 Mens 100% Merino V Neck Cardigan (bitli.in/LL170O7). */
+    UNIQLO_E450540("files/uniqlo_e450540.jpg"),
 }
 
 enum class TemperatureBand {

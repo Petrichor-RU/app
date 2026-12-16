@@ -4,7 +4,6 @@ import nl.petrichor.app.data.affiliate.AffiliateAdapter
 import nl.petrichor.app.data.affiliate.AffiliateImage
 import nl.petrichor.app.data.affiliate.AffiliateItem
 import nl.petrichor.app.data.affiliate.AffiliateStore
-import nl.petrichor.app.data.affiliate.BundledProductImage
 import nl.petrichor.app.data.affiliate.StoreAdapter
 import nl.petrichor.app.data.affiliate.buildAffiliateItem
 import nl.petrichor.app.data.wardrobe.ClothingType
@@ -83,21 +82,3 @@ data class StaticAffiliateEntry(
     val typeName: String,
     val alwaysShow: Boolean = false,
 )
-
-/**
- * The hand-picked recommendations, in display order. Add entries here to pin more products;
- * restrict their visibility per country via the entry's [AffiliateStore.supportedCountries].
- */
-internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
-    listOf(
-        StaticAffiliateEntry(
-            store = AffiliateStore.HM,
-            name = "H&M Jeans",
-            url = "https://sovrn.co/6d09ikj",
-            image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
-            price = "€22.50",
-            description = null,
-            typeName = "Jeans",
-            alwaysShow = true,
-        ),
-    )
