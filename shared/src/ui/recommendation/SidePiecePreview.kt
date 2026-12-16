@@ -1,123 +1,58 @@
 package nl.petrichor.app.ui.recommendation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
-import nl.petrichor.app.data.wardrobe.ClothingPiece
-import nl.petrichor.app.ui.wardrobe.ClothingPieceArtwork
 
-private val SIDE_PREVIEW_SIZE = 58.dp
-private const val PREVIEW_ARTWORK_ALPHA = 0.45f
+private val CHEVRON_BADGE_SIZE = 26.dp
+private val CHEVRON_ICON_SIZE = 16.dp
 
-/** Direction a [SidePiecePreview] steps when tapped. */
+/** Direction a deck side card steps when tapped. */
 internal enum class StepDirection {
     PREVIOUS,
     NEXT,
 }
 
 /**
- * Tappable dimmed mini-preview of an adjacent garment flanking the active
- * [nl.petrichor.app.ui.wardrobe.ClothingCard] in a multi-piece clothing zone. Purely click-driven
- * so horizontal swipes pass through to the outer outfit pager.
+ * Compact circular chevron badge displayed on the outer edge of a flanking card in a multi-piece
+ * clothing zone. Uses `size` on [MaterialSymbol] so the glyph scales cleanly inside the circle.
  */
 @Composable
-internal fun SidePiecePreview(
-    piece: ClothingPiece,
+internal fun SideChevronBadge(
     direction: StepDirection,
-    groupLabel: String,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val directionPrefix = if (direction == StepDirection.PREVIOUS) "Previous" else "Next"
-    val actionLabel = "$directionPrefix $groupLabel"
-
-    Column(
-        modifier =
-            modifier
-                .width(SIDE_PREVIEW_SIZE)
-                .clip(MaterialTheme.shapes.small)
-                .semantics { contentDescription = actionLabel }
-                .clickable(
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        SidePreviewThumbnail(piece = piece, direction = direction)
-        val pieceName = piece.name
-        if (!pieceName.isNullOrBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = pieceName,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SidePreviewThumbnail(
-    piece: ClothingPiece,
-    direction: StepDirection,
-) {
+    val borderColour = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     Box(
         modifier =
-            Modifier
-                .size(SIDE_PREVIEW_SIZE)
-                .clip(MaterialTheme.shapes.small),
+            modifier
+                .size(CHEVRON_BADGE_SIZE)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f))
+                .border(BorderStroke(1.dp, borderColour), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        ClothingPieceArtwork(
-            clothing = piece,
+        MaterialSymbol(
+            iconName =
+                if (direction == StepDirection.PREVIOUS) {
+                    MaterialSymbols.CHEVRON_LEFT
+                } else {
+                    MaterialSymbols.CHEVRON_RIGHT
+                },
             contentDescription = null,
-            defaultPadding = 6.dp,
-            modifier = Modifier.fillMaxSize().alpha(PREVIEW_ARTWORK_ALPHA),
+            tint = MaterialTheme.colorScheme.onSurface,
+            size = CHEVRON_ICON_SIZE,
         )
-        Box(
-            modifier =
-                Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            MaterialSymbol(
-                iconName =
-                    if (direction == StepDirection.PREVIOUS) {
-                        MaterialSymbols.CHEVRON_LEFT
-                    } else {
-                        MaterialSymbols.CHEVRON_RIGHT
-                    },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-            )
-        }
     }
 }

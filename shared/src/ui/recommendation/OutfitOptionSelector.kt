@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -97,7 +96,7 @@ private fun OutfitOptionPill(
                 iconName = MaterialSymbols.BOOK,
                 contentDescription = null,
                 tint = contentColour,
-                modifier = Modifier.size(14.dp),
+                size = 14.dp,
             )
         }
         Text(

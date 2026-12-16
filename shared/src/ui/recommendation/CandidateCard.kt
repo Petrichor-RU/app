@@ -100,7 +100,7 @@ private fun JournalCandidateHeader(dateLabel: String) {
             iconName = MaterialSymbols.BOOK,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(14.dp),
+            size = 14.dp,
         )
         Text(
             text = "From your journal — $dateLabel",
