@@ -66,14 +66,14 @@ class AffiliateAdapterTest {
         val item =
             buildAffiliateItem(
                 store = AffiliateStore.HM,
-                name = "H&M Jeans",
+                name = "Picked item",
                 url = baseUrl,
-                image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
+                image = AffiliateImage.Bundled(BundledProductImage.UNIQLO_E481040),
                 price = null,
                 description = null,
                 type = TestClothingTypes.type("Jeans"),
             )
-        assertEquals(AffiliateImage.Bundled(BundledProductImage.HM_JEANS), item?.image)
+        assertEquals(AffiliateImage.Bundled(BundledProductImage.UNIQLO_E481040), item?.image)
         assertEquals(baseUrl, item?.url)
     }
 

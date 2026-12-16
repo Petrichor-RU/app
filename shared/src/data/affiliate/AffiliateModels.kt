@@ -73,12 +73,6 @@ sealed interface AffiliateImage {
 enum class BundledProductImage(
     val resourcePath: String,
 ) {
-    /**
-     * The H&M jeans product photo: a card-sized (683x1024) JPEG derivative of the image.hm.com
-     * original, downloaded once and bundled as `composeResources/files/hm_jeans.jpg`.
-     */
-    HM_JEANS("files/hm_jeans.jpg"),
-
     /** UNIQLO E481040 Unisex Oversized Sweatshirt, colour 66 (bitli.in/aoilCa7). */
     UNIQLO_E481040("files/uniqlo_e481040.jpg"),
 

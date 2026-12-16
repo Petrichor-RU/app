@@ -19,16 +19,6 @@ import nl.petrichor.app.data.affiliate.BundledProductImage
  */
 internal val STATIC_ENTRIES: List<StaticAffiliateEntry> =
     listOf(
-        StaticAffiliateEntry(
-            store = AffiliateStore.HM,
-            name = "H&M Jeans",
-            url = "https://sovrn.co/6d09ikj",
-            image = AffiliateImage.Bundled(BundledProductImage.HM_JEANS),
-            price = "€22.50",
-            description = null,
-            typeName = "Jeans",
-            alwaysShow = true,
-        ),
         // Sweatshirts — no direct type row, best fit is Sweaters; bitli.in links resolve to uniqlo.com/nl
         StaticAffiliateEntry(
             store = AffiliateStore.UNIQLO,

@@ -72,40 +72,27 @@ class StaticAffiliateAdapterTest {
             types = { TestClothingTypes.types },
         )
 
-    // --- the shipped hand-picked entry ---
+    // --- always-show picks ---
 
-    @Test
-    fun `the shipped entry is an always-show H and M jeans item carrying the sovrn link as-is`() =
-        runTest {
-            val items =
-                StaticAffiliateAdapter(
-                    types = { TestClothingTypes.types },
-                ).fetch(TestClothingTypes.type("Hoodies"), MAX_AFFILIATE_ITEMS)
-            val item = items.single { it.url == "https://sovrn.co/6d09ikj" }
-            assertEquals("https://sovrn.co/6d09ikj", item.url)
-            assertEquals(item.url, item.id)
-            assertEquals(AffiliateStore.HM, item.store)
-            assertEquals("H&M", item.store.displayName)
-            assertEquals(TestClothingTypes.type("Jeans"), item.type)
-            assertEquals(TestClothingTypes.entry("Jeans").supertypeId, item.type.supertypeId)
-            assertEquals("€22.50", item.price)
-        }
-
-    // The test that reads the shipped entry's bundled photo resource lives in
+    // The test that reads the bundled photo resources lives in
     // shared/test@jvm/data/affiliate/StaticAffiliateBundledImageTest.kt: compose resources cannot
     // be read in Android local unit tests, so it must not run on that target.
 
     @Test
-    fun `the shipped always-show entry is returned for any requested type`() =
+    fun `an always-show entry is returned for any requested type`() =
         runTest {
-            val adapter = StaticAffiliateAdapter(types = { TestClothingTypes.types })
+            val adapter =
+                StaticAffiliateAdapter(
+                    listOf(entry(alwaysShow = true)),
+                    types = { TestClothingTypes.types },
+                )
             for (type in listOf(
                 TestClothingTypes.type("T-Shirts"),
                 TestClothingTypes.type("Jackets"),
                 TestClothingTypes.type("Sneakers"),
             )) {
                 val urls = adapter.fetch(type, MAX_AFFILIATE_ITEMS).map { it.url }
-                assertTrue("https://sovrn.co/6d09ikj" in urls, "always-show pick missing for ${type.name}")
+                assertTrue("https://example.com/p/1" in urls, "always-show pick missing for ${type.name}")
             }
         }
 
@@ -301,7 +288,10 @@ class StaticAffiliateAdapterTest {
     @Test
     fun `the shipped EarnKaro entries follow their store's country gating`() =
         runTest {
-            val adapters = staticAdapters(STATIC_ENTRIES, types = { TestClothingTypes.types })
+            // A synthetic worldwide entry keeps the H&M assertions meaningful now that the
+            // shipped list is UNIQLO-only.
+            val entries = STATIC_ENTRIES + entry(url = "https://hm.example/jeans", alwaysShow = true)
+            val adapters = staticAdapters(entries, types = { TestClothingTypes.types })
             val nl = feed(adapters, "NL", maxItems = 50).fetchAll(amsterdam)
             assertTrue(nl.any { it.store == AffiliateStore.UNIQLO }, "UNIQLO serves NL")
             assertTrue(nl.any { it.store == AffiliateStore.HM }, "H&M is worldwide")
