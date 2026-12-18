@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.localshop.LocalShop
-import nl.petrichor.app.ui.wardrobe.affiliate.GridCardBadge
+import nl.petrichor.app.ui.wardrobe.CardCornerBadge
 
 /**
  * The local-shop banner: a wide sibling of
@@ -56,8 +56,10 @@ fun LocalShopBanner(
                     modifier = Modifier.size(48.dp),
                 )
             }
-            GridCardBadge(
+            CardCornerBadge(
                 text = "Store",
+                containerColour = MaterialTheme.colorScheme.secondaryContainer,
+                contentColour = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.align(Alignment.TopStart),
             )
         }

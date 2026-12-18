@@ -22,7 +22,7 @@ import androidx.room3.Relation
  * - [warmth] is the type's W_T warmth weight used by the recommendation engine.
  * - [maxOfferTempC] / [minOfferTempC] bound the temperatures at which recommendations offer the
  *   type (outer layers only below, summer layers only above); null means unbounded.
- * - [suitableWhenWet] keeps the type recommended when it is wet (jackets).
+ * - [suitableWhenWet] keeps the type recommended when it is wet (jackets, coats, and rain boots).
  * - [recommendedCount] is the base number of sponsored items to look up for the type when the
  *   weather suits it; ShoppingContext turns it into the actual per-weather amount.
  */
@@ -48,7 +48,37 @@ data class ClothingType(
     @ColumnInfo(name = "max_offer_temp_c") val maxOfferTempC: Double? = null,
     @ColumnInfo(name = "suitable_when_wet") val suitableWhenWet: Boolean = false,
     @ColumnInfo(name = "recommended_count") val recommendedCount: Int = 1,
-)
+) {
+    /** Pairs this type entity with its [supertype] row (requires matching [supertypeId]). */
+    fun withSupertype(
+        supertype: ClothingSupertype,
+        id: Long = this.id,
+    ): ClothingTypeWithSupertype {
+        require(supertype.id == supertypeId) {
+            "Supertype id ${supertype.id} does not match clothing type '$name' supertypeId=$supertypeId"
+        }
+        return ClothingTypeWithSupertype(
+            id = id,
+            name = name,
+            searchTerm = searchTerm,
+            supertypeId = supertypeId,
+            warmth = warmth,
+            minOfferTempC = minOfferTempC,
+            maxOfferTempC = maxOfferTempC,
+            suitableWhenWet = suitableWhenWet,
+            recommendedCount = recommendedCount,
+            supertype = supertype,
+        )
+    }
+}
+
+/** Database unique key `(supertypeId, name)` identifying a clothing type independent of row id. */
+internal val ClothingType.typeKey: Pair<Long, String>
+    get() = supertypeId to name
+
+/** Database unique key `(supertypeId, name)` identifying a joined clothing type independent of row id. */
+internal val ClothingTypeWithSupertype.typeKey: Pair<Long, String>
+    get() = supertypeId to name
 
 /**
  * A `clothing_types` row read together with its [ClothingSupertype] row.

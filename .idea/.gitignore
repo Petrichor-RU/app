@@ -9,3 +9,5 @@
 /dataSources/
 /dataSources.local.xml
 /git_toolbox_prj.xml
+# Local device/emulator selection
+/deploymentTargetSelector.xml

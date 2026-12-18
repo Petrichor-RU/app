@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,13 +37,14 @@ import io.github.ismoy.imagepickerkmp.picker.ImagePickerKMPState
 import io.github.ismoy.imagepickerkmp.picker.ImagePickerResult
 import io.github.ismoy.imagepickerkmp.picker.PhotoResult
 import io.github.ismoy.imagepickerkmp.picker.rememberImagePickerKMP
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.media.MediaStorage
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.data.wardrobe.Material
+import nl.petrichor.app.data.wardrobe.WarmthLevel
 import nl.petrichor.app.platform.isCameraAvailable
 import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.ImageSize
@@ -73,16 +73,12 @@ fun AddClothingDialog(
 
     val imagePicker = rememberImagePicker()
     val selectedPhoto = (imagePicker.result as? ImagePickerResult.Success)?.first
-    var selectedPhotoPainter by remember { mutableStateOf<Painter?>(null) }
-
-    LaunchedEffect(selectedPhoto, form.useNewImage) {
-        selectedPhotoPainter =
-            if (form.useNewImage && selectedPhoto != null) {
-                MediaStorage.loadPhotoPainter(selectedPhoto)
-            } else {
-                null
-            }
+    LaunchedEffect(selectedPhoto) {
+        if (selectedPhoto != null) {
+            form.useNewImage = true
+        }
     }
+    val selectedPhotoPainter = rememberSelectedPhotoPainter(selectedPhoto, form.useNewImage)
 
     AlertDialog(
         onDismissRequest = { },
@@ -126,6 +122,24 @@ fun AddClothingDialog(
     )
 }
 
+/** Loads a painter for [selectedPhoto] when [useNewImage] is active. */
+@Composable
+private fun rememberSelectedPhotoPainter(
+    selectedPhoto: PhotoResult?,
+    useNewImage: Boolean,
+): Painter? {
+    var painter by remember { mutableStateOf<Painter?>(null) }
+    LaunchedEffect(selectedPhoto, useNewImage) {
+        painter =
+            if (useNewImage && selectedPhoto != null) {
+                MediaStorage.loadPhotoPainter(selectedPhoto)
+            } else {
+                null
+            }
+    }
+    return painter
+}
+
 /** The image picker with the app-wide config: single gallery photo, rotate/crop disabled. */
 @Composable
 private fun rememberImagePicker(): ImagePickerKMPState =
@@ -143,17 +157,19 @@ private fun rememberImagePicker(): ImagePickerKMPState =
     )
 
 /** The dialog's form state; edit mode starts with the existing values, add mode with empty ones. */
-private class ClothingFormState(
+internal class ClothingFormState(
     clothing: ClothingPiece?,
     typeCatalog: ClothingTypeCatalog,
 ) {
     var name by mutableStateOf(clothing?.name.orEmpty())
     var selectedType by mutableStateOf(clothing?.typeId?.let { typeCatalog.byId[it] })
     var selectedMaterial by mutableStateOf(clothing?.material?.takeUnless { it == Material.UNKNOWN })
+    var selectedWarmthLevel by mutableStateOf(clothing?.warmthLevel?.takeIf(WarmthLevel::isValid))
     var notes by mutableStateOf(clothing?.notes.orEmpty())
     var isSaving by mutableStateOf(false)
     var showTypeMenu by mutableStateOf(false)
     var showMaterialMenu by mutableStateOf(false)
+    var showWarmthMenu by mutableStateOf(false)
     var saveError by mutableStateOf<String?>(null)
     var useNewImage by mutableStateOf(false)
 }
@@ -183,14 +199,8 @@ private fun ImagePickerSection(
     )
 
     ImagePickerButtons(
-        onGallery = {
-            form.useNewImage = true
-            imagePicker.launchGallery()
-        },
-        onCamera = {
-            form.useNewImage = true
-            imagePicker.launchCamera()
-        },
+        onGallery = { imagePicker.launchGallery() },
+        onCamera = { imagePicker.launchCamera() },
         cameraEnabled = isCameraAvailable(),
     )
 
@@ -218,60 +228,6 @@ private fun ImagePickerSection(
     }
 }
 
-/** The name, type, material and notes fields. */
-@Composable
-private fun ClothingFields(
-    form: ClothingFormState,
-    typeCatalog: ClothingTypeCatalog,
-) {
-    NameField(name = form.name, onNameChange = { form.name = it })
-
-    MenuSelector(
-        label = "Type (required):",
-        valueText = form.selectedType?.name ?: "Select type (required)",
-        expanded = form.showTypeMenu,
-        arrowContentDescription = "Select type",
-        onOpen = { form.showTypeMenu = true },
-        onDismiss = { form.showTypeMenu = false },
-        items =
-            typeCatalog.types
-                .map { type ->
-                    type.name to {
-                        form.selectedType = type
-                        form.showTypeMenu = false
-                    }
-                }.toImmutableList(),
-    )
-
-    MenuSelector(
-        label = "Material (optional):",
-        valueText = form.selectedMaterial?.displayName ?: "Not selected",
-        expanded = form.showMaterialMenu,
-        arrowContentDescription = "Select material",
-        onOpen = { form.showMaterialMenu = true },
-        onDismiss = { form.showMaterialMenu = false },
-        items =
-            (
-                listOf(
-                    "Not selected" to {
-                        form.selectedMaterial = null
-                        form.showMaterialMenu = false
-                    },
-                ) +
-                    Material.entries
-                        .filter { it != Material.UNKNOWN }
-                        .map { material ->
-                            material.displayName to {
-                                form.selectedMaterial = material
-                                form.showMaterialMenu = false
-                            }
-                        }
-            ).toImmutableList(),
-    )
-
-    NotesField(notes = form.notes, onNotesChange = { form.notes = it })
-}
-
 /** The confirm button; runs the save and keeps the dialog open on failure. */
 @Composable
 private fun SaveButton(
@@ -297,7 +253,7 @@ private fun SaveButton(
                         performSave(
                             form = form,
                             clothing = clothing,
-                            selectedTypeId = selected.id,
+                            selectedType = selected,
                             selectedPhoto = selectedPhoto,
                             onSave = onSave,
                         )
@@ -324,45 +280,35 @@ private fun SaveButton(
 private suspend fun performSave(
     form: ClothingFormState,
     clothing: ClothingPiece?,
-    selectedTypeId: Long,
+    selectedType: ClothingTypeWithSupertype,
     selectedPhoto: PhotoResult?,
     onSave: suspend (ClothingPiece) -> Unit,
 ) {
     val imagePath =
         when {
-            form.useNewImage && selectedPhoto != null -> {
-                MediaStorage.copyToPermanentStorage(selectedPhoto)
-            }
-
-            clothing != null && !form.useNewImage -> {
-                clothing.imagePath
-            }
-
-            else -> {
-                selectedPhoto
-                    ?.let {
-                        MediaStorage.copyToPermanentStorage(it)
-                    }.orEmpty()
-            }
+            form.useNewImage && selectedPhoto != null -> MediaStorage.copyToPermanentStorage(selectedPhoto)
+            clothing != null -> clothing.imagePath
+            else -> ""
         }
 
     onSave(
         (
             clothing ?: ClothingPiece(
                 name = null,
-                typeId = selectedTypeId,
+                typeId = selectedType.id,
                 material = Material.UNKNOWN,
                 notes = null,
                 imagePath = "",
                 thumbnailPath = "",
             )
         ).copy(
-            name = form.name.ifEmpty { null },
-            typeId = selectedTypeId,
+            name = form.name.trim().ifEmpty { null },
+            typeId = selectedType.id,
             material = form.selectedMaterial ?: Material.UNKNOWN,
-            notes = form.notes.ifEmpty { null },
+            notes = form.notes.trim().ifEmpty { null },
             imagePath = imagePath,
             thumbnailPath = imagePath,
+            warmthLevel = form.selectedWarmthLevel.takeIf { selectedType.warmth > 0.0 },
         ),
     )
 }
@@ -459,33 +405,4 @@ private fun KeepImageOption(
             RadioIcon(selected = !useNewImage, contentDescription = "Keep current image")
         }
     }
-}
-
-@Composable
-private fun NameField(
-    name: String,
-    onNameChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = name,
-        onValueChange = onNameChange,
-        label = { Text("Name (optional)") },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-    )
-}
-
-@Composable
-private fun NotesField(
-    notes: String,
-    onNotesChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = notes,
-        onValueChange = onNotesChange,
-        label = { Text("Notes (optional)") },
-        modifier = Modifier.fillMaxWidth(),
-        minLines = 3,
-        maxLines = 5,
-    )
 }
