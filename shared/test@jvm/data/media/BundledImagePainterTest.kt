@@ -9,16 +9,19 @@ import kotlin.test.assertSame
 
 class BundledImagePainterTest {
     @Test
-    fun `loadBundledImagePainter decodes the shipped bundled photo into a painter without network`() =
+    fun `loadBundledImagePainter decodes every bundled photo into a painter without network`() =
         runTest {
-            assertNotNull(loadBundledImagePainter(BundledProductImage.HM_JEANS.resourcePath))
+            for (image in BundledProductImage.entries) {
+                assertNotNull(loadBundledImagePainter(image.resourcePath), image.name)
+            }
         }
 
     @Test
     fun `loadBundledImagePainter caches the decoded painter per resource path`() =
         runTest {
-            val first = loadBundledImagePainter(BundledProductImage.HM_JEANS.resourcePath)
-            val second = loadBundledImagePainter(BundledProductImage.HM_JEANS.resourcePath)
+            val path = BundledProductImage.entries.first().resourcePath
+            val first = loadBundledImagePainter(path)
+            val second = loadBundledImagePainter(path)
             assertSame(first, second)
         }
 

@@ -1,148 +1,101 @@
 package nl.petrichor.app.ui.recommendation
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import nl.petrichor.app.data.recommendation.OutfitCandidate
-import nl.petrichor.app.data.recommendation.RecommendationEngine
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 import nl.petrichor.app.ui.BoxMessage
-import nl.petrichor.app.ui.ImageSize
-import nl.petrichor.app.ui.longLabel
-import nl.petrichor.app.ui.rememberStoredImagePainter
+import nl.petrichor.app.ui.LaundryDurationDialog
+import nl.petrichor.app.ui.ScreenHorizontalMargin
+import nl.petrichor.app.ui.centredWithMaxWidth
+
+private val PEEK_CONTENT_PADDING = 24.dp
 
 /**
- * Horizontal pager over the top-3 outfit candidates. Each page shows the
- * dynamic zone groups as swipeable card rows, a selfie card for logged selfie-only outfits, or
- * the textual fallback suggestion.
+ * Peeking horizontal carousel over the ranked outfit candidates, paired with a top
+ * [OutfitOptionSelector] bar. All candidate cards share a uniform minimum height so
+ * swiping between selfie and non-selfie options never jumps vertically.
  */
 @Composable
 internal fun CandidatePager(
     candidates: ImmutableList<OutfitCandidate>,
     typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
+    hasForecast: Boolean,
+    selectedDate: LocalDate,
     onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (candidates.isEmpty()) {
-        BoxMessage(
-            message = "No suggestions yet — add pieces in the Wardrobe tab or log an outfit.",
-            modifier = Modifier.fillMaxWidth(),
-        )
+        EmptyCandidatesMessage(hasForecast = hasForecast, modifier = modifier)
         return
     }
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { candidates.size })
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().nestedScroll(consumeHorizontalScroll),
-        ) { page ->
-            CandidatePage(
-                candidate = candidates[page],
-                typeById = typeById,
-                onMarkPieceLaundry = onMarkPieceLaundry,
-            )
-        }
-        if (candidates.size > 1) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(candidates.size) { index ->
-                    val active = index == pagerState.currentPage
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(if (active) 8.dp else 6.dp)
-                                .background(
-                                    if (active) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                                    },
-                                    CircleShape,
-                                ),
-                    )
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun CandidatePage(
-    candidate: OutfitCandidate,
-    typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
-    onMarkPieceLaundry: (pieceId: Long, days: Int) -> Unit,
-) {
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { candidates.size })
+    val coroutineScope = rememberCoroutineScope()
     var laundryTarget by remember { mutableStateOf<ClothingPiece?>(null) }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        candidate.loggedEntry?.let { logged ->
-            Text(
-                text = "From your journal — ${logged.entry.wornOnDate.longLabel()}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (candidate.selfiePath != null) {
-            SelfieCard(photoPath = candidate.selfiePath)
-        }
-        candidate.generalSuggestion?.let { suggestion ->
-            RecommendationSlotCard(
-                suggestion = suggestion,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-            )
-        }
-        val groups = RecommendationEngine.groupsFor(candidate.pieces, typeById)
-        if (groups.isEmpty() && candidate.generalSuggestion == null && candidate.selfiePath == null) {
-            BoxMessage(
-                message = "No matching pieces in your wardrobe yet.",
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        groups.forEach { group ->
-            CandidateGroupRow(
-                group = group,
-                onMarkLaundry = { piece -> laundryTarget = piece },
-            )
+
+    LaunchedEffect(selectedDate) {
+        laundryTarget = null
+        pagerState.scrollToPage(0)
+    }
+    LaunchedEffect(candidates.size) {
+        if (pagerState.currentPage >= candidates.size) {
+            pagerState.scrollToPage(0)
         }
     }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutfitOptionSelector(
+            candidates = candidates,
+            selectedIndex = pagerState.targetPage.coerceIn(0, candidates.lastIndex),
+            onSelect = { index -> coroutineScope.launch { pagerState.animateScrollToPage(index) } },
+            modifier =
+                Modifier
+                    .centredWithMaxWidth(SUGGESTION_MAX_WIDTH)
+                    .padding(horizontal = ScreenHorizontalMargin),
+        )
+        CandidateCarousel(
+            candidates = candidates,
+            pagerState = pagerState,
+            typeById = typeById,
+            onMarkPieceLaundry = { piece -> laundryTarget = piece },
+        )
+    }
+
     laundryTarget?.let { piece ->
-        PieceLaundryDialog(
-            piece = piece,
+        val pieceLabel = piece.name?.takeIf { it.isNotBlank() } ?: "This piece"
+        LaundryDurationDialog(
+            message = "$pieceLabel will be left out of suggestions. For how long?",
             onDismiss = { laundryTarget = null },
             onChoose = { days ->
                 laundryTarget = null
@@ -153,38 +106,66 @@ private fun CandidatePage(
 }
 
 @Composable
-private fun SelfieCard(photoPath: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        val painter = rememberStoredImagePainter(photoPath, ImageSize.FULL)
-        if (painter != null) {
-            Image(
-                painter = painter,
-                contentDescription = "Outfit selfie",
-                modifier = Modifier.fillMaxWidth(),
-                contentScale = ContentScale.Crop,
-            )
+private fun EmptyCandidatesMessage(
+    hasForecast: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val [emptyMessage, emptyTag] =
+        if (!hasForecast) {
+            "No forecast available — check the Weather tab" to "empty_candidates_no_forecast"
+        } else {
+            "No suggestions yet — add pieces in the Wardrobe tab or log an outfit." to "empty_candidates_no_suggestions"
         }
-    }
+    BoxMessage(
+        message = emptyMessage,
+        modifier =
+            modifier
+                .centredWithMaxWidth(SUGGESTION_MAX_WIDTH)
+                .padding(horizontal = ScreenHorizontalMargin)
+                .testTag(emptyTag),
+    )
 }
 
 @Composable
-private fun PieceLaundryDialog(
-    piece: ClothingPiece,
-    onDismiss: () -> Unit,
-    onChoose: (days: Int) -> Unit,
+private fun CandidateCarousel(
+    candidates: ImmutableList<OutfitCandidate>,
+    pagerState: PagerState,
+    typeById: ImmutableMap<Long, ClothingTypeWithSupertype>,
+    onMarkPieceLaundry: (ClothingPiece) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Mark in laundry") },
-        text = { Text("${piece.name ?: "This piece"} will be left out of suggestions. For how long?") },
-        confirmButton = {
-            TextButton(onClick = { onChoose(1) }) { Text("For 1 day") }
-        },
-        dismissButton = {
-            TextButton(onClick = { onChoose(2) }) { Text("For 2 days") }
-        },
-    )
+    BoxWithConstraints(modifier = Modifier.centredWithMaxWidth(SUGGESTION_MAX_WIDTH)) {
+        val density = LocalDensity.current
+        val pageHeightsPx =
+            remember(candidates, maxWidth, typeById, density.fontScale) { mutableStateMapOf<Int, Int>() }
+        val uniformMinHeight = with(density) { (pageHeightsPx.values.maxOrNull() ?: 0).toDp() }
+
+        HorizontalPager(
+            state = pagerState,
+            contentPadding =
+                PaddingValues(
+                    horizontal = if (candidates.size > 1) PEEK_CONTENT_PADDING else ScreenHorizontalMargin,
+                ),
+            pageSpacing = 12.dp,
+            verticalAlignment = Alignment.Top,
+            beyondViewportPageCount = (candidates.size - 1).coerceAtLeast(0),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .nestedScroll(consumeHorizontalScroll)
+                    .testTag("candidate_pager"),
+        ) { page ->
+            CandidateCard(
+                candidate = candidates[page],
+                typeById = typeById,
+                minHeight = uniformMinHeight,
+                onContentHeightMeasure = { heightPx ->
+                    if (pageHeightsPx[page] != heightPx) {
+                        pageHeightsPx[page] = heightPx
+                    }
+                },
+                onMarkPieceLaundry = onMarkPieceLaundry,
+                modifier = Modifier.testTag("candidate_card_$page"),
+            )
+        }
+    }
 }

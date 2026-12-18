@@ -12,7 +12,7 @@ actual object PetrichorDatabaseProvider {
             ).setDriver(WebWorkerSQLiteDriver(sqliteWorker()))
             // Data preservation is on: no destructive fallback, schema changes need
             // explicit migrations via addMigrations.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addPetrichorMigrations()
             .build()
     }
 

@@ -2,6 +2,8 @@ package nl.petrichor.app.data.wardrobe
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class BuiltInClothingTypesTest {
@@ -19,7 +21,7 @@ class BuiltInClothingTypesTest {
 
         // Supertypes are a fixed seed (ids 1..6, matching MIGRATION_2_3), never user-added.
         assertEquals(6, BuiltInClothingTypes.supertypes.size)
-        assertEquals((1..6).toLongSet(), supertypeIds)
+        assertEquals((1L..6L).toSet(), supertypeIds)
         assertEquals(supertypeNames.size, supertypeNames.toSet().size)
         assertTrue(BuiltInClothingTypes.types.all { it.supertypeId in supertypeIds })
     }
@@ -54,7 +56,10 @@ class BuiltInClothingTypesTest {
         fun supertype(name: String) = BuiltInClothingTypes.supertypes.single { it.name == name }
 
         assertEquals(setOf(CoverageZone.HEAD), supertype("HEADWEAR").coveredZones)
+        assertEquals(setOf(CoverageZone.UPPER), supertype("UPPER_BODY").coveredZones)
+        assertEquals(setOf(CoverageZone.LOWER), supertype("LOWER_BODY").coveredZones)
         assertEquals(setOf(CoverageZone.UPPER, CoverageZone.LOWER), supertype("FULL_BODY").coveredZones)
+        assertEquals(setOf(CoverageZone.FEET), supertype("FOOTWEAR").coveredZones)
         assertTrue(supertype("ACCESSORIES").coveredZones.isEmpty())
         assertEquals(setOf(CoverageZone.LOWER), TestClothingTypes.entry("Jeans").supertype.coveredZones)
     }
@@ -70,7 +75,7 @@ class BuiltInClothingTypesTest {
                 "HEADWEAR" to CoverageZone.HEAD,
                 "ACCESSORIES" to CoverageZone.ACCESSORIES,
             )
-        for ((name, zone) in expected) {
+        for ([name, zone] in expected) {
             assertEquals(zone, BuiltInClothingTypes.supertypes.single { it.name == name }.groupZone)
         }
     }
@@ -87,6 +92,54 @@ class BuiltInClothingTypesTest {
         // Rain gear is the only wet-suitable kind: summer-only types are never offered in the rain.
         assertTrue(BuiltInClothingTypes.types.filter { it.minOfferTempC != null }.none { it.suitableWhenWet })
     }
-}
 
-private fun IntRange.toLongSet(): Set<Long> = (first..last).map { it.toLong() }.toSet()
+    @Test
+    fun `named built-in type constants match types list in exact seed order`() {
+        val expectedOrder =
+            listOf(
+                BuiltInClothingTypes.T_SHIRTS,
+                BuiltInClothingTypes.HOODIES,
+                BuiltInClothingTypes.SWEATERS,
+                BuiltInClothingTypes.SHIRTS,
+                BuiltInClothingTypes.JACKETS,
+                BuiltInClothingTypes.JEANS,
+                BuiltInClothingTypes.PANTS,
+                BuiltInClothingTypes.SHORTS,
+                BuiltInClothingTypes.DRESSES,
+                BuiltInClothingTypes.SNEAKERS,
+                BuiltInClothingTypes.CAPS,
+                BuiltInClothingTypes.TIES,
+                BuiltInClothingTypes.LONGSLEEVES,
+                BuiltInClothingTypes.VESTS,
+                BuiltInClothingTypes.BLAZERS,
+                BuiltInClothingTypes.COATS,
+                BuiltInClothingTypes.SKIRTS,
+                BuiltInClothingTypes.LEGGINGS,
+                BuiltInClothingTypes.JOGGERS,
+                BuiltInClothingTypes.BOOTS,
+                BuiltInClothingTypes.RAIN_BOOTS,
+                BuiltInClothingTypes.BEANIES,
+                BuiltInClothingTypes.HATS,
+                BuiltInClothingTypes.BELTS,
+                BuiltInClothingTypes.SCARVES,
+                BuiltInClothingTypes.GLOVES,
+                BuiltInClothingTypes.SUNGLASSES,
+            )
+        assertEquals(expectedOrder, BuiltInClothingTypes.types)
+    }
+
+    @Test
+    fun `withSupertype preserves every column round-trips via toEntity and checks supertypeId`() {
+        val supertype = BuiltInClothingTypes.supertypes.single { it.name == "UPPER_BODY" }
+        val joined = BuiltInClothingTypes.COATS.withSupertype(supertype, id = 42L)
+        assertEquals(42L, joined.id)
+        assertEquals(BuiltInClothingTypes.COATS.copy(id = 42L), joined.toEntity())
+        assertEquals(BuiltInClothingTypes.COATS.typeKey, joined.typeKey)
+        assertNotEquals(BuiltInClothingTypes.JACKETS.typeKey, joined.typeKey)
+
+        val wrongSupertype = BuiltInClothingTypes.supertypes.single { it.name == "LOWER_BODY" }
+        assertFailsWith<IllegalArgumentException> {
+            BuiltInClothingTypes.COATS.withSupertype(wrongSupertype)
+        }
+    }
+}
