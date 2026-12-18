@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import nl.petrichor.app.data.background.BackgroundCondition
 import nl.petrichor.app.data.background.BackgroundConditionResolver
 import nl.petrichor.app.data.location.SelectedLocationStore
-import nl.petrichor.app.data.location.currentPlace
+import nl.petrichor.app.data.location.reverseGeocode
 import nl.petrichor.app.data.weather.CachedWeather
 import nl.petrichor.app.data.weather.DataStoreWeatherCache
 import nl.petrichor.app.data.weather.Place
@@ -78,7 +78,7 @@ data class AppWeatherState(
 class AppBackgroundController(
     private val selectedPlaces: Flow<Place?> = SelectedLocationStore().selectedPlace,
     private val loadWeather: suspend (Place) -> Result<WeatherSnapshot> = WeatherRepository()::load,
-    private val resolvePlace: suspend () -> Place = ::currentPlace,
+    private val resolvePlace: suspend () -> Place = ::reverseGeocode,
     private val now: () -> Instant = { Clock.System.now() },
     private val cache: WeatherCache = DataStoreWeatherCache(),
 ) : ViewModel() {

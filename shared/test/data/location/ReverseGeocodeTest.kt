@@ -6,16 +6,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class CurrentPlaceTest {
+class ReverseGeocodeTest {
     private val device = Coordinates(51.9244, 4.4777)
 
     @Test
     fun `the device location is named and given a country by reverse geocoding`() =
         runTest {
             val place =
-                currentPlace(
-                    deviceCoordinates = { device },
-                    reverseGeocode = { LocationResult("Rotterdam", coordinates = it, countryCode = "NL") },
+                reverseGeocode(
+                    coordinates = { device },
+                    lookup = { LocationResult("Rotterdam", coordinates = it, countryCode = "NL") },
                 )
 
             assertEquals("Rotterdam", place.name)
@@ -27,9 +27,9 @@ class CurrentPlaceTest {
     fun `a failed reverse geocode keeps the device coordinates under the fallback name`() =
         runTest {
             val place =
-                currentPlace(
-                    deviceCoordinates = { device },
-                    reverseGeocode = { error("Offline") },
+                reverseGeocode(
+                    coordinates = { device },
+                    lookup = { error("Offline") },
                 )
 
             assertEquals(CURRENT_LOCATION_FALLBACK_NAME, place.name)
@@ -38,19 +38,20 @@ class CurrentPlaceTest {
         }
 
     @Test
-    fun `without a device fix the fallback coordinates are reverse geocoded`() =
+    fun `the fallback coordinates are reverse geocoded and known to be in the fallback country`() =
         runTest {
             var geocoded: Coordinates? = null
             val place =
-                currentPlace(
-                    deviceCoordinates = { null },
-                    reverseGeocode = {
+                reverseGeocode(
+                    coordinates = { LocationRepository.FALLBACK_COORDINATES },
+                    lookup = {
                         geocoded = it
                         null
                     },
                 )
 
-            assertEquals(place.coordinates, geocoded)
+            assertEquals(LocationRepository.FALLBACK_COORDINATES, geocoded)
+            assertEquals(LocationRepository.FALLBACK_COORDINATES, place.coordinates)
             assertEquals("NL", place.countryCode, "the fallback coordinates are known to be in the Netherlands")
         }
 }

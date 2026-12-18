@@ -34,6 +34,7 @@ internal fun WardrobeContent(
     onTypeSelect: (Long?) -> Unit,
     onClothingClick: (Long) -> Unit,
     onSponsoredClick: (String) -> Unit,
+    onShopClick: (String) -> Unit = {},
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -61,6 +62,7 @@ internal fun WardrobeContent(
             onTypeSelect = onTypeSelect,
             onClothingClick = onClothingClick,
             onSponsoredClick = onSponsoredClick,
+            onShopClick = onShopClick,
         )
     }
 }

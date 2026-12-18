@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,9 @@ fun AffiliateDetailScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        // The app shell owns the system-bar insets (the overlay sits above the app navigation
+        // bar), so the default bottom inset must not reserve a strip under the scroll container.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { paddingValues ->
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize().padding(paddingValues),

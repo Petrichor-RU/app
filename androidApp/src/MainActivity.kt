@@ -14,14 +14,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import nl.petrichor.app.data.database.PetrichorDatabaseProvider
 import nl.petrichor.app.data.location.initLocationDataStore
+import nl.petrichor.app.data.location.locationRepository
 import nl.petrichor.app.platform.NotificationScheduler
 import nl.petrichor.app.platform.journalActionFromIntent
 import nl.petrichor.app.ui.journal.JournalActionBus
 import nl.petrichor.app.ui.journal.JournalPendingAction
 
 private const val REQUEST_NOTIFICATIONS = 1001
+private const val REQUEST_LOCATION = 1002
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,6 +39,7 @@ class MainActivity : ComponentActivity() {
         // Daily journal reminders (08:00 log outfit, 20:00 survey)
         NotificationScheduler.init(this)
         requestNotificationPermissionIfNeeded()
+        requestLocationPermissionIfNeeded()
         handleJournalAction(intent)
 
         setContent {
@@ -53,6 +58,33 @@ class MainActivity : ComponentActivity() {
         handleJournalAction(intent)
     }
 
+    @Deprecated(
+        """This method has been deprecated in favor of using the Activity Result API
+      which brings increased type safety via an {@link ActivityResultContract} and the prebuilt
+      contracts for common intents available in
+      {@link androidx.activity.result.contract.ActivityResultContracts}, provides hooks for
+      testing, and allow receiving results in separate, testable classes independent from your
+      activity. Use
+      {@link #registerForActivityResult(ActivityResultContract, ActivityResultCallback)} passing
+      in a {@link RequestMultiplePermissions} object for the {@link ActivityResultContract} and
+      handling the result in the {@link ActivityResultCallback#onActivityResult(Object) callback}.""",
+    )
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_LOCATION) return
+        // Wake the repository's waiters (they re-check the live permission state) and, when the
+        // grant arrived, gather the fix right away so all hooked callbacks fire.
+        locationRepository.onLocationPermissionResult()
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            lifecycleScope.launch { locationRepository.currentCoordinates() }
+        }
+    }
+
     private fun handleJournalAction(intent: Intent?) {
         when (journalActionFromIntent(intent)) {
             JournalPendingAction.ADD_OUTFIT -> JournalActionBus.request(JournalPendingAction.ADD_OUTFIT)
@@ -66,6 +98,20 @@ class MainActivity : ComponentActivity() {
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+    }
+
+    // The weather tab defaults to the device's current location, so ask up front. Requesting
+    // from the activity (not from the geolocation coroutine) keeps the system dialog from being
+    // cancelled by concurrent location requests on some devices (observed on MIUI), which left
+    // the app stuck on the Amsterdam fallback. currentCoordinates() skips the fix entirely while
+    // no location permission is held.
+    private fun requestLocationPermissionIfNeeded() {
+        val missing =
+            listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQUEST_LOCATION)
         }
     }
 }

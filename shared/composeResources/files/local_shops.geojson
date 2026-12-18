@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "het_duurzame_warenhuis",
+        "name": "Het Duurzame Warenhuis",
+        "address": "Burchtstraat 126, 6511 RK Nijmegen",
+        "description": "The first and largest sustainable department store in the Netherlands. Organic and fair-trade clothing for women, men and children, sustainable homeware and cosmetics, a zero-waste refill station, a clothing repair service, and Het Café with organic, locally sourced food and drink.",
+        "openingHours": "Mon–Fri 10:00–18:00; Sat 10:00–17:00; Sun 12:00–17:00",
+        "image": "het_duurzame_warenhuis",
+        "point": [5.868306, 51.846329]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[5.79, 51.80], [5.95, 51.80], [5.95, 51.90], [5.79, 51.90], [5.79, 51.80]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "vielgut",
+        "name": "Vielgut",
+        "address": "Nieuwe Emmasingel 38, 5611 AM Eindhoven",
+        "description": "A clothing store for sustainable and authentic brands, with a focus on quality, craftsmanship and care for people and the environment: organic cotton, hemp, vegetable-tanned leather, linen, wool, merino and cashmere from labels such as Nudie Jeans, Samsøe Samsøe, Kings of Indigo and Knowledge Cotton Apparel, plus Piet Hein Eek design pieces.",
+        "openingHours": "Mon 13:00–18:00; Tue–Thu 10:00–18:00; Fri 10:00–18:00; Sat 10:00–17:00; Sun 13:00–17:00",
+        "image": "vielgut",
+        "point": [5.476008, 51.439441]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[5.385, 51.445], [5.390, 51.465], [5.420, 51.480], [5.470, 51.482], [5.520, 51.470], [5.550, 51.450], [5.545, 51.420], [5.515, 51.395], [5.470, 51.388], [5.430, 51.398], [5.395, 51.425], [5.385, 51.445]]]
+      }
+    }
+  ]
+}
