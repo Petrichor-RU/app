@@ -70,11 +70,12 @@ internal fun WeatherSnapshot?.dayWeatherFor(
         if (wearingSlots.isNotEmpty()) {
             rainingNow || wearingSlots.any { it.isLikelyRain() }
         } else {
-            WeatherConditions.isRainy(
-                description = description.takeIf { isToday },
-                conditionId = forecastDay?.conditionId,
-                iconCode = forecastDay?.icon,
-            )
+            rainingNow ||
+                WeatherConditions.isRainy(
+                    description = null,
+                    conditionId = forecastDay?.conditionId,
+                    iconCode = forecastDay?.icon,
+                )
         }
     val wearingHoursTempC =
         if (wearingSlots.isNotEmpty()) {

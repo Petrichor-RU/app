@@ -3,12 +3,11 @@ package nl.petrichor.app.data.database
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.test.runTest
 import nl.petrichor.app.data.wardrobe.CoverageZone
 import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -21,72 +20,79 @@ import kotlin.test.assertTrue
  */
 class Migration23Test {
     @Test
-    fun `migration 2 to 3 runs through Room, keeps row ids and fills the type data columns`() =
-        runBlocking {
-            val file =
-                withContext(Dispatchers.IO) {
-                    File.createTempFile("petrichor-migration", ".db")
+    fun `migration 2 to 3 runs through Room keeps row ids and fills the type data columns`() =
+        runTest {
+            val tempDir = Files.createTempDirectory("petrichor-migration-2-3").toFile()
+            val file = File(tempDir, "petrichor-v2.db")
+            try {
+                seedVersion2Database(file)
+
+                // Open through Room at v6 with the migration chain: runs the migrations and
+                // validates the final schema.
+                val db =
+                    Room
+                        .databaseBuilder<PetrichorDatabase>(name = file.absolutePath)
+                        .setDriver(BundledSQLiteDriver())
+                        .addPetrichorMigrations()
+                        .build()
+                try {
+                    val types = db.clothingDao().getTypesWithSupertypes().first()
+                    assertEquals(12, types.size)
+                    val jackets = types.single { it.name == "Jackets" }
+                    assertEquals(5L, jackets.id) // ids preserved
+                    assertEquals(1.0, jackets.warmth)
+                    assertEquals(19.0, jackets.maxOfferTempC)
+                    assertTrue(jackets.suitableWhenWet)
+                    assertEquals(2, jackets.recommendedCount)
+                    assertEquals("UPPER_BODY", jackets.supertype.name)
+                    assertEquals(setOf(CoverageZone.UPPER), jackets.supertype.coveredZones)
+                    val shorts = types.single { it.name == "Shorts" }
+                    assertEquals(24.0, shorts.minOfferTempC)
+                    val ties = types.single { it.name == "Ties" }
+                    assertEquals("ACCESSORIES", ties.supertype.name)
+                    assertTrue(ties.supertype.coveredZones.isEmpty())
+                    // The mapped values mirror the seed rows, including Dresses' zero recommended count.
+                    assertEquals(0, types.single { it.name == "Dresses" }.recommendedCount)
+                    // MIGRATION_3_4 then backfilled the search term from the name (lowercased, trailing
+                    // "s" dropped, dashes to spaces), preserving the pre-v4 search behaviour.
+                    assertEquals("t shirt", types.single { it.name == "T-Shirts" }.searchTerm)
+                    assertEquals("jacket", jackets.searchTerm)
+                    assertEquals("tie", types.single { it.name == "Ties" }.searchTerm)
+                    // The clothing row survived with its typeId intact.
+                    val pieces = db.clothingDao().getAll().first()
+                    assertEquals(1, pieces.size)
+                    assertEquals(5L, pieces.single().typeId)
+                } finally {
+                    db.close()
                 }
-            file.deleteOnExit()
-
-            // Build a v2 database by hand (schema as the v2 entities produced it).
-            BundledSQLiteDriver().open(file.absolutePath).use { raw ->
-                for (statement in v2Schema) raw.execSQL(statement)
-                raw.execSQL(
-                    """
-                    INSERT INTO `clothing_types` (`name`, `supertype`) VALUES
-                        ('T-Shirts','UPPER_BODY'),('Hoodies','UPPER_BODY'),('Sweaters','UPPER_BODY'),
-                        ('Shirts','UPPER_BODY'),('Jackets','UPPER_BODY'),('Jeans','LOWER_BODY'),
-                        ('Pants','LOWER_BODY'),('Shorts','LOWER_BODY'),('Dresses','FULL_BODY'),
-                        ('Sneakers','FOOTWEAR'),('Caps','HEADWEAR'),('Ties','ACCESSORIES')
-                    """.trimIndent(),
-                )
-                raw.execSQL(
-                    """
-                    INSERT INTO `clothing`
-                        (`name`,`typeId`,`material`,`notes`,`imagePath`,`thumbnailPath`,`createdAt`,`archived`,`laundryUntilEpochMs`)
-                    VALUES ('jacket', 5, 'WOOL', NULL, '/a', '/b', 1, 0, 0)
-                    """.trimIndent(),
-                )
-                raw.execSQL("PRAGMA user_version = 2")
+            } finally {
+                tempDir.deleteRecursively()
             }
-
-            // Open through Room at v5 with the migration chain: runs the migrations and
-            // validates the final schema.
-            val db =
-                Room
-                    .databaseBuilder<PetrichorDatabase>(name = file.absolutePath)
-                    .setDriver(BundledSQLiteDriver())
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .build()
-            val types = db.clothingDao().getTypesWithSupertypes().first()
-            assertEquals(12, types.size)
-            val jackets = types.single { it.name == "Jackets" }
-            assertEquals(5L, jackets.id) // ids preserved
-            assertEquals(1.0, jackets.warmth)
-            assertEquals(19.0, jackets.maxOfferTempC)
-            assertTrue(jackets.suitableWhenWet)
-            assertEquals(2, jackets.recommendedCount)
-            assertEquals("UPPER_BODY", jackets.supertype.name)
-            assertEquals(setOf(CoverageZone.UPPER), jackets.supertype.coveredZones)
-            val shorts = types.single { it.name == "Shorts" }
-            assertEquals(24.0, shorts.minOfferTempC)
-            val ties = types.single { it.name == "Ties" }
-            assertEquals("ACCESSORIES", ties.supertype.name)
-            assertTrue(ties.supertype.coveredZones.isEmpty())
-            // The mapped values mirror the seed rows, including Dresses' zero recommended count.
-            assertEquals(0, types.single { it.name == "Dresses" }.recommendedCount)
-            // MIGRATION_3_4 then backfilled the search term from the name (lowercased, trailing
-            // "s" dropped, dashes to spaces), preserving the pre-v4 search behaviour.
-            assertEquals("t shirt", types.single { it.name == "T-Shirts" }.searchTerm)
-            assertEquals("jacket", jackets.searchTerm)
-            assertEquals("tie", types.single { it.name == "Ties" }.searchTerm)
-            // The clothing row survived with its typeId intact.
-            val pieces = db.clothingDao().getAll().first()
-            assertEquals(1, pieces.size)
-            assertEquals(5L, pieces.single().typeId)
-            db.close()
         }
+
+    private fun seedVersion2Database(dbFile: File) {
+        // Build a v2 database by hand (schema as the v2 entities produced it).
+        BundledSQLiteDriver().open(dbFile.absolutePath).use { raw ->
+            for (statement in v2Schema) raw.execSQL(statement)
+            raw.execSQL(
+                """
+                INSERT INTO `clothing_types` (`name`, `supertype`) VALUES
+                    ('T-Shirts','UPPER_BODY'),('Hoodies','UPPER_BODY'),('Sweaters','UPPER_BODY'),
+                    ('Shirts','UPPER_BODY'),('Jackets','UPPER_BODY'),('Jeans','LOWER_BODY'),
+                    ('Pants','LOWER_BODY'),('Shorts','LOWER_BODY'),('Dresses','FULL_BODY'),
+                    ('Sneakers','FOOTWEAR'),('Caps','HEADWEAR'),('Ties','ACCESSORIES')
+                """.trimIndent(),
+            )
+            raw.execSQL(
+                """
+                INSERT INTO `clothing`
+                    (`name`,`typeId`,`material`,`notes`,`imagePath`,`thumbnailPath`,`createdAt`,`archived`,`laundryUntilEpochMs`)
+                VALUES ('jacket', 5, 'WOOL', NULL, '/a', '/b', 1, 0, 0)
+                """.trimIndent(),
+            )
+            raw.execSQL("PRAGMA user_version = 2")
+        }
+    }
 
     private val v2Schema =
         listOf(

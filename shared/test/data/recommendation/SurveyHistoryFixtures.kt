@@ -6,7 +6,10 @@ import kotlinx.datetime.plus
 import nl.petrichor.app.data.outfit.OutfitEntry
 import nl.petrichor.app.data.outfit.OutfitEntryWithPieces
 import nl.petrichor.app.data.outfit.WarmthVerdict
+import nl.petrichor.app.data.recommendation.model.WarmthEncoding
 import nl.petrichor.app.data.wardrobe.ClothingPiece
+import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
+import nl.petrichor.app.data.wardrobe.CoverageZone
 import nl.petrichor.app.data.wardrobe.Material
 import nl.petrichor.app.data.wardrobe.TestClothingTypes
 
@@ -40,7 +43,6 @@ internal object SurveyHistoryFixtures {
     val hatType = TestClothingTypes.entry("Hats").copy(id = 23L)
     val beltType = TestClothingTypes.entry("Belts").copy(id = 24L)
     val tieType = TestClothingTypes.entry("Ties").copy(id = 25L)
-    val scarvesType = TestClothingTypes.entry("Scarves").copy(id = 26L)
     val glovesType = TestClothingTypes.entry("Gloves").copy(id = 27L)
     val sunglassesType = TestClothingTypes.entry("Sunglasses").copy(id = 28L)
 
@@ -73,11 +75,13 @@ internal object SurveyHistoryFixtures {
             hatType,
             beltType,
             tieType,
-            scarvesType,
             glovesType,
             sunglassesType,
         )
 
+    val allTypeById: Map<Long, ClothingTypeWithSupertype> = allTypes.associateBy { it.id }
+
+    @Suppress("LongParameterList") // test fixture builder with named defaults
     fun piece(
         id: Long,
         typeId: Long,
@@ -85,6 +89,7 @@ internal object SurveyHistoryFixtures {
         name: String = "p$id",
         laundryUntil: Long = 0L,
         archived: Boolean = false,
+        warmthLevel: Int? = null,
     ) = ClothingPiece(
         id = id,
         name = name,
@@ -95,8 +100,39 @@ internal object SurveyHistoryFixtures {
         thumbnailPath = "",
         archived = archived,
         laundryUntilEpochMs = laundryUntil,
+        warmthLevel = warmthLevel,
     )
 
+    @Suppress("LongParameterList") // shared recommendation input builder with named defaults
+    fun input(
+        pieces: List<ClothingPiece>,
+        tempC: Double?,
+        isRainy: Boolean = false,
+        typeById: Map<Long, ClothingTypeWithSupertype> = allTypeById,
+        entries: List<OutfitEntryWithPieces> = emptyList(),
+        nowEpochMs: Long = DEFAULT_NOW_EPOCH_MS,
+    ) = RecommendationInput(
+        tempC = tempC,
+        isRainy = isRainy,
+        wardrobePieces = pieces,
+        typeById = typeById,
+        entries = entries,
+        nowEpochMs = nowEpochMs,
+    )
+
+    @Suppress("LongParameterList") // shared recommendation convenience wrapper with named defaults
+    fun recommend(
+        pieces: List<ClothingPiece>,
+        tempC: Double,
+        isRainy: Boolean = false,
+        typeById: Map<Long, ClothingTypeWithSupertype> = allTypeById,
+        entries: List<OutfitEntryWithPieces> = emptyList(),
+    ): List<OutfitCandidate> =
+        RecommendationEngine.recommendOutfits(
+            input(pieces = pieces, tempC = tempC, isRainy = isRainy, typeById = typeById, entries = entries),
+        )
+
+    @Suppress("LongParameterList") // test fixture builder with named defaults
     fun entry(
         id: Long,
         wornOnDate: LocalDate = baseDate,
@@ -193,3 +229,11 @@ internal object SurveyHistoryFixtures {
         )
     }
 }
+
+/** Total warmth of a piece set (upper + lower zones) for recommendation test assertions. */
+internal fun outfitWarmth(
+    pieces: List<ClothingPiece>,
+    typeById: Map<Long, ClothingTypeWithSupertype>,
+): Double =
+    WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.UPPER) +
+        WarmthEncoding.zoneWarmth(pieces, typeById, CoverageZone.LOWER)

@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.recommendation
 
+import nl.petrichor.app.data.recommendation.model.LinearAlgebra
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
