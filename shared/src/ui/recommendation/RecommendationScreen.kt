@@ -45,6 +45,7 @@ import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
 import nl.petrichor.app.ui.centredWithMaxWidth
+import nl.petrichor.app.ui.feedback.FeedbackButton
 
 /** Widest the Suggestions calendar, option selector, and peeking carousel grow on wide windows. */
 internal val SUGGESTION_MAX_WIDTH = 560.dp
@@ -159,7 +160,7 @@ private fun rememberCalendarHeaderPull(listState: LazyListState): CalendarHeader
 
 /**
  * Testable content of the suggestions tab: calendar on top (item 0), candidates for
- * [RecommendationUiState.selectedDate] below (item 1); opens scrolled below the calendar.
+ * [RecommendationUiState.selectedDate] with the feedback button below (item 1); opens scrolled below the calendar.
  * Picking a day reports it through [onDateSelect]; the owner recomputes the candidates.
  */
 @Composable
@@ -226,6 +227,8 @@ internal fun RecommendationContent(
                     selectedDate = selectedDate,
                     onMarkPieceLaundry = onMarkPieceLaundry,
                 )
+                Spacer(Modifier.height(16.dp))
+                FeedbackButton()
             }
         }
     }
