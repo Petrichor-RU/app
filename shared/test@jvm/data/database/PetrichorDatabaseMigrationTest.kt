@@ -14,10 +14,11 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class PetrichorDatabaseMigrationTest {
     @Test
-    fun `migration from v2 to v5 drops model_state while preserving wardrobe and outfit journal rows`() =
+    fun `migration from v2 to v6 drops model_state and adds warmth_level while preserving rows`() =
         runTest {
             val tempDir = Files.createTempDirectory("petrichor-migration-test").toFile()
             val dbFile = File(tempDir, "petrichor-v2.db")
@@ -28,7 +29,7 @@ class PetrichorDatabaseMigrationTest {
                     Room
                         .databaseBuilder<PetrichorDatabase>(name = dbFile.absolutePath)
                         .setDriver(BundledSQLiteDriver())
-                        .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                        .addPetrichorMigrations()
                         .build()
                 try {
                     val types = db.clothingDao().getTypesWithSupertypes().first()
@@ -42,6 +43,7 @@ class PetrichorDatabaseMigrationTest {
                     assertEquals(1, pieces.size)
                     assertEquals("Favourite Tee", pieces.single().name)
                     assertEquals(Material.COTTON, pieces.single().material)
+                    assertNull(pieces.single().warmthLevel)
 
                     assertEquals(1, entries.size)
                     val entry = entries.single()
@@ -53,20 +55,17 @@ class PetrichorDatabaseMigrationTest {
                     db.close()
                 }
 
-                verifyVersion5Schema(dbFile)
+                verifyVersion6Schema(dbFile)
             } finally {
                 tempDir.deleteRecursively()
             }
         }
 
     private fun seedVersion2Database(dbFile: File) {
-        val connection = BundledSQLiteDriver().open(dbFile.absolutePath)
-        try {
+        BundledSQLiteDriver().open(dbFile.absolutePath).use { connection ->
             connection.execSQL("PRAGMA user_version = 2")
             createVersion2Tables(connection)
             insertVersion2Rows(connection)
-        } finally {
-            connection.close()
         }
     }
 
@@ -123,18 +122,15 @@ class PetrichorDatabaseMigrationTest {
         statements.forEach(connection::execSQL)
     }
 
-    private fun verifyVersion5Schema(dbFile: File) {
-        val connection = BundledSQLiteDriver().open(dbFile.absolutePath)
-        try {
+    private fun verifyVersion6Schema(dbFile: File) {
+        BundledSQLiteDriver().open(dbFile.absolutePath).use { connection ->
             connection.prepare("PRAGMA user_version").use { stmt ->
                 stmt.step()
-                assertEquals(5L, stmt.getLong(0))
+                assertEquals(6L, stmt.getLong(0))
             }
             connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'model_state'").use { stmt ->
                 assertFalse(stmt.step(), "Expected model_state table to be dropped by MIGRATION_4_5")
             }
-        } finally {
-            connection.close()
         }
     }
 }
