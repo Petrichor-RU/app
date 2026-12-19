@@ -36,6 +36,7 @@ import nl.petrichor.app.data.feedback.FeedbackMail
 import nl.petrichor.app.platform.DeviceInfo
 import nl.petrichor.app.platform.PlatformMail
 import nl.petrichor.app.platform.currentDeviceInfo
+import nl.petrichor.app.suspendRunCatching
 
 /**
  * Feedback form: a category and a message, sent through the user's own mail app because the app
@@ -43,7 +44,8 @@ import nl.petrichor.app.platform.currentDeviceInfo
  * copy button; if no mail app opens, a hint explains how to send the message by hand.
  *
  * @param device platform details appended to the mail; injectable for tests.
- * @param openMail hands the `mailto:` link to the mail app and reports whether one opened.
+ * @param openMail hands the `mailto:` link to the mail app and reports whether one opened; a thrown
+ *   failure counts as not opened.
  */
 @Composable
 fun FeedbackDialog(
@@ -76,7 +78,8 @@ fun FeedbackDialog(
                     val selected = category ?: return@TextButton
                     isSending = true
                     coroutineScope.launch {
-                        val opened = openMail(FeedbackMail.mailtoUri(selected, message, device))
+                        val uri = FeedbackMail.mailtoUri(selected, message, device)
+                        val opened = suspendRunCatching({ openMail(uri) }) { false }
                         isSending = false
                         if (opened) onDismiss() else mailFailed = true
                     }
@@ -95,7 +98,6 @@ fun FeedbackDialog(
 }
 
 @Composable
-@Suppress("LongParameterList") // form fields are passed individually, like the other dialog forms
 private fun FeedbackForm(
     category: FeedbackCategory?,
     onCategoryChange: (FeedbackCategory) -> Unit,

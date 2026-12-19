@@ -8,7 +8,7 @@ import nl.petrichor.app.data.weather.WeatherSnapshot
  * The store the affiliate feed uses; revealed on the detail screen, not on the card.
  * [supportedCountries] gates the sponsored items: only users whose resolved country is in the
  * set see this store's recommendations. Null means worldwide — the store serves any resolved
- * country and even an unresolved one; restrict it later by setting a set, e.g. `setOf("NL")`.
+ * country and even an unresolved one.
  */
 enum class AffiliateStore(
     val displayName: String,
@@ -16,6 +16,10 @@ enum class AffiliateStore(
 ) {
     FLIPKART("Flipkart", setOf("IN")),
     HM("H&M", null),
+
+    // The EarnKaro bitli.in links point at uniqlo.com/nl, so UNIQLO is offered in the
+    // Netherlands only.
+    UNIQLO("UNIQLO", setOf("NL")),
     ;
 
     /** True when this store serves [countryCode]; null (unresolved) is served only by worldwide stores. */
@@ -34,18 +38,68 @@ data class AffiliateItem(
     val name: String,
     val store: AffiliateStore,
     val url: String,
-    val imageUrl: String?,
-    /**
-     * Bundled base64 photo for hand-picked static items, so they render with no network request
-     * (offline, and on WASM where remote fetches are usually CORS-blocked). Takes precedence over
-     * [imageUrl] when both are set.
-     */
-    val imageBase64: String? = null,
+    /** The product photo, or null when the item has none. */
+    val image: AffiliateImage? = null,
     /** Display-ready price (e.g. "€12.00"); shown on the detail screen only, never on the card. */
     val price: String?,
     val description: String?,
     val type: ClothingType,
 )
+
+/**
+ * A sponsored item's photo: exactly one source, either a [Remote] URL fetched over the network
+ * (fails offline, and is usually CORS-blocked on WASM) or a [Bundled] app resource read from the
+ * app bundle (no network at all).
+ */
+sealed interface AffiliateImage {
+    /** Remote image URL; only https URLs are kept (enforced by [buildAffiliateItem]). */
+    data class Remote(
+        val url: String,
+    ) : AffiliateImage
+
+    /** Bundled photo; renders with no network request (offline, WASM/CORS). */
+    data class Bundled(
+        val image: BundledProductImage,
+    ) : AffiliateImage
+}
+
+/**
+ * A product photo bundled with the app as a compose resource (`composeResources/files`), used for
+ * hand-picked static affiliate items. [resourcePath] is the compose-resources path that
+ * [nl.petrichor.app.data.media.loadBundledImagePainter] reads via `Res.readBytes` — bundled into
+ * the app, so rendering it needs no network request and works on WASM, where remote image fetches
+ * are usually CORS-blocked.
+ */
+enum class BundledProductImage(
+    val resourcePath: String,
+) {
+    /** UNIQLO E481040 Unisex Oversized Sweatshirt, colour 66 (bitli.in/aoilCa7). */
+    UNIQLO_E481040("files/uniqlo_e481040.jpg"),
+
+    /** UNIQLO E453754 Mens Milano Ribbed Crew Neck Jumper (bitli.in/plNgrgk). */
+    UNIQLO_E453754("files/uniqlo_e453754.jpg"),
+
+    /** UNIQLO E488824 Mens BLOCKTECH Parka (bitli.in/n43eke2). */
+    UNIQLO_E488824("files/uniqlo_e488824.jpg"),
+
+    /** UNIQLO E473791 Womens Linen Blend Easy Trousers (bitli.in/Kmg6Ep6). */
+    UNIQLO_E473791("files/uniqlo_e473791.jpg"),
+
+    /** UNIQLO E449753 Womens Fluffy Yarn Fleece Full-Zip Jacket, colour 36 (bitli.in/S0cyzx4). */
+    UNIQLO_E449753_COL36("files/uniqlo_e449753_col36.jpg"),
+
+    /** UNIQLO E449753 Womens Fluffy Yarn Fleece Full-Zip Jacket, colour 67 (bitli.in/5gki8az). */
+    UNIQLO_E449753_COL67("files/uniqlo_e449753_col67.jpg"),
+
+    /** UNIQLO E487517 Unisex Fleece Lined Stand Blouson (bitli.in/oKKIQBy). */
+    UNIQLO_E487517("files/uniqlo_e487517.jpg"),
+
+    /** UNIQLO E487515 Womens Lambswool V Neck Short Cardigan (bitli.in/ezb52eR). */
+    UNIQLO_E487515("files/uniqlo_e487515.jpg"),
+
+    /** UNIQLO E450540 Mens 100% Merino V Neck Cardigan (bitli.in/LL170O7). */
+    UNIQLO_E450540("files/uniqlo_e450540.jpg"),
+}
 
 enum class TemperatureBand {
     WARM,

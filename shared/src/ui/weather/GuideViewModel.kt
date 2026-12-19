@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import nl.petrichor.app.data.guide.ClimateProfile
+import nl.petrichor.app.data.guide.GuideAreaLocator
 import nl.petrichor.app.data.guide.GuideRepository
+import nl.petrichor.app.data.guide.HandWrittenGuide
+import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.Place
 
 /**
@@ -17,9 +20,14 @@ import nl.petrichor.app.data.weather.Place
  * switches, on the location picker opening, and on the forecast's loading spinner swapping the content, and a
  * fetch is never cancelled together with the page.
  *
- * @param loadClimate the single climate request; injected for tests.
+ * @param locateGuide the bundled hand-written guide lookup by coordinate; suspend because it reads
+ *   the bundled GeoJSON resource on first use. Injected for tests.
+ * @param loadClimate the single climate request; injected for tests. Kept as the last parameter
+ *   so existing `GuideViewModel { place, humidity -> ... }` trailing-lambda call sites still bind
+ *   to it.
  */
 class GuideViewModel(
+    private val locateGuide: suspend (Coordinates) -> HandWrittenGuide? = GuideAreaLocator::guideFor,
     private val loadClimate: suspend (Place, Int) -> ClimateProfile? = { place, humidity -> GuideRepository().climateFor(place, humidity) },
 ) : ViewModel() {
     private val mutableProfile = MutableStateFlow<ClimateProfile?>(null)
@@ -37,6 +45,15 @@ class GuideViewModel(
 
     /** Whether the guide's season cards are visible; app-shell-scoped so it survives every recomposition. */
     val expanded: StateFlow<Boolean> = mutableExpanded.asStateFlow()
+    private val mutableGuide = MutableStateFlow<HandWrittenGuide?>(null)
+
+    /**
+     * The bundled hand-written guide whose GeoJSON area contains the last requested place's
+     * coordinates, or null when the place lies outside every bundled area — then the guide
+     * shows the automatic [nl.petrichor.app.data.guide.GuideEngine] advice. Matching is purely
+     * geometric, so it needs no climate data and updates together with [profile].
+     */
+    val handWrittenGuide: StateFlow<HandWrittenGuide?> = mutableGuide.asStateFlow()
 
     /** The place whose fetch is currently in flight, if any. */
     private var inFlightPlace: Place? = null
@@ -58,6 +75,9 @@ class GuideViewModel(
         place: Place,
         humidity: Int,
     ) {
+        // The hand-written guide match depends only on the place's coordinates, so it is set for
+        // every requested place (also when the climate below is skipped as already loaded).
+        viewModelScope.launch { mutableGuide.value = locateGuide(place.coordinates) }
         if (mutableProfile.value?.place == place || inFlightPlace == place) return
         inFlightPlace = place
         viewModelScope.launch {

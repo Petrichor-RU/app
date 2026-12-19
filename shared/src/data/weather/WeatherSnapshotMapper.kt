@@ -72,7 +72,7 @@ internal fun dailyForecast(hourly: List<HourlySlot>): List<ForecastDay> =
         .groupBy { it.localDateTime.date }
         .entries
         .take(FORECAST_DAYS)
-        .map { (date, slots) ->
+        .map { [date, slots] ->
             val representative = representativeSlot(slots)
             ForecastDay(
                 label = date.toString(),

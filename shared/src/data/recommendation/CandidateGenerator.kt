@@ -26,7 +26,7 @@ internal object CandidateGenerator {
             { pool, types -> pool to types },
     ): List<OutfitCandidate> {
         val logged = LoggedCandidateBuilder.build(context)
-        val (constructedPool, constructedTypes) = augmentPool(context.pool, context.typeById)
+        val [constructedPool, constructedTypes] = augmentPool(context.pool, context.typeById)
         val constructed = ConstructedCandidateBuilder.build(context, constructedPool, constructedTypes)
         return logged + constructed
     }

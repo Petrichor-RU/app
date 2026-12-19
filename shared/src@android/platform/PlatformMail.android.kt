@@ -1,5 +1,3 @@
-@file:Suppress("MatchingDeclarationName") // platform actual of the common expect object
-
 package nl.petrichor.app.platform
 
 import android.content.ActivityNotFoundException

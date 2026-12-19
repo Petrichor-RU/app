@@ -8,6 +8,8 @@ dependencies:
   - $libs.logback.classic
 
 settings:
+  kotlin:
+    version: 2.5.0
   compose: enabled
   jvm:
     mainClass: nl.petrichor.app.MainKt

@@ -21,6 +21,7 @@ import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.data.weather.WeatherCache
 import nl.petrichor.app.data.weather.WeatherRepository
 import nl.petrichor.app.data.weather.WeatherSnapshot
+import nl.petrichor.app.suspendRunCatching
 import nl.petrichor.app.ui.failureMessage
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -39,6 +40,8 @@ import kotlin.time.Instant
  * @param loadedAt when [weather] was loaded; the freshness source for BackgroundConditionResolver
  *   (stale weather keeps the location offset but loses its mood) and the "Updated … ago" line.
  * @param stale true while [weather] comes from the offline cache rather than this session's load.
+ * @param isCurrentLocation true when [place] is the device's current location rather than a
+ *   picked place, so the UI can say so next to its reverse-geocoded name.
  */
 data class AppWeatherState(
     val place: Place? = null,
@@ -47,6 +50,7 @@ data class AppWeatherState(
     val error: String? = null,
     val loadedAt: Instant? = null,
     val stale: Boolean = false,
+    val isCurrentLocation: Boolean = false,
 ) {
     /** [weather] only when it was loaded this session; for saving outfits, never the cache. */
     val freshWeather: WeatherSnapshot?
@@ -67,7 +71,7 @@ data class AppWeatherState(
  *
  * @param selectedPlaces shared selected-place stream (null means "use current location").
  * @param loadWeather the single weather request; invoked once per selection change or retry.
- * @param resolvePlace resolves the device's current location when nothing is selected.
+ * @param resolvePlace resolves the device's current location, named by reverse geocoding, when nothing is selected.
  * @param now clock, injectable for tests.
  * @param cache the offline copy of the last good load.
  */
@@ -111,7 +115,7 @@ class AppBackgroundController(
                 }
             }
             combine(selectedPlaces.distinctUntilChanged(), retries) { selection, attempt -> selection to attempt }
-                .collectLatest { (selection, attempt) ->
+                .collectLatest { [selection, attempt] ->
                     val newSelection = !hasSelection || selected != selection
                     val interruptedOrRetried = mutableWeather.value.loading || attempt != handledRetries
                     if (newSelection || interruptedOrRetried) {
@@ -126,22 +130,24 @@ class AppBackgroundController(
     /** One load for [selection], showing a usable cached copy while it runs and after a failure. */
     private suspend fun load(selection: Place?) {
         val cached = readCache()?.takeIf { it.usableFor(selection, now()) }
-        mutableWeather.value = cached?.toState(loading = true) ?: AppWeatherState()
+        // Known before the device fix arrives, so the UI is labelled as the current location while locating.
+        val isCurrentLocation = selection == null
+        mutableWeather.value = cached?.toState(loading = true) ?: AppWeatherState(place = selection, isCurrentLocation = isCurrentLocation)
         resolve()
         val place = selection ?: resolvePlace()
-        if (cached == null) mutableWeather.value = AppWeatherState(place = place)
+        if (cached == null) mutableWeather.value = AppWeatherState(place = place, isCurrentLocation = isCurrentLocation)
         val result = loadWeather(place)
         mutableWeather.value =
             result.fold(
                 onSuccess = { snapshot ->
                     val loadedAt = now()
                     writeCache(CachedWeather(selection, snapshot, loadedAt.toEpochMilliseconds()))
-                    AppWeatherState(place, snapshot, loading = false, loadedAt = loadedAt)
+                    AppWeatherState(place, snapshot, loading = false, loadedAt = loadedAt, isCurrentLocation = isCurrentLocation)
                 },
                 onFailure = { failure ->
                     val message = failureMessage("load the weather", failure)
                     cached?.toState(loading = false, error = message)
-                        ?: AppWeatherState(place, loading = false, error = message)
+                        ?: AppWeatherState(place, loading = false, error = message, isCurrentLocation = isCurrentLocation)
                 },
             )
         resolve()
@@ -150,13 +156,14 @@ class AppBackgroundController(
     private fun CachedWeather.toState(
         loading: Boolean,
         error: String? = null,
-    ) = AppWeatherState(snapshot.place, snapshot, loading, error, loadedAt, stale = true)
+    ) = AppWeatherState(snapshot.place, snapshot, loading, error, loadedAt, stale = true, isCurrentLocation = selection == null)
 
     // The cache is a convenience: a storage failure must never block or break the weather load.
-    private suspend fun readCache(): CachedWeather? = runCatching { cache.read() }.getOrNull()
+    // suspendRunCatching keeps CancellationException propagating, unlike runCatching.
+    private suspend fun readCache(): CachedWeather? = suspendRunCatching({ cache.read() }) { null }
 
     private suspend fun writeCache(cached: CachedWeather) {
-        runCatching { cache.write(cached) }
+        suspendRunCatching({ cache.write(cached) }) { /* best-effort: never fail the load */ }
     }
 
     private fun resolve() {

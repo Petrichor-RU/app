@@ -1,8 +1,8 @@
 package nl.petrichor.app.ui.journal
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,8 +42,8 @@ fun SurveyDialog(
     onSubmit: suspend (entryId: Long, score: Int, verdict: WarmthVerdict) -> Boolean,
     onLogOutfitFirst: () -> Unit,
 ) {
-    var score by remember { mutableStateOf<Int?>(entry?.entry?.surveyFeelingScore) }
-    var verdict by remember { mutableStateOf<WarmthVerdict?>(entry?.entry?.surveyWarmthVerdict) }
+    var score by remember { mutableStateOf(entry?.entry?.surveyFeelingScore) }
+    var verdict by remember { mutableStateOf(entry?.entry?.surveyWarmthVerdict) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -130,9 +131,13 @@ private fun ScoreRow(
         Slider(
             value = (score ?: 3).toFloat(),
             onValueChange = { onScoreChange(it.roundToInt().coerceIn(1, 5)) },
+            modifier = Modifier.fillMaxWidth().testTag("survey_score_slider"),
+            enabled = true,
             valueRange = 1f..5f,
             steps = 3, // discrete stops at 1, 2, 3, 4, 5
-            modifier = Modifier.fillMaxWidth().testTag("survey_score_slider"),
+            onValueChangeFinished = {},
+            colors = SliderDefaults.colors(),
+            interactionSource = remember { MutableInteractionSource() },
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -144,7 +149,6 @@ private fun ScoreRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VerdictRow(
     verdict: WarmthVerdict?,

@@ -1,5 +1,6 @@
 package nl.petrichor.app.ui.wardrobe.affiliate
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import nl.petrichor.app.data.affiliate.AffiliateItem
 
@@ -28,7 +30,6 @@ import nl.petrichor.app.data.affiliate.AffiliateItem
  * PlatformBrowser.
  */
 @Composable
-@Suppress("LongMethod") // full-screen overlay: header, hero, rows, description, action
 fun AffiliateDetailScreen(
     item: AffiliateItem,
     onDismiss: () -> Unit,
@@ -56,24 +57,13 @@ fun AffiliateDetailScreen(
                 AffiliateDetailHeader(item = item, onDismiss = onDismiss)
 
                 if (wideLayout) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        val imageSize = minOf(560.dp, (maxWidth - 24.dp) / 2, maxHeight)
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        ) {
-                            AffiliateDetailImage(item = item, painter = painter, modifier = Modifier.size(imageSize))
-                            AffiliateDetailBody(
-                                item = item,
-                                onShop = onShop,
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .verticalScroll(contentScrollState)
-                                        .padding(bottom = 16.dp),
-                            )
-                        }
-                    }
+                    WideAffiliateLayout(
+                        item = item,
+                        painter = painter,
+                        onShop = onShop,
+                        scrollState = contentScrollState,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
                 } else {
                     AffiliateDetailImage(item = item, painter = painter, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
                     AffiliateDetailBody(
@@ -83,6 +73,35 @@ fun AffiliateDetailScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Wide-screen variant: fixed hero image beside an independently scrolling body column. */
+@Composable
+private fun WideAffiliateLayout(
+    item: AffiliateItem,
+    painter: Painter?,
+    onShop: (AffiliateItem) -> Unit,
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val imageSize = minOf(560.dp, (maxWidth - 24.dp) / 2, maxHeight)
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            AffiliateDetailImage(item = item, painter = painter, modifier = Modifier.size(imageSize))
+            AffiliateDetailBody(
+                item = item,
+                onShop = onShop,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(scrollState)
+                        .padding(bottom = 16.dp),
+            )
         }
     }
 }

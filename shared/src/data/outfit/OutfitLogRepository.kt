@@ -23,7 +23,6 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
  * stamps creation timestamps, computes laundry-until values, and persists entries and piece links
  * in a transaction.
  */
-@Suppress("TooManyFunctions") // repository business boundary around the DAO
 class OutfitLogRepository(
     private val outfitDao: OutfitDao = defaultOutfitDao(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,

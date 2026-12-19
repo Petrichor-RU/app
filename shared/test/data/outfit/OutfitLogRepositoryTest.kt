@@ -111,7 +111,7 @@ class OutfitLogRepositoryTest {
             repository.markOutfitLaundry(3L, 2)
             val after = Clock.System.now().toEpochMilliseconds()
 
-            val (id, until) = dao.laundryMarks.single()
+            val [id, until] = dao.laundryMarks.single()
             assertEquals(3L, id)
             assertTrue(until in (before + twoDaysMs)..(after + twoDaysMs))
             assertEquals(1, repository.laundryVersion.value)
@@ -266,7 +266,6 @@ class OutfitLogRepositoryTest {
             createdAtEpochMs = createdAtEpochMs,
         )
 
-    @Suppress("LongParameterList") // test fixture with named defaults
     private fun entryWithSurvey(
         id: Long,
         score: Int?,

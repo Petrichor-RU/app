@@ -94,7 +94,6 @@ internal object LinearAlgebra {
         return true
     }
 
-    @Suppress("LongParameterList") // flat primitive buffer indices avoid object allocations inside the O(d^3) loop
     private fun choleskyEntrySum(
         matrix: DoubleArray,
         lower: DoubleArray,

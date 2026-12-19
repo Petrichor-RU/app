@@ -35,7 +35,7 @@ class AffiliateFeedTest {
         name = name,
         store = AffiliateStore.FLIPKART,
         url = url,
-        imageUrl = null,
+        image = null,
         price = null,
         description = null,
         type = TestClothingTypes.type("Hoodies"),

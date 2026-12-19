@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
+import kotlinx.collections.immutable.ImmutableList
 import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
 
 /**
@@ -27,8 +28,8 @@ import nl.petrichor.app.data.wardrobe.ClothingTypeWithSupertype
  */
 @Composable
 fun WardrobeFilterBar(
-    clothingTypes: List<ClothingTypeWithSupertype>,
-    onTypeSelected: (Long?) -> Unit,
+    clothingTypes: ImmutableList<ClothingTypeWithSupertype>,
+    onTypeSelect: (Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -56,7 +57,7 @@ fun WardrobeFilterBar(
                 DropdownMenuItem(
                     text = { Text("All Types") },
                     onClick = {
-                        onTypeSelected(null)
+                        onTypeSelect(null)
                         showMenu = false
                     },
                 )
@@ -66,7 +67,7 @@ fun WardrobeFilterBar(
                     DropdownMenuItem(
                         text = { Text(type.name) },
                         onClick = {
-                            onTypeSelected(type.id)
+                            onTypeSelect(type.id)
                             showMenu = false
                         },
                     )

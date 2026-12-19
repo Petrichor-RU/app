@@ -73,6 +73,21 @@ class FeedbackDialogTest {
             assertEquals(1, onAllNodesWithContentDescription("Copy message").fetchSemanticsNodes().size)
         }
 
+    @Test
+    fun `a mail app that fails to launch keeps the dialog open and offers to copy the message`() =
+        runDesktopComposeUiTest(width = 600, height = 800) {
+            var dismissed = false
+            showDialog(openMail = { error("mail client crashed") }, onDismiss = { dismissed = true })
+
+            onNodeWithText(FeedbackCategory.BUG.label).performClick()
+            onNodeWithText("Your feedback").performTextInput("Hello")
+            onNodeWithText("Send").performClick()
+            waitForIdle()
+
+            assertEquals(false, dismissed)
+            assertEquals(1, onAllNodesWithContentDescription("Copy message").fetchSemanticsNodes().size)
+        }
+
     private fun ComposeUiTest.showDialog(
         openMail: suspend (String) -> Boolean,
         onDismiss: () -> Unit,

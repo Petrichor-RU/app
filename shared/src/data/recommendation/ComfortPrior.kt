@@ -43,8 +43,8 @@ internal data class ComfortPrior(
 
 /**
  * Analytical, scale-calibrated baseline prior aligned with [WarmthEncoding]'s warmth range
- * (`0.04..2.60`, e.g. a linen T-shirt and linen shorts total `0.10`). Both [ratingWeights] and
- * [thermalWeights] agree on the same ideal warmth line
+ * (`0.04..2.60`, e.g. a linen T-shirt and linen shorts total `0.10`). Both [ComfortPrior.ratingWeights] and
+ * [ComfortPrior.thermalWeights] agree on the same ideal warmth line
  * `W_ideal(T, rain) = 1.95 - 0.06 * T + 0.20 * isRainy`.
  */
 internal object DefaultComfortPrior {

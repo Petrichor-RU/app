@@ -28,7 +28,7 @@ class AffiliateDetailScreenTest {
             name = "Y2K Gap cropped hoodie top",
             store = AffiliateStore.FLIPKART,
             url = "https://www.flipkart.com/p/itm123",
-            imageUrl = null,
+            image = null,
             price = price,
             description = "Barely worn, size S.",
             type = TestClothingTypes.type("Hoodies"),
@@ -73,7 +73,7 @@ class AffiliateDetailScreenTest {
     @OptIn(ExperimentalTestApi::class)
     fun `details move beside the photo on wide screens and below it on compact screens`() {
         val sizes = listOf(360 to 800, 599 to 800, 600 to 800, 840 to 800, 1200 to 800, 1200 to 360)
-        for ((width, height) in sizes) {
+        for ([width, height] in sizes) {
             runDesktopComposeUiTest(width = width, height = height) {
                 setContent {
                     MaterialSymbolsRenderingScope {
