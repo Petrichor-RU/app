@@ -16,15 +16,11 @@ import nl.petrichor.app.data.media.loadBundledImagePainter
  * placeholder icon.
  */
 object LocalShopImages {
-    /** Image key of Het Duurzame Warenhuis, Nijmegen (see `local_shops.geojson`). */
-    const val HET_DUURZAME_WARENHUIS = "het_duurzame_warenhuis"
-
     /** Image key of Vielgut, Eindhoven (see `local_shops.geojson`). */
     const val VIELGUT = "vielgut"
 
     private val resourcePaths: Map<String, String> =
         mapOf(
-            HET_DUURZAME_WARENHUIS to "files/het_duurzame_warenhuis.jpg",
             VIELGUT to "files/vielgut.jpg",
         )
 

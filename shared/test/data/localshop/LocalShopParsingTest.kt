@@ -12,13 +12,13 @@ class LocalShopParsingTest {
                 {
                     "type": "Feature",
                     "properties": {
-                        "id": "het_duurzame_warenhuis",
-                        "name": "Het Duurzame Warenhuis",
-                        "address": "Burchtstraat 126, 6511 RK Nijmegen",
-                        "description": "A sustainable department store.",
-                        "openingHours": "Mon–Fri 10:00–18:00; Sat 10:00–17:00; Sun 12:00–17:00",
-                        "image": "het_duurzame_warenhuis",
-                        "point": [5.868306, 51.846329]
+                        "id": "vielgut",
+                        "name": "Vielgut",
+                        "address": "Nieuwe Emmasingel 38, 5611 AM Eindhoven",
+                        "description": "A sustainable clothing store.",
+                        "openingHours": "Mon 13:00–18:00; Tue–Thu 10:00–18:00; Fri 10:00–18:00",
+                        "image": "vielgut",
+                        "point": [5.476008, 51.439441]
                     },
                     "geometry": {
                         "type": "Polygon",
@@ -34,13 +34,13 @@ class LocalShopParsingTest {
 
         assertEquals(1, features.size)
         val properties = features.single().properties
-        assertEquals("het_duurzame_warenhuis", properties.id)
-        assertEquals("Het Duurzame Warenhuis", properties.name)
-        assertEquals("Burchtstraat 126, 6511 RK Nijmegen", properties.address)
-        assertEquals("A sustainable department store.", properties.description)
-        assertEquals("Mon–Fri 10:00–18:00; Sat 10:00–17:00; Sun 12:00–17:00", properties.openingHours)
-        assertEquals("het_duurzame_warenhuis", properties.image)
-        assertEquals(listOf(5.868306, 51.846329), properties.point)
+        assertEquals("vielgut", properties.id)
+        assertEquals("Vielgut", properties.name)
+        assertEquals("Nieuwe Emmasingel 38, 5611 AM Eindhoven", properties.address)
+        assertEquals("A sustainable clothing store.", properties.description)
+        assertEquals("Mon 13:00–18:00; Tue–Thu 10:00–18:00; Fri 10:00–18:00", properties.openingHours)
+        assertEquals("vielgut", properties.image)
+        assertEquals(listOf(5.476008, 51.439441), properties.point)
     }
 
     @Test
@@ -52,11 +52,11 @@ class LocalShopParsingTest {
                 .properties
                 .toLocalShop()
 
-        assertEquals("het_duurzame_warenhuis", shop?.id)
-        assertEquals("het_duurzame_warenhuis", shop?.imageKey)
-        // GeoJSON point is [longitude, latitude]: 5.868306 is the longitude, not the latitude.
-        assertEquals(5.868306, shop?.longitude)
-        assertEquals(51.846329, shop?.latitude)
+        assertEquals("vielgut", shop?.id)
+        assertEquals("vielgut", shop?.imageKey)
+        // GeoJSON point is [longitude, latitude]: 5.476008 is the longitude, not the latitude.
+        assertEquals(5.476008, shop?.longitude)
+        assertEquals(51.439441, shop?.latitude)
     }
 
     @Test
