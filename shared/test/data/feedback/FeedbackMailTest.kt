@@ -1,5 +1,6 @@
 package nl.petrichor.app.data.feedback
 
+import nl.petrichor.app.AppConfig
 import nl.petrichor.app.platform.DeviceInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,7 +14,7 @@ class FeedbackMailTest {
     fun `the link goes to the feedback inbox with only a subject and a body`() {
         val uri = FeedbackMail.mailtoUri(FeedbackCategory.BUG, "It crashed", device)
 
-        assertTrue(uri.startsWith("mailto:$FEEDBACK_ADDRESS?"))
+        assertTrue(uri.startsWith("mailto:${AppConfig.FEEDBACK_ADDRESS}?"))
         assertEquals(setOf("subject", "body"), queryParameters(uri).keys)
     }
 

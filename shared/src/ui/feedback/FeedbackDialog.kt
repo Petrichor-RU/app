@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import kotlinx.coroutines.launch
-import nl.petrichor.app.data.feedback.FEEDBACK_ADDRESS
+import nl.petrichor.app.AppConfig
 import nl.petrichor.app.data.feedback.FeedbackCategory
 import nl.petrichor.app.data.feedback.FeedbackMail
 import nl.petrichor.app.platform.DeviceInfo
@@ -131,7 +131,7 @@ private fun FeedbackForm(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        CopyRow(label = "Or email $FEEDBACK_ADDRESS", text = FEEDBACK_ADDRESS, copyDescription = "Copy address")
+        CopyRow(label = "Or email ${AppConfig.FEEDBACK_ADDRESS}", text = AppConfig.FEEDBACK_ADDRESS, copyDescription = "Copy address")
         if (mailFailed && copyableMessage != null) {
             CopyRow(label = "Your message", text = copyableMessage, copyDescription = "Copy message")
         }

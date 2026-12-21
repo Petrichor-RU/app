@@ -1,12 +1,7 @@
 package nl.petrichor.app.data.feedback
 
+import nl.petrichor.app.AppConfig
 import nl.petrichor.app.platform.DeviceInfo
-
-/**
- * Inbox that receives feedback mails. It is public in the repository and in the app, so it must be
- * a dedicated team inbox rather than a personal address.
- */
-const val FEEDBACK_ADDRESS = "feedback@petrichor.example"
 
 /**
  * Builds the `mailto:` link the feedback dialog hands to the user's mail app. There is no backend:
@@ -33,7 +28,7 @@ internal object FeedbackMail {
         message: String,
         device: DeviceInfo,
     ): String =
-        "mailto:$FEEDBACK_ADDRESS" +
+        "mailto:${AppConfig.FEEDBACK_ADDRESS}" +
             "?subject=${encode(subject(category))}" +
             "&body=${encode(body(message, device))}"
 
