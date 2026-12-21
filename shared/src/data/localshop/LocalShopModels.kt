@@ -54,8 +54,10 @@ internal fun LocalShopProperties.toLocalShop(): LocalShop? {
 }
 
 /**
- * A `geo:` URI for [this] shop's stored [LocalShop.longitude]/[LocalShop.latitude] coordinates, opening the user's default
- * maps app on Android and iOS: `geo:<latitude>,<longitude>?q=<URL-encoded store name>`.
+ * A `geo:` URI for [this] shop's stored [LocalShop.longitude]/[LocalShop.latitude] coordinates:
+ * `geo:<latitude>,<longitude>?q=<URL-encoded store name>`. Opens the user's default maps app on
+ * Android; on iOS [nl.petrichor.app.platform.PlatformBrowser] rewrites it to an Apple Maps URL,
+ * since iOS does not support the `geo:` scheme.
  */
 fun LocalShop.geoUri(): String = "geo:$latitude,$longitude?q=${urlEncodeQuery(name)}"
 

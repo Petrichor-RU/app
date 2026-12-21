@@ -1,9 +1,11 @@
 package nl.petrichor.app.data.location
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import nl.petrichor.app.data.weather.Coordinates
 import nl.petrichor.app.data.weather.Place
@@ -11,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class LocationRepositoryTest {
     private val fix = Coordinates(51.8739, 5.8368)
@@ -207,7 +210,7 @@ class LocationRepositoryTest {
         }
 
     @Test
-    fun `a null emission before the selected place is skipped`() =
+    fun `the first selection emission wins even when it is null`() =
         runTest {
             val repository =
                 repository(
@@ -215,7 +218,7 @@ class LocationRepositoryTest {
                     selectedPlace = flowOf(null, selected),
                 )
 
-            assertEquals(selected.coordinates, repository.currentCoordinatesOrSelected())
+            assertNull(repository.currentCoordinatesOrSelected())
         }
 
     @Test
@@ -231,27 +234,21 @@ class LocationRepositoryTest {
         }
 
     @Test
-    fun `the fallback coordinates are used when neither a device fix nor a selection exists`() =
+    fun `a never-completing null selection returns null instead of hanging`() =
         runTest {
             val repository =
                 repository(
                     fetchFix = { null },
-                    selectedPlace = flowOf(null),
+                    // Like the DataStore-backed flow: emits null and then never completes.
+                    selectedPlace = MutableStateFlow<Place?>(null),
                 )
 
-            assertEquals(LocationRepository.FALLBACK_COORDINATES, repository.currentCoordinatesWithFallback())
-        }
-
-    @Test
-    fun `the selected location beats the fallback coordinates when there is no device fix`() =
-        runTest {
-            val repository =
-                repository(
-                    fetchFix = { null },
-                    selectedPlace = flowOf(selected),
-                )
-
-            assertEquals(selected.coordinates, repository.currentCoordinatesWithFallback())
+            val finished =
+                withTimeoutOrNull(1.seconds) {
+                    repository.currentCoordinatesOrSelected()
+                    true
+                }
+            assertEquals(true, finished, "a null selection must resolve promptly instead of hanging forever")
         }
 
     @Test

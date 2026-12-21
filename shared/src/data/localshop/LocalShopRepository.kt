@@ -26,7 +26,7 @@ import nl.petrichor.app.data.weather.Coordinates
  * though [ioDispatcher] is multi-threaded.
  */
 class LocalShopRepository(
-    private val resolveCoordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesWithFallback() },
+    private val resolveCoordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesOrSelected() },
     private val shopFor: suspend (Coordinates) -> LocalShop? = LocalShopLocator::shopFor,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {

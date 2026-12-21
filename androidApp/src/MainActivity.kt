@@ -24,8 +24,7 @@ import nl.petrichor.app.platform.journalActionFromIntent
 import nl.petrichor.app.ui.journal.JournalActionBus
 import nl.petrichor.app.ui.journal.JournalPendingAction
 
-private const val REQUEST_NOTIFICATIONS = 1001
-private const val REQUEST_LOCATION = 1002
+private const val REQUEST_PERMISSIONS = 1001
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,8 +37,7 @@ class MainActivity : ComponentActivity() {
 
         // Daily journal reminders (08:00 log outfit, 20:00 survey)
         NotificationScheduler.init(this)
-        requestNotificationPermissionIfNeeded()
-        requestLocationPermissionIfNeeded()
+        requestPermissionsIfNeeded()
         handleJournalAction(intent)
 
         setContent {
@@ -76,11 +74,21 @@ class MainActivity : ComponentActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_LOCATION) return
-        // Wake the repository's waiters (they re-check the live permission state) and, when the
-        // grant arrived, gather the fix right away so all hooked callbacks fire.
+        if (requestCode != REQUEST_PERMISSIONS) return
+        val locationRequested =
+            permissions.withIndex().any { [_, p] ->
+                p == Manifest.permission.ACCESS_COARSE_LOCATION || p == Manifest.permission.ACCESS_FINE_LOCATION
+            }
+        if (!locationRequested) return
+        // Wake the repository's waiters (they re-check the live permission state) and, when a
+        // location grant arrived, gather the fix right away so all hooked callbacks fire.
         locationRepository.onLocationPermissionResult()
-        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+        val locationGranted =
+            permissions.withIndex().any { [i, p] ->
+                (p == Manifest.permission.ACCESS_COARSE_LOCATION || p == Manifest.permission.ACCESS_FINE_LOCATION) &&
+                    grantResults[i] == PackageManager.PERMISSION_GRANTED
+            }
+        if (locationGranted) {
             lifecycleScope.launch { locationRepository.currentCoordinates() }
         }
     }
@@ -93,25 +101,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+    // The weather tab defaults to the device's current location, so ask up front.
+    // ALL missing permissions go into ONE system request: two back-to-back requestPermissions()
+    // calls in onCreate make Android drop the second dialog, which on first install skipped the
+    // location question and left the current location permanently unavailable. Requesting from
+    // the activity (not from the geolocation coroutine) keeps the system dialog from being
+    // cancelled by concurrent location requests on some devices (observed on MIUI).
+    // currentCoordinates() skips the fix entirely while no location permission is held.
+    private fun requestPermissionsIfNeeded() {
+        val missing = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing += Manifest.permission.POST_NOTIFICATIONS
         }
-    }
-
-    // The weather tab defaults to the device's current location, so ask up front. Requesting
-    // from the activity (not from the geolocation coroutine) keeps the system dialog from being
-    // cancelled by concurrent location requests on some devices (observed on MIUI), which left
-    // the app stuck on the Amsterdam fallback. currentCoordinates() skips the fix entirely while
-    // no location permission is held.
-    private fun requestLocationPermissionIfNeeded() {
-        val missing =
+        missing +=
             listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
                 .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQUEST_LOCATION)
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQUEST_PERMISSIONS)
         }
     }
 }

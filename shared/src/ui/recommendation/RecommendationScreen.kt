@@ -44,6 +44,7 @@ import nl.petrichor.app.data.wardrobe.WardrobeRepository
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
+import nl.petrichor.app.ui.background.locationNameOrStatus
 import nl.petrichor.app.ui.centredWithMaxWidth
 
 /** Widest the Suggestions calendar, option selector, and peeking carousel grow on wide windows. */
@@ -92,7 +93,7 @@ internal fun RecommendationScreen(
     RecommendationContent(
         uiState =
             RecommendationUiState(
-                locationName = weatherState.place?.name ?: "Finding your location...",
+                locationName = weatherState.locationNameOrStatus,
                 isCurrentLocation = weatherState.isCurrentLocation,
                 weather = weather,
                 today = current.today,

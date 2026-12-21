@@ -42,6 +42,7 @@ import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 import nl.petrichor.app.ui.wardrobe.affiliate.filterSponsoredByType
 import nl.petrichor.app.ui.wardrobe.affiliate.mergeSponsoredIntoGrid
 import nl.petrichor.app.ui.wardrobe.localshop.LocalShopDetailOverlay
+import nl.petrichor.app.ui.wardrobe.localshop.LocalShopViewModel
 
 /**
  * The main wardrobe screen showing clothing items in an adaptive grid. Owns all wardrobe state
@@ -59,6 +60,9 @@ fun WardrobeScreen(
     // The feed is shared with the app shell, which pre-warms its cache on app load.
     affiliateViewModel: AffiliateViewModel = viewModel { AffiliateViewModel(feed = affiliateFeed) },
     localShopRepository: LocalShopRepository = LocalShopRepository(),
+    // The resolved shop lives in a view model so it survives tab switches (the pager disposes
+    // this page when another tab is shown, which would reset plain `remember` state).
+    localShopViewModel: LocalShopViewModel = viewModel { LocalShopViewModel(localShopRepository) },
 ) {
     if (LocalInspectionMode.current) {
         BoxMessage(
@@ -80,17 +84,14 @@ fun WardrobeScreen(
     val selectedAffiliate = sponsoredItems.firstOrNull { it.id == selectedAffiliateId }
     val displayedAffiliate = selectedAffiliate ?: uiState.closingAffiliate
 
-    // The local shop whose geofence contains the resolved location; remembered so the detail
-    // overlay survives tab switches. While unresolved or null, no banner item is emitted.
-    var currentShop by remember { mutableStateOf<LocalShop?>(null) }
-    LaunchedEffect(Unit) {
-        currentShop = localShopRepository.currentShop()
-    }
+    // The local shop whose geofence contains the resolved location, from the view model so the
+    // detail overlay survives tab switches. While unresolved or null, no banner item is emitted.
+    val currentShop by localShopViewModel.shop.collectAsStateWithLifecycle()
     val selectedShop = currentShop?.takeIf { it.id == selectedShopId }
     val displayedShop = selectedShop ?: uiState.closingShop
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val transitions = rememberWardrobeTransitions(uiState, selectedClothing, displayedAffiliate, displayedShop)
+    val transitions = rememberWardrobeTransitions(uiState, selectedClothing, displayedAffiliate, selectedShop)
 
     // Fresh affiliate fetch whenever the selected place or its weather settle.
     AffiliateRefreshEffect(
@@ -206,7 +207,7 @@ private fun rememberWardrobeTransitions(
     uiState: WardrobeUiState,
     selectedClothing: ClothingPiece?,
     displayedAffiliate: AffiliateItem?,
-    displayedShop: LocalShop?,
+    selectedShop: LocalShop?,
 ): WardrobeTransitions {
     var selectedClothingId by uiState.selectedClothingId
     var animateDetail by uiState.animateDetail
@@ -243,10 +244,15 @@ private fun rememberWardrobeTransitions(
         rememberSettlingTransition(
             selectionKey = selectedShopId,
             animate = animateShopDetail,
-            visible = showShopDetail && displayedShop != null,
+            // Selection-based visibility: when the shop no longer matches (the location changed,
+            // or the page was rebuilt after a tab switch), the exit animation must start at once;
+            // the closingShop content keeps the overlay rendered while it plays.
+            visible = showShopDetail && selectedShop != null,
             onShow = { animateShopDetail = false },
             onDismiss = {
                 selectedShopId = null
+                // Also clear the flag so the FAB and back handler return once the shop is gone.
+                showShopDetail = false
                 uiState.closingShop = null
             },
         )
@@ -439,7 +445,8 @@ private fun WardrobeOverlays(
         transition = transitions.shop,
         onDismiss = { showShopDetail = false },
         onNavigate = { shop ->
-            // Opens the user's default maps app via the shop's stored point.
+            // Opens the platform's maps app at the shop's stored point (`geo:` URI; iOS rewrites
+            // it to Apple Maps in PlatformBrowser).
             PlatformBrowser.open(shop.geoUri())
         },
     )

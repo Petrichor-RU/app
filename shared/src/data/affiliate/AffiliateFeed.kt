@@ -256,7 +256,9 @@ class AffiliateFeed(
  */
 internal suspend fun defaultCountryCode(
     place: Place?,
-    deviceCoordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesWithFallback() },
+    // No Amsterdam assumption: without a device fix the country comes from the selected place
+    // only (or stays null → only worldwide stores), never from a hard-coded fallback location.
+    deviceCoordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesOrSelected() },
     reverseGeocode: suspend (Coordinates) -> String? = { coords -> sharedLocationSearchRepository.countryCodeFor(coords).getOrNull() },
 ): String? {
     // Each step is isolated so a device/geocode failure still falls back to the selected place.

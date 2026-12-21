@@ -15,31 +15,35 @@ expect suspend fun currentCoordinates(): Coordinates?
  */
 expect fun hasLocationPermission(): Boolean
 
+/**
+ * True when a device location fix can be obtained on this platform right now, so "current
+ * location" UI can be offered. Android requires the runtime location permission, so this is
+ * [hasLocationPermission] there; desktop (JVM) has no geolocation and reports false; iOS and the
+ * browser ask the user on demand and report true.
+ */
+expect fun deviceLocationAvailable(): Boolean
+
 /** Name shown for the current location when reverse geocoding cannot name it (offline, no API key, open sea). */
 internal const val CURRENT_LOCATION_FALLBACK_NAME = "Current location"
 
 /**
  * The user's current location as a [Place], named by reverse geocoding the coordinates resolved
- * by the central [LocationRepository] (device fix, else the selected location, else the
- * repository's [LocationRepository.FALLBACK_COORDINATES]), so the UI can show where "current
- * location" actually is.
+ * by the central [LocationRepository] (device fix, else the selected location), so the UI can
+ * show where "current location" actually is. Null when no coordinates resolve at all (no device
+ * fix and nothing selected) — the caller decides how to present that (e.g. "No location
+ * available").
  *
- * @param coordinates the coordinates to name; defaults to the repository's full fallback chain.
+ * @param coordinates the coordinates to name; defaults to [LocationRepository.currentCoordinatesOrSelected].
  * @param lookup names the coordinates; null (or a failure) keeps [CURRENT_LOCATION_FALLBACK_NAME].
  */
 suspend fun reverseGeocode(
-    coordinates: suspend () -> Coordinates = { locationRepository.currentCoordinatesWithFallback() },
+    coordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesOrSelected() },
     lookup: suspend (Coordinates) -> LocationResult? = { sharedLocationSearchRepository.reverseGeocode(it).getOrThrow() },
-): Place {
-    val resolvedCoordinates = coordinates()
+): Place? {
+    val resolvedCoordinates = coordinates() ?: return null
     val geocoded =
         runCatching { lookup(resolvedCoordinates) }
             .onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }
             .getOrNull()
-    // Only the repository's fallback coordinates are known to be NL; a real fix without a
-    // geocoded country is reverse-geocoded again where needed (see data/affiliate).
-    val countryCode =
-        geocoded?.countryCode
-            ?: if (resolvedCoordinates == LocationRepository.FALLBACK_COORDINATES) "NL" else null
-    return Place(geocoded?.name ?: CURRENT_LOCATION_FALLBACK_NAME, resolvedCoordinates, countryCode)
+    return Place(geocoded?.name ?: CURRENT_LOCATION_FALLBACK_NAME, resolvedCoordinates, geocoded?.countryCode)
 }

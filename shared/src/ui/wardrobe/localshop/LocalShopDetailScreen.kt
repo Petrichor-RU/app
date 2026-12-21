@@ -46,7 +46,7 @@ private val ShopDetailImageWideHeight = 320.dp
  * [nl.petrichor.app.ui.wardrobe.affiliate.AffiliateDetailScreen]: a single scrolling column with
  * the store image, the name, the address and opening-hours rows, the description and a primary
  * "Navigate to store" button handled by [onNavigate] — WardrobeScreen opens the shop's `geo:` URI
- * in the system maps app via PlatformBrowser.
+ * in the system maps app via PlatformBrowser (rewritten to Apple Maps on iOS).
  */
 @Composable
 fun LocalShopDetailScreen(

@@ -27,9 +27,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * [currentCoordinatesOrSelected] adds the fallback for when no device fix exists at all
  * (desktop has no geolocation, permission denied, or the gather failed): the currently selected
- * location's coordinates, or null when nothing is selected either. [currentCoordinatesWithFallback]
- * completes the chain with [FALLBACK_COORDINATES], so every fallback coordinate in the app lives
- * here.
+ * location's coordinates, or null when nothing is selected either ("current location" with no
+ * fix). There is deliberately no hard-coded fallback location anymore; callers that need one
+ * surface the null in the UI (e.g. "No location available") instead of assuming Amsterdam.
  *
  * A null fix is never cached, so the next call retries. Concurrent calls are serialised
  * through a mutex, so the cache and the hook list stay race-free.
@@ -65,24 +65,12 @@ class LocationRepository(
      * permission granted, or the gather failed): the device fix when there is one, otherwise
      * the currently selected location's coordinates (null selection means "current location", which
      * is the fix itself), or null when neither exists.
+     *
+     * The first emission of [selectedPlace] wins, even when it is null: the flow is backed by
+     * DataStore and never completes, so waiting for a non-null emission would hang forever
+     * whenever nothing is selected. Null here means "no location at all".
      */
-    suspend fun currentCoordinatesOrSelected(): Coordinates? = currentCoordinates() ?: selectedPlace.firstOrNull { it != null }?.coordinates
-
-    /**
-     * The full resolution chain: device fix, else the selected location's coordinates, else
-     * [FALLBACK_COORDINATES]. Never null, so callers that need a place always have one.
-     */
-    suspend fun currentCoordinatesWithFallback(): Coordinates = currentCoordinatesOrSelected() ?: FALLBACK_COORDINATES
-
-    companion object {
-        /**
-         * The fallback coordinates (Amsterdam, NL), used when neither a device fix nor a
-         * selected location exists. Only these are known to be in the Netherlands; a real device
-         * fix without a geocoded country is reverse-geocoded again where needed (see
-         * data/affiliate).
-         */
-        val FALLBACK_COORDINATES = Coordinates(52.3676, 4.9041)
-    }
+    suspend fun currentCoordinatesOrSelected(): Coordinates? = currentCoordinates() ?: selectedPlace.firstOrNull()?.coordinates
 
     private suspend fun gatherFix(): Coordinates? {
         if (!hasPermission()) {
