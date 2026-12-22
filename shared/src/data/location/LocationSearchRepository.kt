@@ -42,7 +42,7 @@ class LocationSearchRepository(
 
     /**
      * Reverse-geocodes [coordinates] to the nearest named place, or null when OpenWeather knows
-     * none. Used to name the user's device location (see [currentPlace]) and to resolve its country.
+     * none. Used to name the user's device location (see [reverseGeocode]) and to resolve its country.
      */
     suspend fun reverseGeocode(coordinates: Coordinates): Result<LocationResult?> =
         runCatching {

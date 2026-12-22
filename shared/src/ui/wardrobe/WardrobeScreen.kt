@@ -22,6 +22,9 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import nl.petrichor.app.data.affiliate.AffiliateFeed
 import nl.petrichor.app.data.affiliate.AffiliateItem
+import nl.petrichor.app.data.localshop.LocalShop
+import nl.petrichor.app.data.localshop.LocalShopRepository
+import nl.petrichor.app.data.localshop.geoUri
 import nl.petrichor.app.data.wardrobe.ClothingPiece
 import nl.petrichor.app.data.wardrobe.ClothingTypeCatalog
 import nl.petrichor.app.data.wardrobe.WardrobeRepository
@@ -38,6 +41,8 @@ import nl.petrichor.app.ui.wardrobe.affiliate.AffiliateViewModel
 import nl.petrichor.app.ui.wardrobe.affiliate.WardrobeGridEntry
 import nl.petrichor.app.ui.wardrobe.affiliate.filterSponsoredByType
 import nl.petrichor.app.ui.wardrobe.affiliate.mergeSponsoredIntoGrid
+import nl.petrichor.app.ui.wardrobe.localshop.LocalShopDetailOverlay
+import nl.petrichor.app.ui.wardrobe.localshop.LocalShopViewModel
 
 /**
  * The main wardrobe screen showing clothing items in an adaptive grid. Owns all wardrobe state
@@ -54,6 +59,10 @@ fun WardrobeScreen(
     wardrobeViewModel: WardrobeViewModel = viewModel { WardrobeViewModel(wardrobeRepository) },
     // The feed is shared with the app shell, which pre-warms its cache on app load.
     affiliateViewModel: AffiliateViewModel = viewModel { AffiliateViewModel(feed = affiliateFeed) },
+    localShopRepository: LocalShopRepository = LocalShopRepository(),
+    // The resolved shop lives in a view model so it survives tab switches (the pager disposes
+    // this page when another tab is shown, which would reset plain `remember` state).
+    localShopViewModel: LocalShopViewModel = viewModel { LocalShopViewModel(localShopRepository) },
 ) {
     if (LocalInspectionMode.current) {
         BoxMessage(
@@ -70,11 +79,29 @@ fun WardrobeScreen(
     val uiState = rememberWardrobeUiState()
     var selectedClothingId by uiState.selectedClothingId
     var selectedAffiliateId by uiState.selectedAffiliateId
+    var selectedShopId by uiState.selectedShopId
     val selectedClothing = allClothing.firstOrNull { it.id == selectedClothingId }
     val selectedAffiliate = sponsoredItems.firstOrNull { it.id == selectedAffiliateId }
     val displayedAffiliate = selectedAffiliate ?: uiState.closingAffiliate
+
+    // The local shop whose geofence contains the resolved location, from the view model so the
+    // detail overlay survives tab switches. While unresolved or null, no banner item is emitted.
+    val currentShop by localShopViewModel.shop.collectAsStateWithLifecycle()
+    val selectedShop = currentShop?.takeIf { it.id == selectedShopId }
+    val displayedShop = selectedShop ?: uiState.closingShop
+
+    // After a tab switch the closing animation cannot run when the shop is gone (the overlay is
+    // no longer composed, so its transition never settles and onDismiss never fires), so clear
+    // the selection here to bring the add button back.
+    LaunchedEffect(selectedShopId, displayedShop) {
+        if (selectedShopId != null && displayedShop == null) {
+            uiState.showShopDetail.value = false
+            selectedShopId = null
+        }
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
-    val transitions = rememberWardrobeTransitions(uiState, selectedClothing, displayedAffiliate)
+    val transitions = rememberWardrobeTransitions(uiState, selectedClothing, displayedAffiliate, selectedShop)
 
     // Fresh affiliate fetch whenever the selected place or its weather settle.
     AffiliateRefreshEffect(
@@ -87,7 +114,7 @@ fun WardrobeScreen(
         onClear = wardrobeViewModel::clearSnackbar,
     )
 
-    val grid = rememberWardrobeGrid(allClothing.toImmutableList(), sponsoredItems.toImmutableList(), uiState.selectedType)
+    val grid = rememberWardrobeGrid(allClothing.toImmutableList(), sponsoredItems.toImmutableList(), uiState.selectedType, currentShop)
 
     WardrobeBody(
         modifier = modifier,
@@ -99,6 +126,8 @@ fun WardrobeScreen(
         transitions = transitions,
         selectedClothing = selectedClothing,
         displayedAffiliate = displayedAffiliate,
+        currentShop = currentShop,
+        displayedShop = displayedShop,
         onAddClothing = wardrobeViewModel::addClothing,
         onUpdateClothing = wardrobeViewModel::updateClothing,
         onDeleteClothing = wardrobeViewModel::deleteClothing,
@@ -118,6 +147,9 @@ private class WardrobeUiState(
     val selectedAffiliateId: MutableState<String?>,
     val showAffiliateDetail: MutableState<Boolean>,
     val animateAffiliateDetail: MutableState<Boolean>,
+    val selectedShopId: MutableState<String?>,
+    val showShopDetail: MutableState<Boolean>,
+    val animateShopDetail: MutableState<Boolean>,
 ) {
     var selectedType by mutableStateOf<Long?>(null)
     var showAddDialog by mutableStateOf(false)
@@ -127,6 +159,10 @@ private class WardrobeUiState(
     // Captured when the affiliate detail opens, so a feed refresh mid-open/close cannot make the
     // overlay vanish before its exit animation finishes (mirrors closingClothing).
     var closingAffiliate by mutableStateOf<AffiliateItem?>(null)
+
+    // Captured when the local-shop detail opens, so a shop change mid-open/close cannot make the
+    // overlay vanish before its exit animation finishes (mirrors closingAffiliate).
+    var closingShop by mutableStateOf<LocalShop?>(null)
 }
 
 @Composable
@@ -137,6 +173,9 @@ private fun rememberWardrobeUiState(): WardrobeUiState {
     val selectedAffiliateId = rememberSaveable { mutableStateOf<String?>(null) }
     val showAffiliateDetail = rememberSaveable { mutableStateOf(false) }
     val animateAffiliateDetail = rememberSaveable { mutableStateOf(false) }
+    val selectedShopId = rememberSaveable { mutableStateOf<String?>(null) }
+    val showShopDetail = rememberSaveable { mutableStateOf(false) }
+    val animateShopDetail = rememberSaveable { mutableStateOf(false) }
     return remember(
         selectedClothingId,
         showDetailDialog,
@@ -144,6 +183,9 @@ private fun rememberWardrobeUiState(): WardrobeUiState {
         selectedAffiliateId,
         showAffiliateDetail,
         animateAffiliateDetail,
+        selectedShopId,
+        showShopDetail,
+        animateShopDetail,
     ) {
         WardrobeUiState(
             selectedClothingId = selectedClothingId,
@@ -152,14 +194,18 @@ private fun rememberWardrobeUiState(): WardrobeUiState {
             selectedAffiliateId = selectedAffiliateId,
             showAffiliateDetail = showAffiliateDetail,
             animateAffiliateDetail = animateAffiliateDetail,
+            selectedShopId = selectedShopId,
+            showShopDetail = showShopDetail,
+            animateShopDetail = animateShopDetail,
         )
     }
 }
 
-/** The two detail overlay transitions of the wardrobe screen. */
+/** The detail overlay transitions of the wardrobe screen. */
 private data class WardrobeTransitions(
     val detail: MutableTransitionState<Boolean>,
     val affiliate: MutableTransitionState<Boolean>,
+    val shop: MutableTransitionState<Boolean>,
 )
 
 /**
@@ -171,6 +217,7 @@ private fun rememberWardrobeTransitions(
     uiState: WardrobeUiState,
     selectedClothing: ClothingPiece?,
     displayedAffiliate: AffiliateItem?,
+    selectedShop: LocalShop?,
 ): WardrobeTransitions {
     var selectedClothingId by uiState.selectedClothingId
     var animateDetail by uiState.animateDetail
@@ -178,6 +225,9 @@ private fun rememberWardrobeTransitions(
     var selectedAffiliateId by uiState.selectedAffiliateId
     var animateAffiliateDetail by uiState.animateAffiliateDetail
     var showAffiliateDetail by uiState.showAffiliateDetail
+    var selectedShopId by uiState.selectedShopId
+    var animateShopDetail by uiState.animateShopDetail
+    var showShopDetail by uiState.showShopDetail
     val detail =
         rememberSettlingTransition(
             selectionKey = selectedClothingId,
@@ -200,7 +250,23 @@ private fun rememberWardrobeTransitions(
                 uiState.closingAffiliate = null
             },
         )
-    return WardrobeTransitions(detail = detail, affiliate = affiliate)
+    val shop =
+        rememberSettlingTransition(
+            selectionKey = selectedShopId,
+            animate = animateShopDetail,
+            // Selection-based visibility: when the shop no longer matches (the location changed,
+            // or the page was rebuilt after a tab switch), the exit animation must start at once;
+            // the closingShop content keeps the overlay rendered while it plays.
+            visible = showShopDetail && selectedShop != null,
+            onShow = { animateShopDetail = false },
+            onDismiss = {
+                selectedShopId = null
+                // Also clear the flag so the FAB and back handler return once the shop is gone.
+                showShopDetail = false
+                uiState.closingShop = null
+            },
+        )
+    return WardrobeTransitions(detail = detail, affiliate = affiliate, shop = shop)
 }
 
 /** The grid model: sponsored cards merged into the filtered items, plus the empty-state message. */
@@ -212,6 +278,8 @@ private data class WardrobeGridModel(
 /**
  * The grid shows the user's items filtered by the selected type, with sponsored cards
  * filtered like the user's own items (via their mapped type) and sprinkled throughout.
+ * The local-shop banner is prepended to the merged entries, so it always occupies the first row and
+ * sponsored placement is untouched; the banner ignores the selected type filter entirely.
  * The merge is remembered so the grid does not reshuffle on unrelated recompositions.
  */
 @Composable
@@ -219,12 +287,14 @@ private fun rememberWardrobeGrid(
     allClothing: ImmutableList<ClothingPiece>,
     sponsoredItems: ImmutableList<AffiliateItem>,
     selectedType: Long?,
+    shop: LocalShop?,
 ): WardrobeGridModel {
     val filteredClothing = filterClothingByType(allClothing, selectedType)
     val filteredSponsored = filterSponsoredByType(sponsoredItems, selectedType)
     val entries =
-        remember(filteredClothing, filteredSponsored) {
-            mergeSponsoredIntoGrid(filteredClothing, filteredSponsored)
+        remember(filteredClothing, filteredSponsored, shop) {
+            val merged = mergeSponsoredIntoGrid(filteredClothing, filteredSponsored)
+            if (shop != null) listOf(WardrobeGridEntry.ShopBanner(shop)) + merged else merged
         }
     val emptyMessage =
         if (filteredClothing.isEmpty()) {
@@ -270,6 +340,8 @@ private fun WardrobeBody(
     transitions: WardrobeTransitions,
     selectedClothing: ClothingPiece?,
     displayedAffiliate: AffiliateItem?,
+    currentShop: LocalShop?,
+    displayedShop: LocalShop?,
     onAddClothing: suspend (ClothingPiece) -> Boolean,
     onUpdateClothing: suspend (ClothingPiece, ClothingPiece) -> Boolean,
     onDeleteClothing: (ClothingPiece) -> Unit,
@@ -279,14 +351,15 @@ private fun WardrobeBody(
 ) {
     var showDetailDialog by uiState.showDetailDialog
     var showAffiliateDetail by uiState.showAffiliateDetail
+    var showShopDetail by uiState.showShopDetail
     Box(modifier = modifier.fillMaxSize()) {
         BackHandler(
-            enabled = backHandlerEnabled(showDetailDialog, uiState.showEditDialog, showAffiliateDetail),
+            enabled = backHandlerEnabled(showDetailDialog, uiState.showEditDialog, showAffiliateDetail, showShopDetail),
             onBack = {
-                if (showAffiliateDetail) {
-                    showAffiliateDetail = false
-                } else {
-                    showDetailDialog = false
+                when {
+                    showShopDetail -> showShopDetail = false
+                    showAffiliateDetail -> showAffiliateDetail = false
+                    else -> showDetailDialog = false
                 }
             },
         )
@@ -296,7 +369,7 @@ private fun WardrobeBody(
             clothingTypes = typeCatalog.types.toImmutableList(),
             gridEntries = grid.entries,
             emptyMessage = grid.emptyMessage,
-            showFab = !showDetailDialog && !showAffiliateDetail,
+            showFab = !showDetailDialog && !showAffiliateDetail && !showShopDetail,
             onAddClick = { uiState.showAddDialog = true },
             onTypeSelect = { type -> uiState.selectedType = type },
             onClothingClick = { clothingId ->
@@ -310,6 +383,12 @@ private fun WardrobeBody(
                 uiState.animateAffiliateDetail.value = true
                 showAffiliateDetail = true
             },
+            onShopClick = { shopId ->
+                uiState.closingShop = currentShop?.takeIf { it.id == shopId }
+                uiState.selectedShopId.value = shopId
+                uiState.animateShopDetail.value = true
+                showShopDetail = true
+            },
         )
 
         WardrobeOverlays(
@@ -318,6 +397,7 @@ private fun WardrobeBody(
             transitions = transitions,
             selectedClothing = selectedClothing,
             displayedAffiliate = displayedAffiliate,
+            displayedShop = displayedShop,
             onAddClothing = onAddClothing,
             onUpdateClothing = onUpdateClothing,
             onDeleteClothing = onDeleteClothing,
@@ -335,6 +415,7 @@ private fun WardrobeOverlays(
     transitions: WardrobeTransitions,
     selectedClothing: ClothingPiece?,
     displayedAffiliate: AffiliateItem?,
+    displayedShop: LocalShop?,
     onAddClothing: suspend (ClothingPiece) -> Boolean,
     onUpdateClothing: suspend (ClothingPiece, ClothingPiece) -> Boolean,
     onDeleteClothing: (ClothingPiece) -> Unit,
@@ -343,6 +424,7 @@ private fun WardrobeOverlays(
 ) {
     var showDetailDialog by uiState.showDetailDialog
     var showAffiliateDetail by uiState.showAffiliateDetail
+    var showShopDetail by uiState.showShopDetail
     ClothingDetailOverlay(
         clothing = selectedClothing ?: uiState.closingClothing,
         typeById = typeCatalog.byId.toImmutableMap(),
@@ -365,6 +447,17 @@ private fun WardrobeOverlays(
         onShop = { affiliate ->
             // The adapter already injected the affiliate code, so the url is ready to go.
             PlatformBrowser.open(affiliate.url)
+        },
+    )
+
+    LocalShopDetailOverlay(
+        shop = displayedShop,
+        transition = transitions.shop,
+        onDismiss = { showShopDetail = false },
+        onNavigate = { shop ->
+            // Opens the platform's maps app at the shop's stored point (`geo:` URI; iOS rewrites
+            // it to Apple Maps in PlatformBrowser).
+            PlatformBrowser.open(shop.geoUri())
         },
     )
 
@@ -401,4 +494,5 @@ private fun backHandlerEnabled(
     detailShown: Boolean,
     editShown: Boolean,
     affiliateDetailShown: Boolean,
-): Boolean = (detailShown && !editShown) || affiliateDetailShown
+    shopDetailShown: Boolean,
+): Boolean = (detailShown && !editShown) || affiliateDetailShown || shopDetailShown

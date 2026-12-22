@@ -143,6 +143,32 @@ class AppBackgroundControllerTest {
         }
 
     @Test
+    fun `no device fix and no selection shows no location available instead of loading forever`() =
+        runTest {
+            var loads = 0
+            val controller =
+                AppBackgroundController(
+                    selectedPlaces = MutableStateFlow<Place?>(null),
+                    loadWeather = {
+                        loads++
+                        Result.success(snapshot().copy(place = it))
+                    },
+                    resolvePlace = { null },
+                    now = { start },
+                    cache = FakeWeatherCache(),
+                )
+            val job = backgroundScope.launch { controller.run() }
+            runCurrent()
+            val state = controller.weather.value
+            assertFalse(state.loading)
+            assertTrue(state.noLocationAvailable)
+            assertNull(state.place)
+            assertTrue(state.isCurrentLocation)
+            assertEquals(0, loads, "no weather request is issued without a place")
+            job.cancel()
+        }
+
+    @Test
     fun `errors clear old weather and lifecycle restart does not duplicate a completed load`() =
         runTest {
             val selected = MutableStateFlow<Place?>(first)

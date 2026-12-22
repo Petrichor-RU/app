@@ -11,3 +11,5 @@ actual suspend fun currentCoordinates(): Coordinates? =
         .getOrNull()
         ?.coordinates
         ?.let { Coordinates(it.latitude, it.longitude) }
+
+actual fun hasLocationPermission(): Boolean = true
