@@ -10,8 +10,8 @@ import dev.jordond.compass.geolocation.mobile.gms.isPlayServicesAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
-import nl.petrichor.app.data.media.applicationContext
 import nl.petrichor.app.data.weather.Coordinates
+import nl.petrichor.app.platform.applicationContext
 import kotlin.time.Duration.Companion.seconds
 
 /** How long a single fix may take before giving up (the affiliate feed has its own timeout as backstop). */
