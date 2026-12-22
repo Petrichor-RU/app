@@ -9,7 +9,7 @@ import android.content.Context
  * so there is no stored context that could go stale and no init call to forget.
  */
 @SuppressLint("PrivateApi")
-internal fun applicationContext(): Context =
+fun applicationContext(): Context =
     try {
         Class
             .forName("android.app.ActivityThread")
