@@ -10,6 +10,12 @@ object AppConfig {
     const val OPENWEATHER_API_BASE: String = "https://api.openweathermap.org"
 
     /**
+     * Inbox that receives feedback mails. It is public in the repository and in the app, so it must
+     * be a dedicated team inbox rather than a personal address.
+     */
+    const val FEEDBACK_ADDRESS: String = "feedback@petrichor.example"
+
+    /**
      * Affiliate codes for the sponsored wardrobe items. Empty by default, so links stay plain
      * product URLs until codes are filled in here.
      */
