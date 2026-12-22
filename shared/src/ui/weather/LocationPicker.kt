@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.catbit.material_symbols.MaterialSymbol
 import dev.catbit.material_symbols.MaterialSymbols
 import nl.petrichor.app.data.location.LocationResult
+import nl.petrichor.app.data.location.deviceLocationAvailable
 import nl.petrichor.app.data.weather.Place
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.icons.SaveLocationIcon
@@ -41,6 +42,10 @@ fun LocationPicker(
     onCurrentLocationSelect: () -> Unit,
     modifier: Modifier = Modifier,
     controller: LocationPickerController = viewModel { LocationPickerController() },
+    // Injectable for tests; defaults to the platform check. False on desktop and when Android
+    // holds no location permission — no device fix can exist then, so the "Use current location"
+    // entry is hidden instead of leading to "No location available".
+    currentLocationAvailable: Boolean = deviceLocationAvailable(),
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val savedKeys = remember(state.saved) { state.saved.mapTo(HashSet()) { it.key } }
@@ -67,14 +72,16 @@ fun LocationPicker(
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             if (state.query.isBlank()) {
-                item(key = "current-location") {
-                    LocationListItem(
-                        title = "Use current location",
-                        icon = MaterialSymbols.MY_LOCATION,
-                        iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = onCurrentLocationSelect,
-                        modifier = Modifier.animateItem(),
-                    )
+                if (currentLocationAvailable) {
+                    item(key = "current-location") {
+                        LocationListItem(
+                            title = "Use current location",
+                            icon = MaterialSymbols.MY_LOCATION,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            onClick = onCurrentLocationSelect,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
 
                 savedLocations(

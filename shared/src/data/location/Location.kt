@@ -8,29 +8,42 @@ import nl.petrichor.app.data.weather.Place
 
 expect suspend fun currentCoordinates(): Coordinates?
 
+/**
+ * True when the app already holds a location permission. Android checks the runtime permission
+ * (the activity prompts for it at startup); platforms without a permission gate (JVM, iOS,
+ * browser) report true so [LocationRepository] never waits there.
+ */
+expect fun hasLocationPermission(): Boolean
+
+/**
+ * True when a device location fix can be obtained on this platform right now, so "current
+ * location" UI can be offered. Android requires the runtime location permission, so this is
+ * [hasLocationPermission] there; desktop (JVM) has no geolocation and reports false; iOS and the
+ * browser ask the user on demand and report true.
+ */
+expect fun deviceLocationAvailable(): Boolean
+
 /** Name shown for the current location when reverse geocoding cannot name it (offline, no API key, open sea). */
 internal const val CURRENT_LOCATION_FALLBACK_NAME = "Current location"
 
 /**
- * The user's current location as a [Place], named by reverse geocoding its coordinates so the UI
- * can show where "current location" actually is. JVM has no geolocation, so the fallback
- * coordinates are Amsterdam (NL).
+ * The user's current location as a [Place], named by reverse geocoding the coordinates resolved
+ * by the central [LocationRepository] (device fix, else the selected location), so the UI can
+ * show where "current location" actually is. Null when no coordinates resolve at all (no device
+ * fix and nothing selected) — the caller decides how to present that (e.g. "No location
+ * available").
  *
- * @param deviceCoordinates the device's location fix; null when unavailable.
- * @param reverseGeocode names the coordinates; null (or a failure) keeps [CURRENT_LOCATION_FALLBACK_NAME].
+ * @param coordinates the coordinates to name; defaults to [LocationRepository.currentCoordinatesOrSelected].
+ * @param lookup names the coordinates; null (or a failure) keeps [CURRENT_LOCATION_FALLBACK_NAME].
  */
-suspend fun currentPlace(
-    deviceCoordinates: suspend () -> Coordinates? = ::currentCoordinates,
-    reverseGeocode: suspend (Coordinates) -> LocationResult? = { sharedLocationSearchRepository.reverseGeocode(it).getOrThrow() },
-): Place {
-    val device = deviceCoordinates()
-    val coordinates = device ?: Coordinates(52.3676, 4.9041)
-    val resolved =
-        runCatching { reverseGeocode(coordinates) }
+suspend fun reverseGeocode(
+    coordinates: suspend () -> Coordinates? = { locationRepository.currentCoordinatesOrSelected() },
+    lookup: suspend (Coordinates) -> LocationResult? = { sharedLocationSearchRepository.reverseGeocode(it).getOrThrow() },
+): Place? {
+    val resolvedCoordinates = coordinates() ?: return null
+    val geocoded =
+        runCatching { lookup(resolvedCoordinates) }
             .onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }
             .getOrNull()
-    // Only the Amsterdam fallback is known to be NL; a real fix without a geocoded country is
-    // reverse-geocoded again where needed (see data/affiliate).
-    val countryCode = resolved?.countryCode ?: if (device == null) "NL" else null
-    return Place(resolved?.name ?: CURRENT_LOCATION_FALLBACK_NAME, coordinates, countryCode)
+    return Place(geocoded?.name ?: CURRENT_LOCATION_FALLBACK_NAME, resolvedCoordinates, geocoded?.countryCode)
 }

@@ -56,6 +56,7 @@ import nl.petrichor.app.platform.BackHandler
 import nl.petrichor.app.ui.BoxMessage
 import nl.petrichor.app.ui.ScreenHorizontalMargin
 import nl.petrichor.app.ui.background.AppWeatherState
+import nl.petrichor.app.ui.background.locationNameOrStatus
 import nl.petrichor.app.ui.centredWithMaxWidth
 import kotlin.time.Clock
 
@@ -98,7 +99,7 @@ fun WeatherScreen(
     Column(modifier.fillMaxSize().padding(horizontal = ScreenHorizontalMargin, vertical = 18.dp).centredWithMaxWidth(forecastWidth)) {
         Spacer(Modifier.height(16.dp))
         LocationHeader(
-            locationName = weatherState.place?.name ?: "Finding your location...",
+            locationName = weatherState.locationNameOrStatus,
             isCurrentLocation = weatherState.isCurrentLocation,
             pickerOpen = pickerOpen,
             onTogglePicker = {
@@ -151,8 +152,8 @@ private fun WeatherScreenBody(
 }
 
 /**
- * Scrollable forecast area — loading spinner, error message or [WeatherContent] as the shared
- * state settles — with the location guide below it. The guide sits deliberately outside the
+ * Scrollable forecast area — loading spinner, "No location available" message, error message or
+ * [WeatherContent] as the shared state settles — with the location guide below it. The guide sits deliberately outside the
  * [AnimatedContent] swap: the section is always visible (no switches on its visibility) and keeps
  * updating with the forecast while a new place loads. Width is capped at the forecast row's width
  * so the tab stays readable on tablets and desktop, and the column scrolls vertically so the
@@ -186,6 +187,18 @@ internal fun ForecastBody(
                     }
                 }
 
+                current.noLocationAvailable -> {
+                    Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BoxMessage("No location available", Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Enable location access or pick a location.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 current.loading -> {
                     Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
@@ -214,12 +227,13 @@ internal fun ForecastBody(
     }
 }
 
-/** Which of the three forecast-area layouts [ForecastBody] shows for this state. */
+/** Which of the forecast-area layouts [ForecastBody] shows for this state. */
 private fun AppWeatherState.forecastSlot(): Int =
     when {
         weather != null -> 0
-        loading -> 1
-        else -> 2
+        noLocationAvailable -> 1
+        loading -> 2
+        else -> 3
     }
 
 /**

@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import nl.petrichor.app.data.background.BackgroundCondition
 import nl.petrichor.app.data.background.BackgroundConditionResolver
 import nl.petrichor.app.data.location.SelectedLocationStore
-import nl.petrichor.app.data.location.currentPlace
+import nl.petrichor.app.data.location.reverseGeocode
 import nl.petrichor.app.data.weather.CachedWeather
 import nl.petrichor.app.data.weather.DataStoreWeatherCache
 import nl.petrichor.app.data.weather.Place
@@ -42,6 +42,8 @@ import kotlin.time.Instant
  * @param stale true while [weather] comes from the offline cache rather than this session's load.
  * @param isCurrentLocation true when [place] is the device's current location rather than a
  *   picked place, so the UI can say so next to its reverse-geocoded name.
+ * @param noLocationAvailable true when "current location" was requested but neither a device fix
+ *   nor a selected location exists; the UI shows "No location available" instead of loading.
  */
 data class AppWeatherState(
     val place: Place? = null,
@@ -51,11 +53,19 @@ data class AppWeatherState(
     val loadedAt: Instant? = null,
     val stale: Boolean = false,
     val isCurrentLocation: Boolean = false,
+    val noLocationAvailable: Boolean = false,
 ) {
     /** [weather] only when it was loaded this session; for saving outfits, never the cache. */
     val freshWeather: WeatherSnapshot?
         get() = weather.takeUnless { stale }
 }
+
+/**
+ * Header label for the resolved place: its name, "No location available" when nothing resolved,
+ * or the locating placeholder while the device fix is still pending.
+ */
+val AppWeatherState.locationNameOrStatus: String
+    get() = place?.name ?: if (noLocationAvailable) "No location available" else "Finding your location..."
 
 /**
  * App-shell view model bridging the data layer and App.kt: it owns the one weather request per
@@ -71,14 +81,15 @@ data class AppWeatherState(
  *
  * @param selectedPlaces shared selected-place stream (null means "use current location").
  * @param loadWeather the single weather request; invoked once per selection change or retry.
- * @param resolvePlace resolves the device's current location, named by reverse geocoding, when nothing is selected.
+ * @param resolvePlace resolves the device's current location, named by reverse geocoding, when
+ *   nothing is selected; null when no coordinates resolve at all.
  * @param now clock, injectable for tests.
  * @param cache the offline copy of the last good load.
  */
 class AppBackgroundController(
     private val selectedPlaces: Flow<Place?> = SelectedLocationStore().selectedPlace,
     private val loadWeather: suspend (Place) -> Result<WeatherSnapshot> = WeatherRepository()::load,
-    private val resolvePlace: suspend () -> Place = ::currentPlace,
+    private val resolvePlace: suspend () -> Place? = ::reverseGeocode,
     private val now: () -> Instant = { Clock.System.now() },
     private val cache: WeatherCache = DataStoreWeatherCache(),
 ) : ViewModel() {
@@ -135,6 +146,14 @@ class AppBackgroundController(
         mutableWeather.value = cached?.toState(loading = true) ?: AppWeatherState(place = selection, isCurrentLocation = isCurrentLocation)
         resolve()
         val place = selection ?: resolvePlace()
+        if (place == null) {
+            // "Current location" but no device fix and nothing selected: say so instead of
+            // spinning forever (there is no hard-coded fallback location anymore).
+            mutableWeather.value =
+                AppWeatherState(place = null, loading = false, noLocationAvailable = true, isCurrentLocation = isCurrentLocation)
+            resolve()
+            return
+        }
         if (cached == null) mutableWeather.value = AppWeatherState(place = place, isCurrentLocation = isCurrentLocation)
         val result = loadWeather(place)
         mutableWeather.value =
