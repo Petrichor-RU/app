@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import io.github.ismoy.imagepickerkmp.extensions.loadBytes
 import io.github.ismoy.imagepickerkmp.picker.PhotoResult
+import nl.petrichor.app.platform.applicationContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
