@@ -24,15 +24,18 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      # AppConfig.kt is git-ignored so the API key is never committed.
-      # Generate it from the template and inject the OPENWEATHER_API_KEY
-      # repository secret (Settings -> Secrets and variables -> Actions).
-      - name: Generate AppConfig.kt from the OpenWeather secret
+      # AppConfig.kt is git-ignored so the secrets are never committed.
+      # Generate it from the template and inject the OPENWEATHER_API_KEY and
+      # FEEDBACK_ADDRESS repository secrets
+      # (Settings -> Secrets and variables -> Actions).
+      - name: Generate AppConfig.kt from the repository secrets
         env:
           OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+          FEEDBACK_ADDRESS: ${{ secrets.FEEDBACK_ADDRESS }}
         run: |
           cp shared/src/AppConfig.kt.template shared/src/AppConfig.kt
           sed -i "s|const val OPENWEATHER_API_KEY = \"\"|const val OPENWEATHER_API_KEY = \"${OPENWEATHER_API_KEY}\"|" shared/src/AppConfig.kt
+          sed -i "s|const val FEEDBACK_ADDRESS: String = \"feedback@petrichor.example\"|const val FEEDBACK_ADDRESS: String = \"${FEEDBACK_ADDRESS}\"|" shared/src/AppConfig.kt
 
       - name: Build the wasm web app (release)
         run: ./kotlin build -m webApp -p wasmJs -v release
