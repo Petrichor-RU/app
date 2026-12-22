@@ -90,6 +90,16 @@ fun WardrobeScreen(
     val selectedShop = currentShop?.takeIf { it.id == selectedShopId }
     val displayedShop = selectedShop ?: uiState.closingShop
 
+    // After a tab switch the closing animation cannot run when the shop is gone (the overlay is
+    // no longer composed, so its transition never settles and onDismiss never fires), so clear
+    // the selection here to bring the add button back.
+    LaunchedEffect(selectedShopId, displayedShop) {
+        if (selectedShopId != null && displayedShop == null) {
+            uiState.showShopDetail.value = false
+            selectedShopId = null
+        }
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val transitions = rememberWardrobeTransitions(uiState, selectedClothing, displayedAffiliate, selectedShop)
 
